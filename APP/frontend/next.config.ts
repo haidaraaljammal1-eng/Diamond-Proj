@@ -97,6 +97,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_BACKEND_ENABLED:
       process.env.NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_BACKEND_ENABLED,
     AUTH_SECRET: localAuthSecret,
+    AUTH_URL: readLocalDevEnvValue("AUTH_URL") ?? process.env.AUTH_URL,
+    AUTH_TRUST_HOST: readLocalDevEnvValue("AUTH_TRUST_HOST") ?? process.env.AUTH_TRUST_HOST,
   },
   experimental: {
     cpus: 1,

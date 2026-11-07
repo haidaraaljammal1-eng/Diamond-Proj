@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useLogin } from "@/modules/auth";
@@ -20,9 +20,17 @@ const devDefaultValues: LoginFormValues = {
 
 export function LoginScreen() {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const locale = useLocale();
   const t = useTranslations("Login");
   const { login, error, status, isLoggedIn } = useLogin();
+
+  useEffect(() => {
+    if (searchParams.has("email") || searchParams.has("password")) {
+      router.replace(pathname);
+    }
+  }, [pathname, router, searchParams]);
 
   useEffect(() => {
     if (status === "authenticated") router.replace(`/${locale}/dashboard`);

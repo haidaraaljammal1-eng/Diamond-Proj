@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
@@ -14,5 +15,9 @@ export default async function LoginPage({
 
   if (session?.user) redirect(`/${locale}/dashboard`);
 
-  return <LoginScreen />;
+  return (
+    <Suspense fallback={null}>
+      <LoginScreen />
+    </Suspense>
+  );
 }
