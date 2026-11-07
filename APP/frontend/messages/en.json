@@ -43,6 +43,8 @@
     "brandSub": "RENT CAR · DUBAI",
     "searchPlaceholder": "Search Diamond…",
     "searchLabel": "Global search",
+    "searchResultsLabel": "Sidebar pages",
+    "searchNoResults": "No matching pages",
     "userRoleOwner": "Owner · Admin",
     "userRoleEmployee": "Employee",
     "langTitle": "Language / اللغة",
@@ -278,7 +280,7 @@
     "invalidDurationValue": "Enter a valid rental duration (at least 1)."
   },
   "FunctionalRbac": {
-    "rolesSubtitle": "Functional access matrix — page groups as rows, roles as columns. Matches backend RBAC V2 capabilities.",
+    "rolesSubtitle": "Set each role's access",
     "modeBanner": {
       "mismatch": "RBAC V2 UI is on but the backend is not in matching mode. Matrix edits may be read-only until both sides use the same mode."
     },
@@ -309,7 +311,7 @@
   "Roles": {
     "crumbs": "Administration · Access control",
     "title": "Roles & Permissions",
-    "subtitle": "The access matrix exactly as the backend defines it — roles are columns, permissions are rows.",
+    "subtitle": "Set each role's access",
     "summaryRoles": "roles",
     "summaryPermissions": "permissions",
     "refresh": "Refresh",
@@ -335,11 +337,9 @@
       "FORBIDDEN": "Your account is not allowed to read roles or permissions.",
       "UNAUTHORIZED": "Your session has expired. Please sign in again.",
       "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
-      "TOKEN_INVALID": "Your session has expired. Please sign in again.",
+      "TOKEN_INVALID": "Your session is no longer valid. Please sign in again.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
       "NETWORK_ERROR": "Could not reach the server. Check your connection and try again.",
-      "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
-      "TOKEN_INVALID": "Your session is no longer valid. Please sign in again.",
       "CONFLICT": "A role with this key already exists.",
       "VALIDATION_ERROR": "Some values are not valid. Check the fields and try again."
     },
@@ -473,6 +473,7 @@
       "editTitle": "Edit role",
       "editDescription": "Update the role name and description. The permission grants themselves are not edited here.",
       "editRole": "Edit {role}",
+      "deleteRole": "Delete {role}",
       "namePlaceholder": "Role name",
       "descriptionPlaceholder": "Description (optional)",
       "create": "Create role",
@@ -480,6 +481,12 @@
       "saving": "Saving…",
       "close": "Close",
       "cancel": "Cancel"
+    },
+    "delete": {
+      "title": "Delete role",
+      "description": "“{name}” will be permanently deleted. Staff assigned this role lose its access.",
+      "descriptionGeneric": "This role will be permanently deleted.",
+      "confirm": "Delete role"
     },
     "cellLabel": "{permission} — {role}"
   },
@@ -521,11 +528,9 @@
       "FORBIDDEN": "Your account is not allowed to read users.",
       "UNAUTHORIZED": "Your session has expired. Please sign in again.",
       "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
-      "TOKEN_INVALID": "Your session has expired. Please sign in again.",
+      "TOKEN_INVALID": "Your session is no longer valid. Please sign in again.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
       "NETWORK_ERROR": "Could not reach the server. Check your connection and try again.",
-      "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
-      "TOKEN_INVALID": "Your session is no longer valid. Please sign in again.",
       "CONFLICT": "A user with this email already exists.",
       "lastAdmin": "Cannot remove the last administrator account. Assign another administrator first, then try again.",
       "VALIDATION_ERROR": "Some values are not valid. Check the fields and try again."
@@ -544,6 +549,9 @@
       "createDescription": "Set an initial password so the employee can sign in immediately.",
       "editTitle": "Edit employee",
       "editDescription": "Update the employee profile and role assignment.",
+      "storedPasswordLabel": "Current password",
+      "storedPasswordHint": "The stored password is hashed and cannot be shown. Enter a new password below only if you want to replace it.",
+      "newPasswordPlaceholder": "New password",
       "emailPlaceholder": "Work email",
       "namePlaceholder": "Full name (optional)",
       "passwordPlaceholder": "Password",
@@ -974,7 +982,7 @@
       "TOKEN_INVALID": "Your session has expired. Please sign in again.",
       "CONTRACT_NOT_FOUND": "This contract was not found.",
       "CONTRACT_INVALID_TRANSITION": "This status change is not allowed.",
-      "VEHICLE_NOT_AVAILABLE": "This vehicle is not available for rental.",
+      "VEHICLE_NOT_RENTED": "The vehicle must be marked as rented to complete Car-In.",
       "VEHICLE_ALREADY_RENTED": "This vehicle is already reserved or rented.",
       "CONTRACT_LINK_INVALID": "This contract link is invalid.",
       "CONTRACT_LINK_EXPIRED": "This contract link has expired.",
@@ -1128,6 +1136,7 @@
       "returnWaiting": "Waiting for customer return",
       "renew": "Renew",
       "registerDeferredCharge": "Register violation for reconciliation collection",
+      "registerDeferredChargeClosed": "Register violation for closed contract",
       "reconcile": "Reconciliation",
       "close": "Close contract",
       "viewContract": "View contract",
@@ -1139,10 +1148,15 @@
     },
     "deferredCharge": {
       "title": "Register violation for reconciliation",
-      "subtitle": "Record the charge now; collection follows the normal reconciliation or post-close flow.",
+      "subtitle": "Record the amount now; collection happens later through final reconciliation only.",
       "note": "No card charge is made from this dialog.",
       "submit": "Register charge",
-      "success": "Violation registered. It will be collected through reconciliation or Finance when due."
+      "success": "Violation registered. It will be collected through final reconciliation only.",
+      "titleClosed": "Register violation for closed contract",
+      "subtitleClosed": "Record Salik or a traffic violation on this closed contract. The amount appears as a receivable in contract details and can be collected via Stripe.",
+      "noteClosed": "No card is charged from this dialog. Collection uses a payment link after registration.",
+      "submitClosed": "Register amount",
+      "successClosed": "Amount registered. It appears as a receivable in contract details; you can send the Stripe link to the renter."
     },
     "document": {
       "liveTitle": "Contract with latest updates",
@@ -1178,7 +1192,7 @@
       "signedContractTitle": "Final signed contract",
       "openFullA4": "Open full-size A4 contract",
       "fullA4Hint": "Signed contract at its original A4 size · read-only",
-      "backToContracts": "Back to contracts",
+      "backToContracts": "Back to Contracts",
       "signedContractHint": "The signed agreement is read-only. Payment has been confirmed; only Vehicle OUT details can be changed here.",
       "signedContractMissing": "The signed contract copy is unavailable. Handover cannot continue.",
       "readOnly": "Read-only",
@@ -1191,7 +1205,11 @@
       "upload": "Upload",
       "replacePhoto": "Replace photo",
       "reserved": "Reserved",
-      "vehicleStatus": { "AVAILABLE": "Available", "RENTED": "Rented", "SERVICE": "In service" },
+      "vehicleStatus": {
+        "AVAILABLE": "Available",
+        "RENTED": "Rented",
+        "SERVICE": "In service"
+      },
       "plateCode": "Plate code",
       "color": "Color",
       "year": "Year made",
@@ -1244,11 +1262,17 @@
       "signatureSaved": "Hirer OUT signature captured",
       "signatureMissing": "No OUT signature",
       "completedTitle": "Vehicle OUT — read-only",
-      "backToContracts": "Back to Contracts",
       "actualHandover": "Actual handover",
       "damage": "Damage OUT",
       "noDamage": "No damage recorded",
-      "context": { "contract": "Contract", "hirer": "Hirer", "vehicle": "Vehicle", "plate": "Plate", "status": "Status", "reservation": "Reservation" },
+      "context": {
+        "contract": "Contract",
+        "hirer": "Hirer",
+        "vehicle": "Vehicle",
+        "plate": "Plate",
+        "status": "Status",
+        "reservation": "Reservation"
+      },
       "mileage": "Outgoing odometer",
       "fuel": "Fuel",
       "notes": "Notes (optional)",
@@ -2936,7 +2960,7 @@
       "RENEWAL": "Renewal",
       "RECONCILIATION": "Return Reconciliation",
       "POST_CLOSE_RECEIVABLE": "Post-Close Charge",
-      "ROAD_LIABILITY": "Violations"
+      "ROAD_LIABILITY": "Violations/Salik"
     },
     "receivablePaymentState": {
       "UNPAID": "Awaiting Payment",

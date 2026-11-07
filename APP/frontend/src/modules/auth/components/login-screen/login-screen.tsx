@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
+import { useSession } from "next-auth/react";
+import { resolveStaffReauthRequested, shouldAutoRedirectStaffFromLoginScreen } from "@/infrastructure/auth/staff-login-guard";
+import { isStaffSessionUsable } from "@/infrastructure/auth/staff-session";
 import { useLogin } from "@/modules/auth";
 import { FormBuilder } from "@/shared/components/forms/form-builder";
 import { loginFields } from "@/modules/auth/forms/login/login.fields";
@@ -24,7 +27,9 @@ export function LoginScreen() {
   const searchParams = useSearchParams();
   const locale = useLocale();
   const t = useTranslations("Login");
-  const { login, error, status, isLoggedIn } = useLogin();
+  const { data: session } = useSession();
+  const { login, error, status } = useLogin();
+  const reauth = resolveStaffReauthRequested(searchParams.get("reauth"));
 
   useEffect(() => {
     if (searchParams.has("email") || searchParams.has("password")) {
@@ -33,8 +38,9 @@ export function LoginScreen() {
   }, [pathname, router, searchParams]);
 
   useEffect(() => {
-    if (status === "authenticated") router.replace(`/${locale}/dashboard`);
-  }, [locale, router, status]);
+    if (!shouldAutoRedirectStaffFromLoginScreen(session, reauth)) return;
+    router.replace(`/${locale}/dashboard`);
+  }, [locale, reauth, router, session]);
 
   const handleSubmit = async ({ email, password }: LoginFormValues) => {
     if (await login({ email, password }))
@@ -53,11 +59,17 @@ export function LoginScreen() {
     return errorMessages[error] || t("error.generic");
   };
 
-  if (status === "authenticated") return null;
+  if (shouldAutoRedirectStaffFromLoginScreen(session, reauth)) return null;
+
+  const shellOff =
+    !reauth &&
+    status === "authenticated" &&
+    isStaffSessionUsable(session);
 
   return (
     <div
-      className={[styles.shell, isLoggedIn ? styles.shellOff : ""].filter(Boolean).join(" ")}
+      id="login"
+      className={[styles.shell, shellOff ? styles.shellOff : ""].filter(Boolean).join(" ")}
       data-testid="login-shell"
     >
       <div className={styles.loginbox}>
