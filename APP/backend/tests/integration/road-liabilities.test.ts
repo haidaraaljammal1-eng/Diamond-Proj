@@ -362,6 +362,89 @@ if (!RUN) {
       assert.equal(obsCount, 1);
     });
 
+    describe("portal plate matching", () => {
+      test("secondary match, ambiguity, emirate conflicts, and ingestion deduplication", async () => {
+        const { createVehicleMatchService } = await import("src/modules/road-liabilities/matching/vehicle-match.service");
+        const { createRoadLiabilityService } = await import("src/modules/road-liabilities/road-liability.service");
+        const first = await createVehicle({ vehicleName: `Portal A ${run}`, plateNumber: "DUBAI A 91743", modelYear: 2024, color: "White" });
+        await createVehicle({ vehicleName: `Portal B ${run}`, plateNumber: "DUBAI B 91743", modelYear: 2024, color: "White" });
+        const matcher = createVehicleMatchService(prisma);
+        const matched = await matcher.matchVehicle({ plateNumber: "A 91743" });
+        assert.equal(matched.vehicleId, first.id);
+        assert.equal(matched.plateNumberNormalized, "DUBAI A 91743");
+        assert.equal(matched.matchMethod, "CODE_NUMBER");
+        const ambiguous = await matcher.matchVehicle({ plateNumber: "91743" });
+        assert.equal(ambiguous.vehicleId, null);
+        assert.equal(ambiguous.ambiguous, true);
+        assert.equal((await matcher.matchVehicle({ plateNumber: "AUH A 91743" })).vehicleId, null);
+        assert.equal((await matcher.matchVehicle({ plateNumber: "XYZ 91849" })).vehicleId, null);
+        const service = createRoadLiabilityService(app);
+        const input = { sourceKey: "RTA", authoritative: true, eventType: "RTA_VIOLATION" as const,
+          occurredAt: new Date("2026-08-03T10:00:00.000Z"), amount: 100, currency: "AED" };
+        const a = await service.ingestRoadObservation({ ...input, plateNumber: "A 91743" });
+        const b = await service.ingestRoadObservation({ ...input, plateNumber: "DUBAI A 91743" });
+        assert.equal(b.duplicated, true);
+        assert.equal(b.observationId, a.observationId);
+        for (const plateNumber of ["91743", "XYZ 91849"]) {
+          const result = await service.ingestRoadObservation({ ...input, plateNumber });
+          const liability = await prisma.roadLiability.findUniqueOrThrow({ where: { id: result.liabilityId! } });
+          assert.equal(liability.vehicleId, null);
+          assert.equal(liability.attributionStatus, "UNMATCHED");
+        }
+        const sharjah = await createVehicle({
+          vehicleName: `Portal Sharjah ${run}`,
+          plateNumber: "SHARJAH A 91743",
+          modelYear: 2024,
+          color: "White",
+        });
+        assert.equal(sharjah.id > 0, true);
+        const crossEmirate = await matcher.matchVehicle({ plateNumber: "A 91743" });
+        assert.equal(crossEmirate.vehicleId, null);
+        assert.equal(crossEmirate.ambiguous, true);
+        const byId = await matcher.matchVehicle({ vehicleId: first.id, plateNumber: "WRONG 99999" });
+        assert.equal(byId.vehicleId, first.id);
+        assert.equal(byId.matchMethod, "ID");
+        const sharedExt = `EXT-PORTAL-${run}`;
+        await createVehicle({
+          vehicleName: `Ext U ${run}`,
+          plateNumber: `U ${run}`.slice(0, 20),
+          externalId: sharedExt,
+          modelYear: 2024,
+          color: "White",
+        });
+        const eliteVehicleRes = await app.inject({
+          method: "POST",
+          url: "/vehicles",
+          headers: auth(adminToken),
+          payload: {
+            companyId: await testCompanyId(prisma, "ELITE"),
+            vehicleName: `Ext E ${run}`,
+            plateNumber: `E ${run}`.slice(0, 20),
+            externalId: sharedExt,
+            modelYear: 2024,
+            color: "White",
+          },
+        });
+        assert.equal(eliteVehicleRes.statusCode, 201, eliteVehicleRes.body);
+        const extAmbiguous = await matcher.matchVehicle({ externalVehicleRef: sharedExt });
+        assert.equal(extAmbiguous.vehicleId, null);
+        assert.equal(extAmbiguous.ambiguous, true);
+        const eventId = `portal-dup-${run}`;
+        const dupA = await service.ingestRoadObservation({
+          ...input,
+          plateNumber: "A 91743",
+          externalEventId: eventId,
+        });
+        const dupB = await service.ingestRoadObservation({
+          ...input,
+          plateNumber: "DUBAI A 91743",
+          externalEventId: eventId,
+        });
+        assert.equal(dupB.duplicated, true);
+        assert.equal(dupB.observationId, dupA.observationId);
+      });
+    });
+
     test("GPS segment crossing creates a non-chargeable prediction; nearby/stale/jitter do not duplicate", async () => {
       const { createGpsService } = await import("src/modules/gps/gps.service");
       const gps = createGpsService(app);

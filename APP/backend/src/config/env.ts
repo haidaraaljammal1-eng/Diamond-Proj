@@ -147,6 +147,17 @@ const EnvSchema = z
     // TARS_UNIQUE_* and TARS_ELITE_* (separate credentials, no fallback).
     // Empty values keep runtime fail-closed until a real adapter exists.
     TARS_ENABLED: envBool(false),
+    TARS_PORTAL_ENABLED: envBool(false),
+    TARS_PORTAL_REQUIRE_RENTER_OTP: envBool(false),
+    TARS_PORTAL_FINES_ENABLED: envBool(false),
+    TARS_PORTAL_DRY_RUN_DEFAULT: envBool(true),
+    TARS_PORTAL_PROXY_URL: z.string().url().or(z.literal("")).optional().default(""),
+    TARS_EGRESS_EXPECT_COUNTRY: z.string().regex(/^[A-Z]{2}$/).default("AE"),
+    TARS_WORKER_TRANSPORT: z.enum(["db", "http"]).default("db"),
+    TARS_WORKER_API_URL: z.string().url().or(z.literal("")).optional().default(""),
+    TARS_WORKER_API_KEY: z.string().optional().default(""),
+    TARS_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    TARS_SECRET_KEY: z.string().optional().default(""),
     TARS_UNIQUE_ENABLED: z.string().optional().default(""),
     TARS_UNIQUE_BASE_URL: z.string().optional().default(""),
     TARS_UNIQUE_AUTH_URL: z.string().optional().default(""),
@@ -283,6 +294,18 @@ const EnvSchema = z
     FUNCTIONAL_RBAC_V2_ENABLED: envBool(false),
   })
   .superRefine((val, ctx) => {
+    if ((val.TARS_PORTAL_ENABLED || val.TARS_SECRET_KEY) && val.TARS_SECRET_KEY.trim().length < 32) {
+      ctx.addIssue({ code: "custom", path: ["TARS_SECRET_KEY"], message: "TARS_SECRET_KEY must be at least 32 characters when supplied or portal enabled" });
+    }
+    if (val.NODE_ENV === "production" && val.TARS_SECRET_KEY.includes("replace-with")) {
+      ctx.addIssue({ code: "custom", path: ["TARS_SECRET_KEY"], message: "TARS_SECRET_KEY must not be an example placeholder" });
+    }
+    if (val.TARS_PORTAL_PROXY_URL && !/^(https?|socks5):\/\//i.test(val.TARS_PORTAL_PROXY_URL)) {
+      ctx.addIssue({ code: "custom", path: ["TARS_PORTAL_PROXY_URL"], message: "Unsupported proxy protocol" });
+    }
+    if (val.TARS_WORKER_API_URL && !val.TARS_WORKER_API_URL.startsWith("https://")) {
+      ctx.addIssue({ code: "custom", path: ["TARS_WORKER_API_URL"], message: "Worker API URL must use HTTPS" });
+    }
     if (val.EMAIL_ENABLED && !val.SMTP_HOST) {
       ctx.addIssue({
         code: "custom",

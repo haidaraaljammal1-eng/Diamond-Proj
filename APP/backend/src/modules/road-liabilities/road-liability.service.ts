@@ -209,9 +209,12 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
         plateNumber: raw.plateNumber,
         externalVehicleRef: raw.externalVehicleRef,
       });
+      const vehicleIdForAttribution = matchedVehicle.ambiguous
+        ? null
+        : (matchedVehicle.vehicleId ?? raw.vehicleId ?? null);
 
       const fingerprint = fingerprintFor(
-        { ...raw, sourceKey, vehicleId: matchedVehicle.vehicleId ?? raw.vehicleId },
+        { ...raw, sourceKey, vehicleId: vehicleIdForAttribution },
         { plateNumberNormalized: matchedVehicle.plateNumberNormalized, amount },
       );
 
@@ -245,9 +248,9 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
         };
       }
 
-      if (gpsInference && matchedVehicle.vehicleId && raw.gateId) {
+      if (gpsInference && vehicleIdForAttribution && raw.gateId) {
         const jitter = await observationMatch.findDuplicateGpsInference({
-          vehicleId: matchedVehicle.vehicleId,
+          vehicleId: vehicleIdForAttribution,
           gateId: raw.gateId,
           occurredAt: raw.occurredAt,
         });
@@ -261,7 +264,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       }
 
       const custody = await attribution.attributeByVehiclePossession({
-        vehicleId: matchedVehicle.vehicleId,
+        vehicleId: vehicleIdForAttribution,
         occurredAt: raw.occurredAt,
       });
       const attributionStatus =
@@ -276,7 +279,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
 
       if (authoritative) {
         const prediction = await observationMatch.findGpsPredictionCandidate({
-          vehicleId: matchedVehicle.vehicleId,
+          vehicleId: vehicleIdForAttribution,
           gateId: raw.gateId ?? null,
           eventType: raw.eventType,
           occurredAt: raw.occurredAt,
@@ -293,7 +296,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
             where: { id: prediction.liability.id },
             data: {
               type: raw.eventType,
-              vehicleId: matchedVehicle.vehicleId,
+              vehicleId: vehicleIdForAttribution,
               occurredAt: raw.occurredAt,
               gateId: raw.gateId ?? prediction.liability.gateId,
               locationLabel: raw.locationLabel ?? prediction.liability.locationLabel,
@@ -324,7 +327,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
         const created = await tx.roadLiability.create({
           data: {
             type: raw.eventType,
-            vehicleId: matchedVehicle.vehicleId,
+            vehicleId: vehicleIdForAttribution,
             occurredAt: raw.occurredAt,
             gateId: raw.gateId ?? null,
             locationLabel: raw.locationLabel ?? null,
@@ -363,7 +366,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
             externalEventId,
             ingestionFingerprint: fingerprint,
             eventType: raw.eventType,
-            vehicleId: matchedVehicle.vehicleId,
+            vehicleId: vehicleIdForAttribution,
             plateNumberNormalized: matchedVehicle.plateNumberNormalized,
             externalVehicleRef: raw.externalVehicleRef?.trim() || null,
             occurredAt: raw.occurredAt,

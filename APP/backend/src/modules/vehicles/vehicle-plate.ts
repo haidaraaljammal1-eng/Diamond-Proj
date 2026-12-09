@@ -1,7 +1,7 @@
 import { normalizePlateNumber } from "src/lib/master-data/code";
 
 /** Known UAE emirate prefixes stored as the first token(s) of a combined plate. */
-const EMIRATE_PREFIXES = [
+export const EMIRATE_PREFIXES = [
   "ABU DHABI",
   "UMM AL QUWAIN",
   "RAS AL KHAIMAH",

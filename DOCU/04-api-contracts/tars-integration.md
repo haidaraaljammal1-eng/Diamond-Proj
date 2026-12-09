@@ -4,6 +4,9 @@ Backend foundation aligned with **official RTA/TARS documentation**. Diamond doe
 
 Module: `APP/backend/src/modules/integrations/tars/`. Prisma: `APP/backend/prisma/schema/tars.prisma`.
 
+Planned browser portal automation (flags, plate matching, worker) is documented in
+[tars-portal-foundation.md](./tars-portal-foundation.md). P1 does not change provider selection.
+
 ## 1. Diamond remains Source of Truth
 
 `Contract`, `Customer`, `Vehicle`, payments, Car-Out/Car-In, reconciliation and attachments stay authoritative. TARS tables store only:
