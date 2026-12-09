@@ -1,12 +1,35 @@
+import type { PrismaClient } from "@prisma/client";
+import { PortalTarsProvider } from "src/modules/integrations/tars/providers/tars-portal.provider";
 import { TarsUnconfiguredProvider } from "src/modules/integrations/tars/providers/tars-unconfigured.provider";
+import { isPortalActiveFor } from "src/modules/integrations/tars-portal/tars-portal.config";
 import type { TarsProvider } from "src/modules/integrations/tars/tars.types";
+
+export type TarsProviderMode = "unconfigured" | "portal" | "official_api";
 
 let override: TarsProvider | undefined;
 let lastRequestedCompanyCode: string | null = null;
+let runtimePrisma: PrismaClient | undefined;
+
+/**
+ * Wired from the Prisma plugin so portal providers can enqueue jobs without
+ * threading Prisma through every call site.
+ */
+export function setTarsProviderPrismaClient(prisma: PrismaClient): void {
+  runtimePrisma = prisma;
+}
+
+/** Test/runtime access for portal async polling. */
+export function getTarsProviderPrismaClient(): PrismaClient | undefined {
+  return runtimePrisma;
+}
+
+export function resolveTarsProviderMode(companyCode: string): TarsProviderMode {
+  if (isPortalActiveFor(companyCode)) return "portal";
+  return "unconfigured";
+}
 
 /**
  * Test-only injection point (mirrors the payment/OCR provider factories).
- * Production and development runtime always resolve TarsUnconfiguredProvider.
  */
 export function setTarsProviderForTests(provider: TarsProvider | undefined): void {
   override = provider;
@@ -21,8 +44,7 @@ export function lastTarsProviderCompanyCode(): string | null {
 /**
  * Provider selection for one operating company. There is intentionally no branch
  * on TARS_ENABLED: an operator flag must never conjure a configured provider.
- * When official TARS documentation arrives, add `TarsApiProvider` and select it
- * here from that company's real credentials — nothing else in Diamond changes.
+ * Portal mode is selected from the cached portal-active snapshot.
  *
  * The company code always comes from `Contract.companyId` (historical ownership),
  * never from the Vehicle's current company or from a request parameter.
@@ -30,6 +52,11 @@ export function lastTarsProviderCompanyCode(): string | null {
 export function createTarsProvider(companyCode: string): TarsProvider {
   lastRequestedCompanyCode = companyCode;
   if (override) return override;
-  // Future: if getTarsCompanyConfig(companyCode).credentialsShellPresent → TarsApiProvider
+  if (resolveTarsProviderMode(companyCode) === "portal") {
+    if (!runtimePrisma) {
+      return new TarsUnconfiguredProvider(companyCode);
+    }
+    return new PortalTarsProvider(companyCode, runtimePrisma);
+  }
   return new TarsUnconfiguredProvider(companyCode);
 }

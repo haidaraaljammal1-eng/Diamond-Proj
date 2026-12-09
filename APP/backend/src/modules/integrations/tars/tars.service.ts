@@ -130,7 +130,7 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
   async function buildOperationInput(
     contractId: string,
     operationType: TarsOperationTypeKey,
-    options: { correlationSubject?: string } = {},
+    options: { correlationSubject?: string; createRentalOpen?: boolean } = {},
   ): Promise<TarsOperationInput> {
     return buildTarsOperationInput(
       operationType,
@@ -253,6 +253,16 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
             providerOperationId: result.providerOperationId ?? null,
           },
         });
+        const contractNumber =
+          "contract" in input.payload ? input.payload.contract.contractNumber : null;
+        await tx.tarsPortalJob.updateMany({
+          where: { id: result.providerRequestId },
+          data: {
+            operationId: pending.id,
+            contractId,
+            contractNumber,
+          },
+        });
         return {
           operationId: pending.id,
           operationType,
@@ -333,7 +343,11 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
   async function execute(
     contractId: string,
     operationType: TarsOperationTypeKey,
-    options: { idempotencyKey?: string; correlationSubject?: string } = {},
+    options: {
+      idempotencyKey?: string;
+      correlationSubject?: string;
+      createRentalOpen?: boolean;
+    } = {},
   ): Promise<TarsExecutionResult> {
     const routing = await prisma.contract.findUnique({
       where: { id: contractId },
@@ -391,7 +405,12 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
     }
 
     if (poll.status === "PENDING") {
-      return latestExecutionResult(operation.contractId, operation.operationType, operation.correlationSubject);
+      const latest = await latestExecutionResult(
+        operation.contractId,
+        operation.operationType,
+        operation.correlationSubject,
+      );
+      return { ...latest, waitingFor: poll.waitingFor ?? null };
     }
 
     const completedAt = new Date();

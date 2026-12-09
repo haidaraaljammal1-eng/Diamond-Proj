@@ -248,6 +248,8 @@ export interface TarsAsyncStatusResult {
   externalRentalDid?: string;
   externalReference?: string;
   errorCode?: string;
+  /** Portal job WAITING_INPUT / WAITING_OTP hint for staff projection. */
+  waitingFor?: string;
 }
 
 /** Uncertain — vehicle identity resolution boundary (no speculative mutation). */
@@ -360,6 +362,7 @@ export interface TarsExecutionResult {
   providerOperationId: string | null;
   providerRequestId: string | null;
   errorCode: string | null;
+  waitingFor?: string | null;
 }
 
 export interface TarsOtpPublicState {

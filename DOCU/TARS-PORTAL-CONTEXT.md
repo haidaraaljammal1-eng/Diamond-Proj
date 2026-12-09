@@ -3,25 +3,25 @@
 ## Branch / constraints
 
 - `feat/tars-portal-foundation` from `deployment/contabo-unified-20261107`
-- Integration DB: `haidara_test` only for queue tests; fresh baseline uses `diamond_fresh_*` only
-- P3+ not started
+- Integration DB: `haidara_test` only; fresh baseline `diamond_fresh_*`
+- P4+ not started
 
-## P1 (done)
+## P1–P2 (done)
 
-Plate + secondary match; portal env scaffolding; number-only fleet ambiguity.
+Plate/match; portal persistence/queue/RBAC (`d4e5066`, audit `3f841f8`).
 
-## P2 (done) — base `d4e5066`, audit fix `041f15d`
+## P3 (done)
 
 | Item | Detail |
 |------|--------|
-| Migration | `20261209140000_tars_portal_persistence` (future=13 in fresh-baseline ok on `diamond_fresh_p2audit`) |
-| Queue | dedupe P2002; concurrent claims (2 cos); same company serialised; stale→QUEUED; backoff `attempt-1` |
-| Secrets | `encryptWithKey`/`TARS_SECRET_KEY`; DTO hints only; wrong key throws on decrypt |
-| Flags | `isPortalActiveFor` fail-closed unless global on + fresh 30s cache + account.enabled |
-| RBAC | `tars.operate/manage` in catalog (152 rows); `tars.worker` scope; no staff routes → FN coverage N/A |
+| Provider | `PortalTarsProvider` (`name: portal`) enqueues jobs, async poll + `waitingFor` |
+| Router | `createTarsProvider` → portal when `isPortalActiveFor`; Prisma wired in plugin |
+| Poller | `tars-lifecycle.cycle.ts` → `background-runner` + exported `runTarsCycle` |
+| Nudge | `contract.rental_link_issued` outbox on RENTAL link (`dedupe: first`) |
+| CREATE | OPEN-stage via `createRentalOpen` when customer/licence missing |
 
-Tests: unit portal queue/active/config + RBAC catalog; integration `tars-portal-queue.integration.test.ts` 1/1 on `haidara_test`.
+Tests (integration bootstrap): `tars-portal-provider.test.ts`, `tars-lifecycle-cycle.integration.test.ts`; lifecycle/portal off unchanged.
 
-## Next (P3)
+## Next (P4)
 
-Portal provider + lifecycle poller — not started.
+`tars-worker` Playwright entrypoint — not started.

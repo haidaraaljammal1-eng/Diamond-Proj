@@ -33,7 +33,11 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
   async function executeOperation(
     contractId: string,
     operationType: TarsOperationTypeKey,
-    options: { idempotencyKey?: string; correlationSubject?: string } = {},
+    options: {
+      idempotencyKey?: string;
+      correlationSubject?: string;
+      createRentalOpen?: boolean;
+    } = {},
   ): Promise<TarsExecutionResult> {
     const ctx = await assertProviderReady(contractId);
     if (ctx.provider.companyCode !== ctx.company.companyCode) {

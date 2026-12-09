@@ -186,11 +186,45 @@ function assertComplete(operationType: TarsOperationTypeKey, missing: string[]):
   if (missing.length > 0) throw tarsError.mappingIncomplete(operationType, missing);
 }
 
-export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInput {
-  const license = licenseData(row);
+export function createRentalMappingMissing(row: TarsContractRow): string[] {
   const missing: string[] = [];
   if (!row.customer) missing.push("contract.customer");
-  if (!license) missing.push("contract.drivingLicense");
+  if (!licenseData(row)) missing.push("contract.drivingLicense");
+  return missing;
+}
+
+export function isCreateRentalMappingComplete(row: TarsContractRow): boolean {
+  return createRentalMappingMissing(row).length === 0;
+}
+
+/** OPEN-stage CREATE payload — renter identity may still be absent on the Contract. */
+export function mapCreateRentalOpenInput(row: TarsContractRow): TarsCreateRentalInput {
+  const license = licenseData(row);
+  return {
+    company: companyRef(row),
+    contract: contractRef(row),
+    customer: row.customer
+      ? customerData(row.customer)
+      : {
+          customerId: 0,
+          name: "",
+          type: "INDIVIDUAL",
+          mobile: null,
+          email: null,
+          nationality: null,
+          identityNumber: null,
+          passportNumber: null,
+          address: null,
+        },
+    vehicle: vehicleData(row),
+    rental: rentalData(row),
+    license: license ?? { number: "", expiryDate: null },
+  };
+}
+
+export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInput {
+  const license = licenseData(row);
+  const missing = createRentalMappingMissing(row);
   assertComplete("CREATE_RENTAL", missing);
 
   return {
@@ -372,11 +406,16 @@ export function buildTarsOperationInput(
   options: {
     correlationSubject?: string;
     externalRentalDid?: string | null;
+    /** Portal OPEN stage before renter data exists. */
+    createRentalOpen?: boolean;
   } = {},
 ): TarsOperationInput {
   const rentalDid = options.externalRentalDid ?? row.tarsIntegration?.externalRentalDid ?? null;
   switch (operationType) {
     case "CREATE_RENTAL":
+      if (options.createRentalOpen) {
+        return { operationType, payload: mapCreateRentalOpenInput(row) };
+      }
       return { operationType, payload: mapCreateRentalInput(row) };
     case "UPDATE_RENTAL":
       return {

@@ -11,6 +11,7 @@ const officialOperationsSchema = z.object({
   updateRental: TarsProjectionStatusSchema,
   returnRental: TarsProjectionStatusSchema,
   settleRental: TarsProjectionStatusSchema,
+  cancelRental: TarsProjectionStatusSchema,
 });
 
 const legacyOperationsSchema = z.object({

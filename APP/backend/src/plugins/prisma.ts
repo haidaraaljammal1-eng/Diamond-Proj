@@ -41,6 +41,10 @@ export const prismaPlugin = fp(
     // decoration slot is the base PrismaClient. Runtime omit behavior is
     // unaffected — this only aligns the (structurally compatible) types.
     fastify.decorate("prisma", prisma as unknown as PrismaClient);
+    const { setTarsProviderPrismaClient } = await import(
+      "src/modules/integrations/tars/tars.provider"
+    );
+    setTarsProviderPrismaClient(prisma as unknown as PrismaClient);
 
     fastify.addHook("onClose", async () => {
       await base.$disconnect();

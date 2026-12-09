@@ -10,6 +10,7 @@ import { createReportExecService } from "src/modules/reports/report-exec.service
 import { createGpsProviderSyncService } from "src/modules/gps/gps-provider-sync.service";
 import { runWhatsAppMediaCleanupCycle } from "src/modules/whatsapp/whatsapp.media-cleanup";
 import { runPushoverInAppNotificationCleanup } from "src/modules/notification-delivery/pushover-in-app-mirror.service";
+import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
 
 /**
  * The background cycles of the system, driven either by the in-process
@@ -31,6 +32,7 @@ export function createBackgroundRunner(app: FastifyInstance) {
   const businessNotifications = createBusinessNotificationOutboxConsumer(app);
   const dailyOperationsDigest = createDailyOperationsDigestService(app);
   const gpsProviderSync = createGpsProviderSyncService(app);
+  const tarsLifecycle = createTarsLifecycleCycle(app);
 
   async function runAllCycles(): Promise<void> {
     try {
@@ -127,10 +129,25 @@ export function createBackgroundRunner(app: FastifyInstance) {
     } catch (err) {
       app.log.error({ err }, "pushover-in-app: cleanup failed");
     }
+    try {
+      const tars = await tarsLifecycle.runTarsCycle();
+      const touched =
+        tars.refreshed ||
+        tars.createStarted ||
+        tars.updateStarted ||
+        tars.returnStarted ||
+        tars.settleStarted;
+      if (touched) {
+        app.log.info(tars, "tars-lifecycle: cycle");
+      }
+    } catch (err) {
+      app.log.error({ err }, "tars-lifecycle: cycle failed");
+    }
   }
 
   return {
     runAllCycles,
+    runTarsCycle: tarsLifecycle.runTarsCycle,
     runGpsProviderSyncCycle: gpsProviderSync.runGpsProviderSyncCycle,
     runLiveGpsFastSyncCycle: gpsProviderSync.runLiveGpsFastSyncCycle,
   };

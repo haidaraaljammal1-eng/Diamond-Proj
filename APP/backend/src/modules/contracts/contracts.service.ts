@@ -569,6 +569,14 @@ export function createContractsService(fastify: FastifyInstance) {
         type,
         createdByUserId: actorUserId,
       });
+      if (type === "RENTAL") {
+        await emit(tx, "contract.rental_link_issued", contractId, {
+          vehicleId: contract.vehicleId,
+          linkId: issued.link.id,
+          collectionMode: contract.collectionMode,
+          dedupe: "first",
+        });
+      }
       return {
         contractId,
         contractNumber: contract.contractNumber,
