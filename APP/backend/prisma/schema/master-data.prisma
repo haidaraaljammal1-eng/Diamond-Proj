@@ -47,6 +47,9 @@ model OperatingCompany {
   invoices                Invoice[]
   invoiceNumberSequences  InvoiceNumberSequence[]
   gpsProviderAccounts     GpsProviderAccount[]
+  tarsPortalAccounts      TarsPortalAccount[]
+  tarsPortalJobs          TarsPortalJob[]
+  tarsFineSyncStates      TarsFineSyncState[]
 
   @@index([isActive])
   @@map("operating_companies")

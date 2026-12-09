@@ -23,7 +23,4 @@ export function getTarsPortalConfig() {
   return frozenConfig;
 }
 
-// P2 will add account persistence; until then all companies are inactive.
-export function isPortalActiveFor(_companyCode: string): boolean {
-  return false;
-}
+export { isPortalActiveFor, refreshPortalActiveCache } from "src/modules/integrations/tars-portal/portal-active.cache";

@@ -42,6 +42,10 @@ const NOTIFICATION_DEFINITIONS = [
     name: "Chargeable road liability",
     defaultChannels: ["IN_APP"],
   },
+  { key: "tars.login_otp_required", name: "TARS portal login OTP required", defaultChannels: ["IN_APP"] },
+  { key: "tars.job_failed", name: "TARS portal job failed", defaultChannels: ["IN_APP"] },
+  { key: "tars.egress_blocked", name: "TARS portal egress blocked", defaultChannels: ["IN_APP"] },
+  { key: "tars.unmatched_rows", name: "TARS fines/Salik unmatched rows", defaultChannels: ["IN_APP"] },
   {
     key: "pushover.staff_alert",
     name: "Pushover staff alert (in-app mirror)",

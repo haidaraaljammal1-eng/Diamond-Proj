@@ -207,6 +207,7 @@ describe("tars projection", () => {
       updateRental: "NOT_STARTED",
       returnRental: "NOT_STARTED",
       settleRental: "NOT_STARTED",
+      cancelRental: "NOT_STARTED",
       registerContract: "NOT_STARTED",
       contractAcceptance: "NOT_STARTED",
       handover: "NOT_STARTED",

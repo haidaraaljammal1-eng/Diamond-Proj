@@ -1,0 +1,120 @@
+// TARS / Salik portal worker persistence (P2). Credentials and session state
+// are encrypted at rest; jobs queue Playwright work per operating company.
+
+enum TarsPortalSessionStatus {
+  NOT_CONFIGURED
+  LOGGED_OUT
+  LOGGING_IN
+  WAITING_OTP
+  ACTIVE
+  ERROR
+}
+
+enum TarsPortalKind {
+  TARS
+  SALIK
+}
+
+enum TarsPortalJobKind {
+  LOGIN
+  CREATE_RENTAL
+  UPDATE_RENTAL
+  RETURN_RENTAL
+  SETTLE_RENTAL
+  CANCEL_RENTAL
+  RENTER_OTP_REQUEST
+  RENTER_OTP_VERIFY
+  PULL_FINES
+  PULL_SALIK
+  EGRESS_CHECK
+}
+
+enum TarsPortalJobStatus {
+  QUEUED
+  RUNNING
+  WAITING_INPUT
+  WAITING_OTP
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum TarsFineSyncKind {
+  SALIK
+  FINES
+}
+
+model TarsPortalAccount {
+  id                    String                  @id @default(uuid())
+  companyId             Int
+  company               OperatingCompany        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  portal                TarsPortalKind
+  loginUsername         String?
+  secretEncrypted       String?
+  sessionStateEncrypted String?
+  sessionStatus         TarsPortalSessionStatus @default(NOT_CONFIGURED)
+  sessionExpiresAt      DateTime?
+  lastLoginAt           DateTime?
+  lastFailureCode       String?
+  enabled               Boolean                 @default(false)
+  dryRun                Boolean                 @default(true)
+  egressConfig          Json?
+  leaseOwner            String?
+  leaseExpiresAt        DateTime?
+  loginOtpEncrypted     String?
+  loginOtpExpiresAt     DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  @@unique([companyId, portal])
+  @@map("tars_portal_accounts")
+}
+
+model TarsPortalJob {
+  id                String              @id @default(uuid())
+  companyId         Int
+  company           OperatingCompany    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  portal            TarsPortalKind
+  kind              TarsPortalJobKind
+  stage             String?
+  status            TarsPortalJobStatus @default(QUEUED)
+  contractId        String?
+  contractNumber    String?
+  externalRentalDid String?
+  operationId       String?
+  operation         TarsOperation?      @relation(fields: [operationId], references: [id], onDelete: SetNull)
+  payload           Json
+  result            Json?
+  errorCode         String?
+  attempt           Int                 @default(0)
+  maxAttempts       Int                 @default(5)
+  availableAt       DateTime            @default(now())
+  lockedBy          String?
+  lockedAt          DateTime?
+  heartbeatAt       DateTime?
+  evidenceKey       String?
+  dedupeKey         String              @unique
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([status, availableAt])
+  @@index([companyId, portal, status])
+  @@map("tars_portal_jobs")
+}
+
+model TarsFineSyncState {
+  id                String           @id @default(uuid())
+  companyId         Int
+  company           OperatingCompany @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  kind              TarsFineSyncKind
+  lastPulledAt      DateTime?
+  lastCursor        String?
+  lastErrorCode     String?
+  lastRowCount      Int?
+  lastUnmatchedCount Int?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([companyId, kind])
+  @@map("tars_fine_sync_states")
+}

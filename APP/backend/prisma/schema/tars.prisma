@@ -11,6 +11,7 @@ enum TarsOperationType {
   UPDATE_RENTAL
   RETURN_RENTAL
   SETTLE_RENTAL
+  CANCEL_RENTAL
   /// Legacy rows only — do not use for new writes.
   REGISTER_CONTRACT
   CONTRACT_ACCEPTANCE
@@ -91,6 +92,7 @@ model TarsOperation {
   completedAt         DateTime?
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
+  portalJobs          TarsPortalJob[]
 
   @@index([contractId, operationType, createdAt])
   @@index([contractId, operationType, correlationSubject])

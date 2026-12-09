@@ -110,6 +110,9 @@ export const PERMISSIONS = {
   CONTRACTS_CLOSE: "contracts.close",
   CONTRACTS_RENEW: "contracts.renew",
 
+  TARS_OPERATE: "tars.operate",
+  TARS_MANAGE: "tars.manage",
+
   FINANCE_READ: "finance.read",
   FINANCE_MANAGE_EXPENSES: "finance.manage_expenses",
 
@@ -418,6 +421,16 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     key: PERMISSIONS.CONTRACTS_RENEW,
     category: "contracts",
     description: "Renew an active contract",
+  },
+  {
+    key: PERMISSIONS.TARS_OPERATE,
+    category: "tars",
+    description: "Operate TARS portal sessions and jobs",
+  },
+  {
+    key: PERMISSIONS.TARS_MANAGE,
+    category: "tars",
+    description: "Manage TARS portal accounts and credentials",
   },
   {
     key: PERMISSIONS.FINANCE_READ,

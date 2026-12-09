@@ -387,6 +387,8 @@ export function buildTarsOperationInput(
       return { operationType, payload: mapReturnRentalInput(row, rentalDid) };
     case "SETTLE_RENTAL":
       return { operationType, payload: mapSettleRentalInput(row, rentalDid) };
+    case "CANCEL_RENTAL":
+      throw tarsError.mappingIncomplete("CANCEL_RENTAL", ["tars.portal.cancel"]);
     case "REGISTER_CONTRACT":
       return { operationType, payload: mapRegisterContractInput(row) };
     case "CONTRACT_ACCEPTANCE":

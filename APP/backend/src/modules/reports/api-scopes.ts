@@ -6,6 +6,7 @@ export const API_SCOPES = [
   "complaints.create",
   "complaints.update",
   "reports.kpi.read",
+  "tars.worker",
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 

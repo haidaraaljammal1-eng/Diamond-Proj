@@ -9,6 +9,7 @@ export const TARS_OFFICIAL_OPERATION_TYPES = [
   "UPDATE_RENTAL",
   "RETURN_RENTAL",
   "SETTLE_RENTAL",
+  "CANCEL_RENTAL",
 ] as const;
 export type TarsOfficialOperationTypeKey =
   (typeof TARS_OFFICIAL_OPERATION_TYPES)[number];
@@ -64,6 +65,7 @@ export const TARS_OFFICIAL_PROJECTION_KEYS = {
   UPDATE_RENTAL: "updateRental",
   RETURN_RENTAL: "returnRental",
   SETTLE_RENTAL: "settleRental",
+  CANCEL_RENTAL: "cancelRental",
 } as const satisfies Record<TarsOfficialOperationTypeKey, string>;
 
 /** Legacy projection keys (historical rows / transitional staff UI). */

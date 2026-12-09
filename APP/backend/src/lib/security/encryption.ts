@@ -52,3 +52,14 @@ export function encryptTwoFactorSecret(plaintext: string): string {
 export function decryptTwoFactorSecret(payload: string): string {
   return decryptWith(TWO_FACTOR_KEY, payload);
 }
+
+/** Dedicated secret keys (e.g. TARS portal credentials) — not COOKIE_SECRET. */
+export function encryptWithKey(secretKey: string, plaintext: string): string {
+  const key = createHash("sha256").update(secretKey).digest();
+  return encryptWith(key, plaintext);
+}
+
+export function decryptWithKey(secretKey: string, payload: string): string {
+  const key = createHash("sha256").update(secretKey).digest();
+  return decryptWith(key, payload);
+}

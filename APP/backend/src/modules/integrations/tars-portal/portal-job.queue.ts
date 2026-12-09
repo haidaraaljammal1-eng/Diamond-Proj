@@ -1,0 +1,227 @@
+import type {
+  Prisma,
+  PrismaClient,
+  TarsPortalJob,
+  TarsPortalJobKind,
+  TarsPortalKind,
+} from "@prisma/client";
+import { Prisma as PrismaNs } from "@prisma/client";
+import type { Tx } from "src/lib/db/transaction";
+import { withTransaction } from "src/lib/db/transaction";
+import { tryAcquirePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
+import {
+  PORTAL_JOB_DEFAULT_MAX_ATTEMPTS,
+  PORTAL_JOB_STALE_MS,
+  portalJobBackoffMs,
+} from "src/modules/integrations/tars-portal/portal-job.constants";
+
+export interface EnqueuePortalJobInput {
+  companyId: number;
+  portal: TarsPortalKind;
+  kind: TarsPortalJobKind;
+  dedupeKey: string;
+  payload: Prisma.InputJsonValue;
+  stage?: string | null;
+  contractId?: string | null;
+  contractNumber?: string | null;
+  externalRentalDid?: string | null;
+  operationId?: string | null;
+  availableAt?: Date;
+  maxAttempts?: number;
+}
+
+export function isPortalJobDedupeConflict(error: unknown): boolean {
+  return error instanceof PrismaNs.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+export function createPortalJobQueue(prisma: PrismaClient) {
+  async function enqueue(input: EnqueuePortalJobInput): Promise<TarsPortalJob> {
+    try {
+      return await prisma.tarsPortalJob.create({
+        data: {
+          companyId: input.companyId,
+          portal: input.portal,
+          kind: input.kind,
+          stage: input.stage ?? null,
+          dedupeKey: input.dedupeKey,
+          payload: input.payload,
+          contractId: input.contractId ?? null,
+          contractNumber: input.contractNumber ?? null,
+          externalRentalDid: input.externalRentalDid ?? null,
+          operationId: input.operationId ?? null,
+          availableAt: input.availableAt ?? new Date(),
+          maxAttempts: input.maxAttempts ?? PORTAL_JOB_DEFAULT_MAX_ATTEMPTS,
+        },
+      });
+    } catch (error) {
+      if (isPortalJobDedupeConflict(error)) {
+        return prisma.tarsPortalJob.findUniqueOrThrow({
+          where: { dedupeKey: input.dedupeKey },
+        });
+      }
+      throw error;
+    }
+  }
+
+  async function releaseStaleJobs(tx: Tx, now = new Date()): Promise<number> {
+    const staleBefore = new Date(now.getTime() - PORTAL_JOB_STALE_MS);
+    const stale = await tx.tarsPortalJob.findMany({
+      where: {
+        status: "RUNNING",
+        OR: [
+          { heartbeatAt: { lt: staleBefore } },
+          { heartbeatAt: null, lockedAt: { lt: staleBefore } },
+        ],
+      },
+      select: { id: true, attempt: true, maxAttempts: true },
+    });
+    let released = 0;
+    for (const job of stale) {
+      const terminal = job.attempt + 1 >= job.maxAttempts;
+      await tx.tarsPortalJob.update({
+        where: { id: job.id },
+        data: terminal
+          ? {
+              status: "FAILED",
+              errorCode: "STALE_LOCK",
+              lockedBy: null,
+              lockedAt: null,
+              heartbeatAt: null,
+              attempt: { increment: 1 },
+            }
+          : {
+              status: "QUEUED",
+              lockedBy: null,
+              lockedAt: null,
+              heartbeatAt: null,
+              attempt: { increment: 1 },
+              availableAt: new Date(now.getTime() + portalJobBackoffMs(job.attempt + 1)),
+            },
+      });
+      released += 1;
+    }
+    return released;
+  }
+
+  async function claimNext(workerId: string): Promise<TarsPortalJob | null> {
+    return withTransaction(prisma, async (tx) => {
+      const now = new Date();
+      await releaseStaleJobs(tx, now);
+      const rows = await tx.$queryRaw<TarsPortalJob[]>`
+        UPDATE tars_portal_jobs AS j
+        SET
+          status = 'RUNNING'::"TarsPortalJobStatus",
+          "lockedBy" = ${workerId},
+          "lockedAt" = ${now},
+          "heartbeatAt" = ${now},
+          "updatedAt" = ${now}
+        WHERE j.id = (
+          SELECT q.id
+          FROM tars_portal_jobs q
+          WHERE q.status = 'QUEUED'::"TarsPortalJobStatus"
+            AND q."availableAt" <= ${now}
+            AND NOT EXISTS (
+              SELECT 1 FROM tars_portal_jobs r
+              WHERE r."companyId" = q."companyId"
+                AND r.portal = q.portal
+                AND r.status = 'RUNNING'::"TarsPortalJobStatus"
+            )
+          ORDER BY q."availableAt" ASC, q."createdAt" ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        )
+        RETURNING j.*;
+      `;
+      const claimed = rows[0];
+      if (!claimed) return null;
+      const leased = await tryAcquirePortalAccountLease(tx, {
+        companyId: claimed.companyId,
+        portal: claimed.portal,
+        ownerToken: workerId,
+      });
+      if (!leased) {
+        await tx.tarsPortalJob.update({
+          where: { id: claimed.id },
+          data: {
+            status: "QUEUED",
+            lockedBy: null,
+            lockedAt: null,
+            heartbeatAt: null,
+            availableAt: new Date(now.getTime() + portalJobBackoffMs(claimed.attempt)),
+          },
+        });
+        return null;
+      }
+      return claimed;
+    });
+  }
+
+  async function heartbeat(jobId: string, workerId: string): Promise<boolean> {
+    const now = new Date();
+    const result = await prisma.tarsPortalJob.updateMany({
+      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+      data: { heartbeatAt: now },
+    });
+    return result.count > 0;
+  }
+
+  async function complete(
+    jobId: string,
+    workerId: string,
+    result: Prisma.InputJsonValue,
+    patch?: { evidenceKey?: string | null },
+  ): Promise<TarsPortalJob | null> {
+    const row = await prisma.tarsPortalJob.findFirst({
+      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+    });
+    if (!row) return null;
+    return prisma.tarsPortalJob.update({
+      where: { id: jobId },
+      data: {
+        status: "SUCCEEDED",
+        result,
+        errorCode: null,
+        lockedBy: null,
+        lockedAt: null,
+        heartbeatAt: null,
+        evidenceKey: patch?.evidenceKey ?? row.evidenceKey,
+      },
+    });
+  }
+
+  async function fail(
+    jobId: string,
+    workerId: string,
+    input: { errorCode: string; retry: boolean },
+  ): Promise<TarsPortalJob | null> {
+    const row = await prisma.tarsPortalJob.findFirst({
+      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+    });
+    if (!row) return null;
+    const nextAttempt = row.attempt + 1;
+    const terminal = !input.retry || nextAttempt >= row.maxAttempts;
+    return prisma.tarsPortalJob.update({
+      where: { id: jobId },
+      data: terminal
+        ? {
+            status: "FAILED",
+            errorCode: input.errorCode,
+            attempt: nextAttempt,
+            lockedBy: null,
+            lockedAt: null,
+            heartbeatAt: null,
+          }
+        : {
+            status: "QUEUED",
+            errorCode: input.errorCode,
+            attempt: nextAttempt,
+            lockedBy: null,
+            lockedAt: null,
+            heartbeatAt: null,
+            availableAt: new Date(Date.now() + portalJobBackoffMs(nextAttempt)),
+          },
+    });
+  }
+
+  return { enqueue, claimNext, heartbeat, complete, fail, releaseStaleJobs };
+}

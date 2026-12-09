@@ -1,70 +1,29 @@
-# TARS Portal Automation — project memory (P1)
+# TARS Portal Automation — project memory
 
-## Goal
+## Branch / constraints
 
-Drive RTA TARS (and later Salik) web portals via Playwright behind existing
-`TarsProvider`, without changing Diamond contract lifecycle authority.
+- `feat/tars-portal-foundation` from `deployment/contabo-unified-20261107`
+- Integration DB: `haidara_test` only; secrets never in docs/git
+- P3+ not started: no `PortalTarsProvider`, worker routes, or lifecycle poller
 
-## Constraints
+## P1 (done)
 
-- Base branch: `deployment/contabo-unified-20261107` (never `main`).
-- Feature branch: `feat/tars-portal-foundation`.
-- No Prisma/migrations/routes/worker in P1.
-- Portal selectors: `PLACEHOLDER_PENDING_SCREENSHOTS` until screenshots (P4+).
-- Integration DB: `haidara_test` only.
-- Secrets never in docs/git/logs.
+Plate parse + secondary vehicle match; inactive portal env flags; docs `DOCU/04-api-contracts/tars-portal-foundation.md`. Number-only plates ambiguous when fleet shares the numeric token.
 
-## Architecture (planned)
+## P2 (done)
 
-- `TarsIntegrationService` → `TarsProvider` (today unconfigured).
-- Portal mode (P3+): enqueue `TarsPortalJob`, worker on UAE egress.
-- CREATE_RENTAL two-phase: OPEN at link issue, ATTACH_RENTER when customer/licence exist.
-- Fines/Salik → `ingestRoadObservation` (P1 improves vehicle match).
+| Item | Detail |
+|------|--------|
+| Migration | `20261209140000_tars_portal_persistence` |
+| Schema | `prisma/schema/tars-portal.prisma`; `CANCEL_RENTAL` on `TarsOperationType` |
+| Services | `portal-account.service.ts`, `portal-job.queue.ts`, `portal-active.cache.ts`, `tars-portal-crypto.ts` |
+| Permissions | `tars.operate`, `tars.manage` (seed + catalog) |
+| API scope | `tars.worker` |
+| Notifications | `tars.login_otp_required`, `tars.job_failed`, `tars.egress_blocked`, `tars.unmatched_rows` |
+| Active gate | `refreshPortalActiveCache` + `isPortalActiveFor` = global `TARS_PORTAL_ENABLED` && account.enabled (30s cache, fail-closed stale) |
 
-## P1 completed (this phase)
+Tests: `tars-portal-queue.test.ts` (unit); `tars-portal-queue.integration.test.ts` (1/1 on `haidara_test`).
 
-| Area | Path |
-|------|------|
-| Plate parse | `APP/backend/src/modules/integrations/tars-portal/plate.ts` |
-| Emirate export | `APP/backend/src/modules/vehicles/vehicle-plate.ts` (`EMIRATE_PREFIXES`) |
-| Secondary match | `APP/backend/src/modules/road-liabilities/matching/vehicle-match.service.ts` |
-| Portal config | `APP/backend/src/modules/integrations/tars-portal/tars-portal.config.ts` |
-| Error codes | `.../tars-portal.errors.ts` |
-| Env flags | `APP/backend/src/config/env.ts`, `.env.example`, `deploy/staging.env.example` |
-| Docs | `DOCU/04-api-contracts/tars-portal-foundation.md` |
+## Next (P3)
 
-### Match precedence
-
-1. `vehicleId` (explicit)
-2. Exact `Vehicle.plateNumber` (legacy normalize), unless input is number-only and >1 fleet vehicle shares that number → ambiguous
-3. Portal parse: CODE+NUMBER unique; number-only fleet-unique; emirate must not contradict
-4. `externalVehicleRef` → `externalId` (ambiguous if >1 company)
-
-Ambiguous → no `vehicleId`; ingestion stays UNMATCHED / non-chargeable.
-
-### Config defaults (P1)
-
-All portal flags off; dry-run default true; `isPortalActiveFor()` always false.
-
-## Tests (P1)
-
-- Unit: `tars-portal-plate.test.ts` (27 cases), `tars-portal-config.test.ts` (4) — pass
-- Integration (`haidara_test`): `road-liabilities.test.ts` 16/16; `tars-integration.test.ts` 15/15
-- Repo-wide lint / `fresh-database-baseline.test.ts`: **pre-existing on base** `8c3a5ed` (worktree audit 2026-12-09: lint ✖111; baseline 6 pass / 1 fail)
-
-## P1 acceptance audit (2026-12-09)
-
-- Commit range `8c3a5ed..f475489`: **15 files only**, all P1-scoped (no schema/migrations/routes).
-- Ambiguous: `vehicleIdForAttribution=null`; `isChargeableRoadLiability` needs `MATCHED` + contract → **no chargeable outbox** (integration asserts UNMATCHED).
-- Number-only exact-match collision fixed: bare numeric input ambiguous when any other vehicle shares the parsed number (regression in `road-liabilities` portal plate tests).
-
-## Unresolved / risks
-
-- Fleet-wide scan on secondary match (OK for small fleet; no DB index in P1).
-- Same code+number in two emirates without emirate on input → ambiguous (safe).
-- `externalId` collision across companies → ambiguous (behavior preserved from base).
-- Category column ignored until portal semantics verified.
-
-## Next (P2 — do not start here)
-
-`TarsPortalAccount`, `TarsPortalJob`, permissions `tars.operate`/`tars.manage`, migration.
+`PortalTarsProvider`, lifecycle poller, wire `isPortalActiveFor` refresh in worker/scheduler — do not start without explicit task.
