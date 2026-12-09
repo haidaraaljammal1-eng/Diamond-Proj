@@ -36,8 +36,8 @@ describe("functional RBAC V2 catalog", () => {
     }
     assert.equal(
       PERMISSION_CATALOG.length,
-      117 + 33,
-      "expected 150 catalog rows (117 legacy + 33 functional)",
+      119 + 33,
+      "expected 152 catalog rows (119 legacy + 33 functional)",
     );
   });
 });
