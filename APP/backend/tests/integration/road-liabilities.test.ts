@@ -368,7 +368,12 @@ if (!RUN) {
         const { createRoadLiabilityService } = await import("src/modules/road-liabilities/road-liability.service");
         const first = await createVehicle({ vehicleName: `Portal A ${run}`, plateNumber: "DUBAI A 91743", modelYear: 2024, color: "White" });
         await createVehicle({ vehicleName: `Portal B ${run}`, plateNumber: "DUBAI B 91743", modelYear: 2024, color: "White" });
+        await createVehicle({ vehicleName: `Portal bare ${run}`, plateNumber: "91743", modelYear: 2024, color: "White" });
         const matcher = createVehicleMatchService(prisma);
+        const bareNumericCollision = await matcher.matchVehicle({ plateNumber: "91743" });
+        assert.equal(bareNumericCollision.vehicleId, null);
+        assert.equal(bareNumericCollision.ambiguous, true);
+        assert.equal(bareNumericCollision.matchMethod, null);
         const matched = await matcher.matchVehicle({ plateNumber: "A 91743" });
         assert.equal(matched.vehicleId, first.id);
         assert.equal(matched.plateNumberNormalized, "DUBAI A 91743");
@@ -442,6 +447,17 @@ if (!RUN) {
         });
         assert.equal(dupB.duplicated, true);
         assert.equal(dupB.observationId, dupA.observationId);
+        const soloPlate = `881${run.slice(-5)}`;
+        const solo = await createVehicle({
+          vehicleName: `Portal solo ${run}`,
+          plateNumber: soloPlate,
+          modelYear: 2024,
+          color: "White",
+        });
+        const soloMatch = await matcher.matchVehicle({ plateNumber: soloPlate });
+        assert.equal(soloMatch.vehicleId, solo.id);
+        assert.equal(soloMatch.matchMethod, "EXACT");
+        assert.equal(soloMatch.ambiguous, false);
       });
     });
 

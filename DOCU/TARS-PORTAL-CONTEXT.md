@@ -36,7 +36,7 @@ Drive RTA TARS (and later Salik) web portals via Playwright behind existing
 ### Match precedence
 
 1. `vehicleId` (explicit)
-2. Exact `Vehicle.plateNumber` (legacy normalize)
+2. Exact `Vehicle.plateNumber` (legacy normalize), unless input is number-only and >1 fleet vehicle shares that number → ambiguous
 3. Portal parse: CODE+NUMBER unique; number-only fleet-unique; emirate must not contradict
 4. `externalVehicleRef` → `externalId` (ambiguous if >1 company)
 
@@ -50,8 +50,13 @@ All portal flags off; dry-run default true; `isPortalActiveFor()` always false.
 
 - Unit: `tars-portal-plate.test.ts` (27 cases), `tars-portal-config.test.ts` (4) — pass
 - Integration (`haidara_test`): `road-liabilities.test.ts` 16/16; `tars-integration.test.ts` 15/15
-- Repo `npm run test:unit`: 1082 pass, 1 fail (`fresh-database-baseline.test.ts`, pre-existing)
-- Repo `npm run lint`: pre-existing failures outside P1 paths; P1 files lint clean
+- Repo-wide lint / `fresh-database-baseline.test.ts`: **pre-existing on base** `8c3a5ed` (worktree audit 2026-12-09: lint ✖111; baseline 6 pass / 1 fail)
+
+## P1 acceptance audit (2026-12-09)
+
+- Commit range `8c3a5ed..f475489`: **15 files only**, all P1-scoped (no schema/migrations/routes).
+- Ambiguous: `vehicleIdForAttribution=null`; `isChargeableRoadLiability` needs `MATCHED` + contract → **no chargeable outbox** (integration asserts UNMATCHED).
+- Number-only exact-match collision fixed: bare numeric input ambiguous when any other vehicle shares the parsed number (regression in `road-liabilities` portal plate tests).
 
 ## Unresolved / risks
 

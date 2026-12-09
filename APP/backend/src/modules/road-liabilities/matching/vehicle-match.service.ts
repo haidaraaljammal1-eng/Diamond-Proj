@@ -10,7 +10,26 @@ type Db = PrismaClient | Tx;
  * Resolve a Diamond Vehicle from provider-neutral identifiers.
  * Never creates Vehicle records. Unresolved identifiers stay unmatched.
  */
+function fleetCountForPlateNumber(
+  candidates: { plateNumber: string | null }[],
+  number: string,
+): number {
+  let count = 0;
+  for (const candidate of candidates) {
+    if (!candidate.plateNumber) continue;
+    if (parsePortalPlate(candidate.plateNumber).number === number) count += 1;
+  }
+  return count;
+}
+
 export function createVehicleMatchService(prisma: Db) {
+  async function loadPlateCandidates() {
+    return prisma.vehicle.findMany({
+      where: { plateNumber: { not: null } },
+      select: { id: true, plateNumber: true },
+    });
+  }
+
   async function matchVehicle(input: {
     vehicleId?: number | null;
     plateNumber?: string | null;
@@ -43,6 +62,15 @@ export function createVehicleMatchService(prisma: Db) {
         select: { id: true, plateNumber: true },
       });
       if (byPlate) {
+        const parsedInput = input.plateNumber?.trim()
+          ? parsePortalPlate(input.plateNumber)
+          : null;
+        if (parsedInput?.confidence === "NUMBER_ONLY" && parsedInput.number) {
+          const candidates = await loadPlateCandidates();
+          if (fleetCountForPlateNumber(candidates, parsedInput.number) > 1) {
+            return { vehicleId: null, plateNumberNormalized, matchMethod: null, ambiguous: true };
+          }
+        }
         return { vehicleId: byPlate.id, plateNumberNormalized: byPlate.plateNumber, matchMethod: "EXACT", ambiguous: false };
       }
     }
@@ -50,12 +78,7 @@ export function createVehicleMatchService(prisma: Db) {
     if (input.plateNumber?.trim()) {
       const parsed = parsePortalPlate(input.plateNumber);
       if (parsed.number) {
-        // Read the whole small fleet's plate identifiers, not customer data.
-        // A SQL suffix alone can miss stored Arabic digits or separators.
-        const candidates = await prisma.vehicle.findMany({
-          where: { plateNumber: { not: null } },
-          select: { id: true, plateNumber: true },
-        });
+        const candidates = await loadPlateCandidates();
         const matches = candidates.filter((candidate) => {
           if (!candidate.plateNumber) return false;
           const stored = parsePortalPlate(candidate.plateNumber);
