@@ -138,18 +138,63 @@ if (!RUN) {
         payload: { workerId: `${workerId}-http` },
       });
       assert.equal(claim.statusCode, 200, claim.body);
-      const claimBody = JSON.parse(claim.body) as { data: { job: { id: string } | null } };
+      const claimBody = JSON.parse(claim.body) as { data: { job: { id: string; attempt: number } | null } };
       assert.ok(claimBody.data.job);
+      const httpWorker = `${workerId}-http`;
+
+      const denied = await app.inject({
+        method: "GET",
+        url: `/api/v1/tars-worker/account-secrets?companyId=${companyIdNum}&portal=TARS&workerId=not-the-claimer`,
+        headers: { authorization: `Bearer ${workerKey}` },
+      });
+      assert.equal(denied.statusCode, 403, denied.body);
 
       const secrets = await app.inject({
         method: "GET",
-        url: `/api/v1/tars-worker/account-secrets?companyId=${companyIdNum}&portal=TARS`,
+        url: `/api/v1/tars-worker/account-secrets?companyId=${companyIdNum}&portal=TARS&workerId=${httpWorker}`,
         headers: { authorization: `Bearer ${workerKey}` },
       });
       assert.equal(secrets.statusCode, 200, secrets.body);
       const secretsBody = JSON.parse(secrets.body) as { data: { password: string } };
       assert.equal(secretsBody.data.password, credPassword);
       assert.doesNotMatch(secrets.body, /secret-pass-123/);
+
+      const staleComplete = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/complete",
+        headers: {
+          authorization: `Bearer ${workerKey}`,
+          "idempotency-key": `stale-${Date.now()}`,
+          "content-type": "application/json",
+        },
+        payload: {
+          jobId: claimBody.data.job!.id,
+          workerId: httpWorker,
+          attempt: claimBody.data.job!.attempt + 99,
+          result: { forged: true },
+        },
+      });
+      assert.equal(staleComplete.statusCode, 200, staleComplete.body);
+      const staleBody = JSON.parse(staleComplete.body) as { data: { ok: boolean } };
+      assert.equal(staleBody.data.ok, false);
+
+      const release = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/fail",
+        headers: {
+          authorization: `Bearer ${workerKey}`,
+          "idempotency-key": `release-${Date.now()}`,
+          "content-type": "application/json",
+        },
+        payload: {
+          jobId: claimBody.data.job!.id,
+          workerId: httpWorker,
+          attempt: claimBody.data.job!.attempt,
+          errorCode: "SELECTOR_NOT_CONFIGURED",
+          retry: false,
+        },
+      });
+      assert.equal(release.statusCode, 200, release.body);
     });
   });
 }

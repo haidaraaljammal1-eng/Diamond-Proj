@@ -77,22 +77,32 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       });
       return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
     },
-    getAccountSecrets: async (companyId, portal) => {
-      const res = await fetchJson(`/account-secrets?companyId=${companyId}&portal=${portal}`, {
+    getAccountSecrets: async (companyId, portal, workerId) => {
+      const q = new URLSearchParams({
+        companyId: String(companyId),
+        portal,
+        workerId,
+      });
+      const res = await fetchJson(`/account-secrets?${q.toString()}`, {
         method: "GET",
       });
       const data = res.body as { data?: { username?: string; password?: string } };
       if (!data?.data?.username || !data?.data?.password) return null;
       return { username: data.data.username, password: data.data.password };
     },
-    getSession: async (companyId, portal) => {
-      const res = await fetchJson(`/session?companyId=${companyId}&portal=${portal}`, { method: "GET" });
+    getSession: async (companyId, portal, workerId) => {
+      const q = new URLSearchParams({
+        companyId: String(companyId),
+        portal,
+        workerId,
+      });
+      const res = await fetchJson(`/session?${q.toString()}`, { method: "GET" });
       return (res.body as { data?: { storageStateJson?: string | null } })?.data?.storageStateJson ?? null;
     },
-    putSession: async (companyId, portal, storageStateJson) => {
+    putSession: async (companyId, portal, storageStateJson, workerId) => {
       await fetchJson("/session", {
         method: "PUT",
-        body: JSON.stringify({ companyId, portal, storageStateJson }),
+        body: JSON.stringify({ companyId, portal, storageStateJson, workerId }),
         idempotencyKey: `session:${companyId}:${portal}`,
       });
     },

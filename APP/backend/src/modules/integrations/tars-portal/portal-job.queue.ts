@@ -168,11 +168,17 @@ export function createPortalJobQueue(prisma: PrismaClient) {
   async function complete(
     jobId: string,
     workerId: string,
+    expectedAttempt: number,
     result: Prisma.InputJsonValue,
     patch?: { evidenceKey?: string | null },
   ): Promise<TarsPortalJob | null> {
     const row = await prisma.tarsPortalJob.findFirst({
-      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+      where: {
+        id: jobId,
+        lockedBy: workerId,
+        status: "RUNNING",
+        attempt: expectedAttempt,
+      },
     });
     if (!row) return null;
     return prisma.tarsPortalJob.update({
@@ -192,10 +198,16 @@ export function createPortalJobQueue(prisma: PrismaClient) {
   async function fail(
     jobId: string,
     workerId: string,
+    expectedAttempt: number,
     input: { errorCode: string; retry: boolean },
   ): Promise<TarsPortalJob | null> {
     const row = await prisma.tarsPortalJob.findFirst({
-      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+      where: {
+        id: jobId,
+        lockedBy: workerId,
+        status: "RUNNING",
+        attempt: expectedAttempt,
+      },
     });
     if (!row) return null;
     const nextAttempt = row.attempt + 1;

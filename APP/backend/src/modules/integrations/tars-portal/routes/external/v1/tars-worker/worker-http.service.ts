@@ -7,6 +7,7 @@ import { env } from "src/config/env";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { releasePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
+import { assertWorkerAuthorizedForPortalAccount } from "src/modules/integrations/tars-portal/worker-portal-auth";
 import { classifyPortalJobError } from "src/tars-worker/retry";
 
 const idempotentComplete = new Set<string>();
@@ -34,9 +35,13 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
     }) {
       const key = `${input.jobId}:${input.attempt}`;
       if (idempotentComplete.has(key)) return { ok: true, deduped: true };
-      const row = await queue.complete(input.jobId, input.workerId, input.result, {
-        evidenceKey: input.evidenceKey,
-      });
+      const row = await queue.complete(
+        input.jobId,
+        input.workerId,
+        input.attempt,
+        input.result,
+        { evidenceKey: input.evidenceKey },
+      );
       if (row) {
         idempotentComplete.add(key);
         await releasePortalAccountLease(prisma, {
@@ -59,7 +64,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       const retry =
         input.retry ??
         classifyPortalJobError(input.errorCode) === "retry";
-      const row = await queue.fail(input.jobId, input.workerId, {
+      const row = await queue.fail(input.jobId, input.workerId, input.attempt, {
         errorCode: input.errorCode,
         retry,
       });
@@ -73,15 +78,23 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       }
       return { ok: Boolean(row) };
     },
-    async accountSecrets(companyId: number, portal: TarsPortalKind) {
+    async accountSecrets(companyId: number, portal: TarsPortalKind, workerId: string) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       const creds = await accounts.getCredentials(companyId, portal);
       if (!creds) return null;
       return creds;
     },
-    async getSession(companyId: number, portal: TarsPortalKind) {
+    async getSession(companyId: number, portal: TarsPortalKind, workerId: string) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       return { storageStateJson: await accounts.loadSession(companyId, portal) };
     },
-    async putSession(companyId: number, portal: TarsPortalKind, storageStateJson: string) {
+    async putSession(
+      companyId: number,
+      portal: TarsPortalKind,
+      storageStateJson: string,
+      workerId: string,
+    ) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       await accounts.saveSession(companyId, portal, storageStateJson);
       return { ok: true };
     },

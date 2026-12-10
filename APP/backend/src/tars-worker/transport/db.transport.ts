@@ -19,9 +19,13 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
     claim: async (workerId) => ({ job: await queue.claimNext(workerId) }),
     heartbeat: (jobId, workerId) => queue.heartbeat(jobId, workerId),
     complete: async (input) => {
-      const row = await queue.complete(input.jobId, input.workerId, input.result, {
-        evidenceKey: input.evidenceKey,
-      });
+      const row = await queue.complete(
+        input.jobId,
+        input.workerId,
+        input.attempt,
+        input.result,
+        { evidenceKey: input.evidenceKey },
+      );
       if (row) {
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
@@ -32,7 +36,7 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
       return Boolean(row);
     },
     fail: async (input) => {
-      const row = await queue.fail(input.jobId, input.workerId, {
+      const row = await queue.fail(input.jobId, input.workerId, input.attempt, {
         errorCode: input.errorCode,
         retry: input.retry,
       });
@@ -45,9 +49,26 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
       }
       return Boolean(row);
     },
-    getAccountSecrets: async (companyId, portal) => accounts.getCredentials(companyId, portal),
-    getSession: (companyId, portal) => accounts.loadSession(companyId, portal),
-    putSession: (companyId, portal, storageStateJson) =>
-      accounts.saveSession(companyId, portal, storageStateJson),
+    getAccountSecrets: async (companyId, portal, workerId) => {
+      const { assertWorkerAuthorizedForPortalAccount } = await import(
+        "src/modules/integrations/tars-portal/worker-portal-auth"
+      );
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      return accounts.getCredentials(companyId, portal);
+    },
+    getSession: async (companyId, portal, workerId) => {
+      const { assertWorkerAuthorizedForPortalAccount } = await import(
+        "src/modules/integrations/tars-portal/worker-portal-auth"
+      );
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      return accounts.loadSession(companyId, portal);
+    },
+    putSession: async (companyId, portal, storageStateJson, workerId) => {
+      const { assertWorkerAuthorizedForPortalAccount } = await import(
+        "src/modules/integrations/tars-portal/worker-portal-auth"
+      );
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      await accounts.saveSession(companyId, portal, storageStateJson);
+    },
   };
 }

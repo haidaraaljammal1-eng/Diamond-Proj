@@ -18,16 +18,16 @@ Plate/match; portal persistence/queue/RBAC (`d4e5066`, audit `3f841f8`).
 
 Tests: lifecycle cycle 3/3; portal provider 2/2; `tars-integration` lifecycle isolation portal off.
 
-## P4 (done) — `tars-worker`
+## P4 (done) — `tars-worker` base `809114f`, audit fixes after
 
 | Item | Detail |
 |------|--------|
-| Process | `APP/backend/src/tars-worker/` — `main.ts`, `runner.ts`, db/http transports, Playwright context manager, egress/pacing/evidence, selector placeholders, `EGRESS_CHECK` flow |
-| HTTP API | `/api/v1/tars-worker/*` — claim, heartbeat, complete, fail, account-secrets, session, evidence; scope `tars.worker` |
-| Fake portal | `tests/fixtures/fake-tars-portal/` |
-| Deploy | `Dockerfile.worker`, `deploy/docker-compose.tars-worker.yml`, `deploy/tars-worker.env.example` |
+| Process | `APP/backend/src/tars-worker/` — graceful shutdown, db/http transports, per-company BrowserContext, `EGRESS_CHECK` only |
+| HTTP API | `/api/v1/tars-worker/*`; `tars.worker` scope + optional IP allowlist; complete/fail gated by `attempt`; secrets/session require active lease or `RUNNING` job + `workerId` |
+| Fake portal | `tests/fixtures/fake-tars-portal/` only — no real TARS/Salik |
+| Deploy | `Dockerfile.worker` (Playwright 1.63.0), compose `mem_limit: 1536m`, `shm_size: 1gb` |
 
-Tests: unit selectors/retry/pacing; integration fake portal + db transport + HTTP inject (3/3).
+Tests: unit selectors/retry/pacing/evidence; integration worker + queue; audit runs `build`, `build:worker`, ESLint, Docker dist smoke.
 
 ## Next (P5)
 

@@ -127,7 +127,11 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     schema: {
       tags: T,
       apiScopes: ["tars.worker"],
-      querystring: z.object({ companyId: z.coerce.number().int(), portal: PortalKind }),
+      querystring: z.object({
+        companyId: z.coerce.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1).max(128),
+      }),
       response: {
         200: dataResponse(z.object({ username: z.string(), password: z.string() }).nullable()),
         ...commonErrorResponses,
@@ -137,9 +141,17 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     request.setAudit({
       action: "tars.worker.account_secrets",
       entityType: "tars_portal_account",
-      metadata: { companyId: request.query.companyId, portal: request.query.portal },
+      metadata: {
+        companyId: request.query.companyId,
+        portal: request.query.portal,
+        workerId: request.query.workerId,
+      },
     });
-    const creds = await svc.accountSecrets(request.query.companyId, request.query.portal);
+    const creds = await svc.accountSecrets(
+      request.query.companyId,
+      request.query.portal,
+      request.query.workerId,
+    );
     return { data: creds };
   });
 
@@ -147,14 +159,22 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     schema: {
       tags: T,
       apiScopes: ["tars.worker"],
-      querystring: z.object({ companyId: z.coerce.number().int(), portal: PortalKind }),
+      querystring: z.object({
+        companyId: z.coerce.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1).max(128),
+      }),
       response: {
         200: dataResponse(z.object({ storageStateJson: z.string().nullable() })),
         ...commonErrorResponses,
       },
     },
   }, async (request) => ({
-    data: await svc.getSession(request.query.companyId, request.query.portal),
+    data: await svc.getSession(
+      request.query.companyId,
+      request.query.portal,
+      request.query.workerId,
+    ),
   }));
 
   app.put("/session", {
@@ -165,12 +185,20 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         companyId: z.number().int(),
         portal: PortalKind,
         storageStateJson: z.string().min(2),
+        workerId: z.string().min(1).max(128),
       }),
       response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
     },
   }, async (request) => {
     requireIdempotencyKey(request);
-    return { data: await svc.putSession(request.body.companyId, request.body.portal, request.body.storageStateJson) };
+    return {
+      data: await svc.putSession(
+        request.body.companyId,
+        request.body.portal,
+        request.body.storageStateJson,
+        request.body.workerId,
+      ),
+    };
   });
 
   app.post("/evidence", {

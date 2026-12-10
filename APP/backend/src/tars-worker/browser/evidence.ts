@@ -6,7 +6,7 @@ import { env } from "src/config/env";
 const INPUT_RE = /<input\b[^>]*>/gi;
 const SENSITIVE_NAME = /(password|otp|token|secret|credential)/i;
 
-function maskInputsInHtml(html: string): string {
+export function maskInputsInHtml(html: string): string {
   return html.replace(INPUT_RE, (tag) => {
     if (SENSITIVE_NAME.test(tag)) {
       return tag.replace(/value\s*=\s*("[^"]*"|'[^']*')/i, 'value="***"');

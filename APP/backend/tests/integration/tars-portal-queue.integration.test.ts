@@ -27,6 +27,13 @@ if (!RUN) {
         .createPortalAccountService(prisma);
       await accounts.upsertAccount(uniqueCompanyId, "TARS", { enabled: true });
       await accounts.upsertAccount(eliteCompanyId, "TARS", { enabled: true });
+      await prisma.tarsPortalJob.deleteMany({
+        where: { companyId: { in: [uniqueCompanyId, eliteCompanyId] }, portal: "TARS" },
+      });
+      await prisma.tarsPortalAccount.updateMany({
+        where: { companyId: { in: [uniqueCompanyId, eliteCompanyId] }, portal: "TARS" },
+        data: { leaseOwner: null, leaseExpiresAt: null },
+      });
     });
 
     after(async () => {
@@ -113,7 +120,7 @@ if (!RUN) {
       });
       const blocked = await queue.claimNext(`worker-c-${run}`);
       assert.equal(blocked, null);
-      await queue.complete(j1.id, w1, { ok: true });
+      await queue.complete(j1.id, w1, j1.attempt, { ok: true });
       await releasePortalAccountLease(prisma, {
         companyId: j1.companyId,
         portal: j1.portal,
