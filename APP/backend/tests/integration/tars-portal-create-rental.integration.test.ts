@@ -114,13 +114,10 @@ if (!RUN) {
       assert.equal(row.externalRentalDid, null);
     });
 
-    test("dry-run stops before ATTACH submit after renter OTP (no portal final submit)", async () => {
+    test("dry-run stops before renter OTP request (no portal mutation)", async () => {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
-      const { storeJobRenterOtp } = await import(
-        "src/modules/integrations/tars-portal/portal-renter-otp"
-      );
       const queue = createPortalJobQueue(app.prisma);
       const job = await queue.enqueue({
         companyId: companyIdNum,
@@ -138,7 +135,6 @@ if (!RUN) {
         },
         availableAt: new Date(0),
       });
-      await storeJobRenterOtp(app.prisma, job.id, "112233");
       const runner = createWorkerRunner({
         transport: createDbWorkerTransport(app),
         workerId: `${workerId}-dry-attach`,

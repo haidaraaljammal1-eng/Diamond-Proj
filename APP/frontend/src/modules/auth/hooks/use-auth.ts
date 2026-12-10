@@ -18,7 +18,7 @@ export function useAuth() {
   const logout = async () => {
     setLoggingOut(true);
     try {
-      await forceStaffLogout(locale === "en" ? "en" : "ar");
+      await forceStaffLogout(locale === "en" ? "en" : "ar", { requireBackendRevoke: true });
     } catch {
       setLoggingOut(false);
     }

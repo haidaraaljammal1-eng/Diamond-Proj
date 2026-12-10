@@ -29,20 +29,30 @@ async function accessToken(): Promise<string | undefined> {
 export class TarsRealtimeClient {
   private handlers = new Set<TarsRealtimeHandlers>();
   private abort: AbortController | null = null;
+  private connectInFlight: Promise<void> | null = null;
 
   addHandler(handler: TarsRealtimeHandlers): () => void {
     this.handlers.add(handler);
-    if (!this.abort) void this.connect();
+    if (!this.abort && !this.connectInFlight) void this.connect();
     return () => {
       this.handlers.delete(handler);
       if (this.handlers.size === 0) {
         this.abort?.abort();
         this.abort = null;
+        this.connectInFlight = null;
       }
     };
   }
 
   private async connect(): Promise<void> {
+    if (this.connectInFlight) return this.connectInFlight;
+    this.connectInFlight = this.connectInner().finally(() => {
+      this.connectInFlight = null;
+    });
+    return this.connectInFlight;
+  }
+
+  private async connectInner(): Promise<void> {
     const token = await accessToken();
     if (!token) return;
     this.abort = new AbortController();
@@ -73,16 +83,35 @@ export class TarsRealtimeClient {
           }
         }
       }
-    } catch {
       this.emitStatus("polling");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      this.emitStatus("polling");
+    } finally {
+      if (this.handlers.size === 0) {
+        this.abort?.abort();
+        this.abort = null;
+      }
     }
   }
 
   private emitSessions(rows: TarsSessionRow[]): void {
-    for (const h of this.handlers) h.onSessions(rows);
+    for (const h of this.handlers) {
+      try {
+        h.onSessions(rows);
+      } catch {
+        /* handler error must not break SSE loop */
+      }
+    }
   }
 
   private emitStatus(status: "connected" | "polling" | "error"): void {
-    for (const h of this.handlers) h.onStatus(status);
+    for (const h of this.handlers) {
+      try {
+        h.onStatus(status);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }

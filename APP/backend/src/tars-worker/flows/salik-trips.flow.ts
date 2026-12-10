@@ -6,7 +6,6 @@ import { mapSalikTripRow } from "src/modules/integrations/tars-portal/fines/fine
 import { parseSalikExcelBuffer } from "src/modules/integrations/tars-portal/fines/salik-excel.parser";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
-import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
 import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadSalikSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
@@ -26,7 +25,7 @@ export async function runSalikTripsFlow(
 ): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
-  if (account.dryRun) return { result: { dryRun: true }, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
+  const dryRun = account.dryRun;
 
   const payload = (job.payload ?? {}) as TarsFinesPullPayload;
   const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
@@ -56,6 +55,15 @@ export async function runSalikTripsFlow(
     const observations = parsed.rows
       .map((row) => mapSalikTripRow(row))
       .filter((row): row is NonNullable<typeof row> => row != null);
+    if (dryRun) {
+      return {
+        result: {
+          dryRun: true,
+          rowCount: observations.length,
+          rejectedCount: parsed.rejected.length,
+        },
+      };
+    }
     const stats = await ingestObservations(ctx, {
       companyId: job.companyId,
       portal: "SALIK",

@@ -165,52 +165,50 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return nudged;
   }
 
+  async function listCreateCandidateContractIds(activeCodes: string[]): Promise<string[]> {
+    const rows = await prisma.contract.findMany({
+      where: {
+        status: { in: [...CREATE_STATUSES] },
+        company: { code: { in: activeCodes } },
+        links: { some: { type: "RENTAL" } },
+      },
+      select: { id: true },
+    });
+    const ids: string[] = [];
+    for (const row of rows) {
+      const deletedIntent = await prisma.domainOutboxEvent.findFirst({
+        where: { eventType: "contract.rental_request_deleted", aggregateId: row.id },
+        select: { id: true },
+      });
+      if (deletedIntent) continue;
+      ids.push(row.id);
+    }
+    return ids;
+  }
+
   async function runCreateCandidates(activeCodes: string[]): Promise<number> {
     if (activeCodes.length === 0) return 0;
-    const now = new Date();
-    const links = await prisma.contractLink.findMany({
-      where: {
-        type: "RENTAL",
-        revokedAt: null,
-        expiresAt: { gt: now },
-        contract: {
-          status: { in: [...CREATE_STATUSES] },
-          company: { code: { in: activeCodes } },
-        },
-      },
-      select: {
-        contractId: true,
-        contract: {
-          select: {
-            id: true,
-            company: { select: { code: true } },
-          },
-        },
-      },
-    });
-    const seen = new Set<string>();
+    const contractIds = await listCreateCandidateContractIds(activeCodes);
     let started = 0;
-    for (const link of links) {
-      if (seen.has(link.contractId)) continue;
-      seen.add(link.contractId);
-      if (await hasSuccessfulOperation(prisma, link.contractId, "CREATE_RENTAL")) continue;
-      if (await hasInFlightOperation(prisma, link.contractId, "CREATE_RENTAL")) continue;
+    for (const contractId of contractIds) {
+      if (await hasSuccessfulOperation(prisma, contractId, "CREATE_RENTAL")) continue;
+      if (await hasInFlightOperation(prisma, contractId, "CREATE_RENTAL")) continue;
 
       const row = await prisma.contract.findUnique({
-        where: { id: link.contractId },
+        where: { id: contractId },
         include: TARS_CONTRACT_INCLUDE,
       });
       if (!row) continue;
 
       try {
         const openOnly = !isCreateRentalMappingComplete(row);
-        await orchestrator.executeOperation(link.contractId, "CREATE_RENTAL", {
+        await orchestrator.executeOperation(contractId, "CREATE_RENTAL", {
           createRentalOpen: openOnly,
         });
         started += 1;
       } catch (err) {
         if (!isIgnorableTarsError(err)) {
-          app.log.warn({ err, contractId: link.contractId }, "tars-lifecycle: CREATE failed");
+          app.log.warn({ err, contractId }, "tars-lifecycle: CREATE failed");
         }
       }
     }
@@ -319,7 +317,17 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return started;
   }
 
-  async function runTarsCycle(): Promise<{
+  let cycleInFlight: Promise<{
+    activeCompanies: number;
+    refreshed: number;
+    attachPromoted: number;
+    createStarted: number;
+    updateStarted: number;
+    returnStarted: number;
+    settleStarted: number;
+  }> | null = null;
+
+  async function runTarsCycleInner(): Promise<{
     activeCompanies: number;
     refreshed: number;
     attachPromoted: number;
@@ -369,6 +377,22 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
       returnStarted,
       settleStarted,
     };
+  }
+
+  async function runTarsCycle(): Promise<{
+    activeCompanies: number;
+    refreshed: number;
+    attachPromoted: number;
+    createStarted: number;
+    updateStarted: number;
+    returnStarted: number;
+    settleStarted: number;
+  }> {
+    if (cycleInFlight) return cycleInFlight;
+    cycleInFlight = runTarsCycleInner().finally(() => {
+      cycleInFlight = null;
+    });
+    return cycleInFlight;
   }
 
   return { runTarsCycle };

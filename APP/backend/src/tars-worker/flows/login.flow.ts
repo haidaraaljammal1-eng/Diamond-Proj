@@ -30,7 +30,6 @@ export async function runLoginFlow(
 ): Promise<{ result: Record<string, unknown>; evidenceKey?: string; errorCode?: string }> {
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
-  if (account.dryRun) return { result: { dryRun: true }, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
 
   const payload = (job.payload ?? {}) as { portalBaseUrl?: string };
   const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);

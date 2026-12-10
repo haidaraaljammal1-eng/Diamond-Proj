@@ -82,16 +82,17 @@ export async function runCreateRentalFlow(
       if (renterMobile) await page.locator(selector(selectors, "renterMobile")).fill(renterMobile);
       if (licenseNumber) await page.locator(selector(selectors, "renterLicense")).fill(licenseNumber);
 
+      if (dryRun) {
+        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-attach-dry-${job.attempt}`, ctx);
+        return { result: { dryRun: true, phase: "ATTACH_RENTER" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
+      }
+
       await clickSelector(page, selector(selectors, "renterOtpRequest"));
       await markJobWaitingOtp(ctx, job.id, "RENTER_OTP");
       const code = await waitForRenterOtp(ctx, job.id);
       if (!code) return { result: {}, errorCode: "PORTAL_LOGIN_OTP_TIMEOUT" };
 
       await page.locator(selector(selectors, "renterOtpInput")).fill(code);
-      if (dryRun) {
-        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-attach-dry-${job.attempt}`, ctx);
-        return { result: { dryRun: true, phase: "ATTACH_RENTER" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
-      }
       await clickSelector(page, selector(selectors, "createAttachSubmit"));
       const externalReference =
         (await page.locator('[data-testid="external-reference"]').textContent())?.trim() ?? null;

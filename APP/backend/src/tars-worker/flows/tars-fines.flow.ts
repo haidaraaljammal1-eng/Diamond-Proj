@@ -4,7 +4,6 @@ import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
 import { mapTarsFineRow, type ParsedTarsFineRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
-import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
 import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
@@ -14,7 +13,7 @@ export async function runTarsFinesFlow(
 ): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
-  if (account.dryRun) return { result: { dryRun: true }, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
+  const dryRun = account.dryRun;
 
   const payload = (job.payload ?? {}) as TarsFinesPullPayload;
   const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
@@ -60,6 +59,16 @@ export async function runTarsFinesFlow(
       .map((row) => mapTarsFineRow(row))
       .filter((row): row is NonNullable<typeof row> => row != null);
 
+    if (dryRun) {
+      return {
+        result: {
+          dryRun: true,
+          rowCount: observations.length,
+          rejectedCount: rawRows.length - parsed.length,
+          contractId: payload.contractId ?? null,
+        },
+      };
+    }
     const stats = await ingestObservations(ctx, {
       companyId: job.companyId,
       portal: "TARS",

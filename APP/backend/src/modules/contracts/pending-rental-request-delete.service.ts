@@ -90,39 +90,83 @@ async function deleteExclusiveAttachments(tx: Tx, attachmentIds: string[]): Prom
   }
 }
 
+async function resolveExternalRentalDidForCancel(
+  tx: Tx,
+  contractId: string,
+): Promise<string | null> {
+  const integration = await tx.tarsContractIntegration.findUnique({
+    where: { contractId },
+    select: { externalRentalDid: true },
+  });
+  if (integration?.externalRentalDid) return integration.externalRentalDid;
+
+  const pausedJob = await tx.tarsPortalJob.findFirst({
+    where: {
+      contractId,
+      kind: "CREATE_RENTAL",
+      status: { in: ["WAITING_INPUT", "QUEUED"] },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { externalRentalDid: true, result: true },
+  });
+  if (pausedJob?.externalRentalDid) return pausedJob.externalRentalDid;
+  if (pausedJob?.result && typeof pausedJob.result === "object" && !Array.isArray(pausedJob.result)) {
+    const did = (pausedJob.result as { externalRentalDid?: string }).externalRentalDid;
+    if (did?.trim()) return did.trim();
+  }
+  return null;
+}
+
+async function cancelPendingCreatePortalJobs(tx: Tx, contractId: string): Promise<void> {
+  await tx.tarsPortalJob.updateMany({
+    where: {
+      contractId,
+      kind: "CREATE_RENTAL",
+      status: { in: ["QUEUED", "WAITING_INPUT"] },
+    },
+    data: {
+      status: "FAILED",
+      errorCode: "RENTAL_REQUEST_CANCELLED",
+      lockedBy: null,
+      lockedAt: null,
+      heartbeatAt: null,
+    },
+  });
+}
+
 async function enqueueTarsCancelIfNeeded(
   tx: Tx,
   contract: { id: string; contractNumber: string; companyId: number },
 ): Promise<void> {
-  const integration = await tx.tarsContractIntegration.findUnique({
-    where: { contractId: contract.id },
-    select: { externalRentalDid: true },
-  });
-  const hasTarsRow =
-    integration ||
-    (await tx.tarsOperation.findFirst({
-      where: { contractId: contract.id, operationType: "CREATE_RENTAL" },
-      select: { id: true },
-    }));
-  if (!hasTarsRow) return;
-
   const running = await tx.tarsPortalJob.findFirst({
     where: {
       contractId: contract.id,
       kind: "CREATE_RENTAL",
-      status: { in: ["RUNNING", "WAITING_OTP", "WAITING_INPUT"] },
+      status: { in: ["RUNNING", "WAITING_OTP"] },
     },
     select: { id: true },
   });
   if (running) throw contractError.rentalRequestNotCancellable();
 
+  const unresolvedCreate = await tx.tarsOperation.findFirst({
+    where: {
+      contractId: contract.id,
+      operationType: "CREATE_RENTAL",
+      status: { in: ["PENDING_PROVIDER", "FAILED"] },
+    },
+    select: { id: true },
+  });
+  if (unresolvedCreate) throw contractError.rentalRequestNotCancellable();
+
+  await cancelPendingCreatePortalJobs(tx, contract.id);
+
+  const externalRentalDid = await resolveExternalRentalDidForCancel(tx, contract.id);
   const succeededCreate = await tx.tarsOperation.findFirst({
     where: { contractId: contract.id, operationType: "CREATE_RENTAL", status: "SUCCEEDED" },
     select: { id: true },
   });
-  if (!succeededCreate) return;
+  if (!externalRentalDid && !succeededCreate) return;
 
-  const externalRentalDid = integration?.externalRentalDid ?? null;
   try {
     await tx.tarsPortalJob.create({
       data: {
@@ -132,6 +176,7 @@ async function enqueueTarsCancelIfNeeded(
         dedupeKey: `CANCEL_RENTAL:${contract.id}:${contract.contractNumber}`,
         contractId: null,
         contractNumber: contract.contractNumber,
+        externalRentalDid,
         payload: {
           contractNumber: contract.contractNumber,
           externalRentalDid,

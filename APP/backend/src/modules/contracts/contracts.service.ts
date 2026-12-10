@@ -6,7 +6,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { AppError } from "src/lib/errors/app-error";
 import { withTransaction, type Tx } from "src/lib/db/transaction";
-import { writeOutboxEvent } from "src/lib/db/outbox";
+import { writeOutboxEvent, writeOutboxEventOnConflictDoNothing } from "src/lib/db/outbox";
 import { runIdempotent, fingerprintIdempotentPayload } from "src/lib/db/idempotency";
 import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import { paginate, parseSort } from "src/lib/http/pagination";
@@ -570,11 +570,17 @@ export function createContractsService(fastify: FastifyInstance) {
         createdByUserId: actorUserId,
       });
       if (type === "RENTAL") {
-        await emit(tx, "contract.rental_link_issued", contractId, {
-          vehicleId: contract.vehicleId,
-          linkId: issued.link.id,
-          collectionMode: contract.collectionMode,
-          dedupe: "first",
+        await writeOutboxEventOnConflictDoNothing(tx, {
+          eventType: "contract.rental_link_issued",
+          aggregateType: "contract",
+          aggregateId: contractId,
+          dedupeKey: `contract.rental_link_issued:${contractId}:first`,
+          payload: {
+            contractId,
+            vehicleId: contract.vehicleId,
+            linkId: issued.link.id,
+            collectionMode: contract.collectionMode,
+          },
         });
       }
       return {

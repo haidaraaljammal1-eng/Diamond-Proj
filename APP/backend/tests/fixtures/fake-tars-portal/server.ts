@@ -2,6 +2,7 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { buildSalikTripXlsx } from "tests/fixtures/fake-tars-portal/build-salik-xlsx";
+import { enableTestPortalBaseUrl } from "tests/helpers/portal-test-base-url";
 
 export type FakePortalMode = "normal" | "geo-block" | "slow" | "ui-changed";
 
@@ -84,8 +85,10 @@ export function startFakeTarsPortal(): Promise<FakeTarsPortalServer> {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       const port = typeof addr === "object" && addr ? addr.port : 0;
+      const baseUrl = `http://127.0.0.1:${port}`;
+      enableTestPortalBaseUrl(baseUrl);
       resolve({
-        baseUrl: `http://127.0.0.1:${port}`,
+        baseUrl,
         setMode(m: FakePortalMode) {
           mode = m;
         },

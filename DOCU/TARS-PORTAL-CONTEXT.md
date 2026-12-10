@@ -1,35 +1,31 @@
 # TARS Portal Automation — project memory
 
-## Milestone (P1–P8 @ `f4c4e90`)
+## Branch
 
-| Gate | Verdict |
-|------|---------|
-| P1–P7 scope (plate → queue → login → fines → staff UX) | **READY** for continued dev/staging on `haidara_test` |
-| Integration (`haidara_test`) | **PASS** — worker 5/5, login 4/4, queue 1/1, create-rental 3/3 (last recorded slice) |
-| Unit TARS | **PASS** — 85/85 (last recorded) |
-| Isolated Playwright (`npm run test:tars-visual-e2e`) | **PASS** — **11/11** @ `f4c4e90` |
-| Production / live RTA portal | **NOT READY** — placeholder selectors; worker dry-run on real portal not signed off |
-| Deployment from this branch | **HOLD** — no push/deploy until deployment review |
+- `feat/tars-portal-foundation` — hardening slice after `25f3c3b` (B1–B5, S1–S3, S6–S7).
 
-## Branch / constraints
+## Latest gates (local agent run)
 
-- `feat/tars-portal-foundation`; work rooted at deployment base `8c3a5ed18b01762c9c24e7d0bf11cfda0c2a7546` through `f4c4e90` (17 commits).
-- Stash `p8-all-wip-before-history-rewrite` **retained**; unrelated local WIP not committed.
-
-## History hygiene (vs `8c3a5ed`)
-
-| Check | Result |
+| Check | Status |
 |-------|--------|
-| `deploy/backups/*.dump` in `8c3a5ed..HEAD` | **None** |
-| Committed secrets / `.env` (production credentials) | **None** in diff (only `.env.example` / `*.env.example`) |
-| `api/dev/tars-visual-e2e-*` | Present; **404 unless** `TARS_VISUAL_E2E=1` (isolated runner only — not production auth bypass) |
-| Scope | TARS portal + related contracts/road-liabilities/plate; no stray milestone artifacts in commits |
+| Targeted backend unit (outbox, portal-base-url, tars config/retry) | **9/9 PASS** |
+| Integration (`haidara_test` / `TEST_DATABASE_URL`) | **NOT RUN** (no `TEST_DATABASE_URL` in agent env) |
+| Playwright visual 11/11 re-run | **NOT RUN** (auth/SSE changes — run before merge) |
+| Full `tsc` backend | **FAIL** baseline (`scripts/tmp-pdf-*`, pushover smokes — unrelated WIP) |
+| Frontend `tsc` | **FAIL** baseline (`session-permissions.test.ts` — unrelated WIP) |
 
-## P8 visual E2E (closure)
+## Implemented (this slice)
 
-- `run-tars-visual-e2e.ts`: `next dev -H 127.0.0.1` (HMR/origin), portal seed (`seed-tars-visual-portal-state.ts`), storage-state login probe.
-- Playwright: no global `Authorization` header; assertions match live UI (`externalRentalDid`, official ops, AppShell OTP ×2).
+- **B1:** `writeOutboxEventOnConflictDoNothing` + rental-link dedupe; integration `rental-link-reissue`.
+- **B2:** Portal claim gates (global + per-account), mutation recheck; hourly egress job schedule in worker.
+- **B3:** Pending delete cancels QUEUED/WAITING_INPUT CREATE; CANCEL_RENTAL when DID exists.
+- **B4:** Lifecycle poll `TARS_LIFECYCLE_POLL_INTERVAL_MS` (30s) decoupled from fines; overlap guards.
+- **B5:** Voluntary logout → single `revokeBackendSession` before `signOut`; E2E origin helpers retained in `auth.ts`.
+- **S1/S2:** Dry-run allows login/fines/Salik read; no renter OTP request / ingest charges in dry-run.
+- **S3:** Payload `portalBaseUrl` allowlist-only in non-production.
+- **S6:** CREATE candidates include any historical RENTAL link; skip `rental_request_deleted` intent.
+- **S7:** SSE client try/catch, single-flight connect, no token logging.
 
 ## Next
 
-Live portal selectors; staging worker dry-run evidence; deployment review after explicit approval.
+Run `test:integration:prepare` + full tars/pending-rental/road-liabilities suites and `npm run test:tars-visual-e2e` on `haidara_test`; then review (no push until approved).

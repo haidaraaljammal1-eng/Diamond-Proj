@@ -12,6 +12,7 @@ import {
   syncPortalJobToTarsOperation,
 } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 import { pauseJobWaitingInput, recordFlowFinesSyncError } from "src/tars-worker/portal-flow-runtime";
+import { assertPortalEnabledBeforeMutation } from "src/modules/integrations/tars-portal/portal-claim.policy";
 
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
@@ -27,6 +28,20 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
   const log = opts.log ?? (() => undefined);
 
   async function processJob(job: TarsPortalJob): Promise<void> {
+    if (opts.prisma) {
+      const gate = await assertPortalEnabledBeforeMutation(opts.prisma, job);
+      if (!gate.ok) {
+        await opts.transport.fail({
+          jobId: job.id,
+          workerId: opts.workerId,
+          attempt: job.attempt,
+          errorCode: gate.errorCode,
+          retry: false,
+        });
+        return;
+      }
+    }
+
     const beat = await opts.transport.heartbeat(job.id, opts.workerId);
     if (!beat) {
       log("heartbeat lost", { jobId: job.id });

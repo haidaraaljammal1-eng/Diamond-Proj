@@ -9,6 +9,10 @@ import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-p
 import { getTarsPortalConfig } from "src/modules/integrations/tars-portal/tars-portal.config";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
+import {
+  assertPortalEnabledBeforeMutation,
+  isPortalClaimEnvironmentReady,
+} from "src/modules/integrations/tars-portal/portal-claim.policy";
 
 export function isDryRunAccount(account: { dryRun: boolean }): boolean {
   if (account.dryRun) return true;
@@ -29,8 +33,15 @@ export async function resolveTarsFlowContext(
     }
   | { ok: false; errorCode: string }
 > {
+  if (!isPortalClaimEnvironmentReady()) {
+    return { ok: false, errorCode: "SELECTOR_NOT_CONFIGURED" };
+  }
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { ok: false, errorCode: "SELECTOR_NOT_CONFIGURED" };
+  if (ctx.prisma) {
+    const gate = await assertPortalEnabledBeforeMutation(ctx.prisma, job);
+    if (!gate.ok) return { ok: false, errorCode: gate.errorCode };
+  }
 
   const payload = (job.payload ?? {}) as { portalBaseUrl?: string };
   const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);

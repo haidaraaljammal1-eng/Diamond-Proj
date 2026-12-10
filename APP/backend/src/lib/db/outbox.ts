@@ -40,3 +40,37 @@ export async function writeOutboxEvent(
     return null;
   }
 }
+
+/**
+ * PostgreSQL `ON CONFLICT DO NOTHING` — safe inside transactions without relying on
+ * catch-and-ignore for unique violations on producers that must never abort the tx.
+ */
+export async function writeOutboxEventOnConflictDoNothing(
+  tx: Tx,
+  input: OutboxEventInput,
+): Promise<{ id: number } | null> {
+  const availableAt = input.availableAt ?? new Date();
+  const rows = await tx.$queryRaw<{ id: number }[]>`
+    INSERT INTO domain_outbox_events (
+      "eventType",
+      "aggregateType",
+      "aggregateId",
+      payload,
+      "dedupeKey",
+      status,
+      "availableAt"
+    )
+    VALUES (
+      ${input.eventType},
+      ${input.aggregateType},
+      ${input.aggregateId},
+      ${JSON.stringify(input.payload)}::jsonb,
+      ${input.dedupeKey},
+      'PENDING'::"OutboxStatus",
+      ${availableAt}
+    )
+    ON CONFLICT ("dedupeKey") DO NOTHING
+    RETURNING id
+  `;
+  return rows[0] ?? null;
+}

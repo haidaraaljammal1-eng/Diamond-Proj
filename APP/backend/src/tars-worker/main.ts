@@ -24,9 +24,11 @@ async function main(): Promise<void> {
   const finesCycle =
     dbApp && config.finesEnabled ? createTarsFinesCycle(dbApp) : null;
   const finesPollMs = env.TARS_FINES_PULL_INTERVAL_HOURS * 60 * 60 * 1000;
-  const lifecyclePollMs = finesPollMs;
+  const lifecyclePollMs = env.TARS_LIFECYCLE_POLL_INTERVAL_MS;
   let lastFinesPollAt = 0;
   let lastLifecyclePollAt = 0;
+  let lastEgressScheduleAt = Date.now();
+  let lifecycleInFlight = false;
 
   const runner = createWorkerRunner({
     transport,
@@ -53,6 +55,17 @@ async function main(): Promise<void> {
     `${JSON.stringify({ msg: "tars-worker started", workerId, concurrency, transport: config.transport })}\n`,
   );
 
+  if (dbApp) {
+    const { runPortalEgressMaintenanceIfDue } = await import(
+      "src/modules/integrations/tars-portal/portal-egress.scheduler"
+    );
+    void runPortalEgressMaintenanceIfDue(dbApp.prisma, true).catch((err) => {
+      process.stdout.write(
+        `${JSON.stringify({ msg: "tars-egress schedule failed", workerId, error: String(err) })}\n`,
+      );
+    });
+  }
+
   while (!stopping) {
     if (config.finesEnabled && Date.now() - lastFinesPollAt >= finesPollMs) {
       lastFinesPollAt = Date.now();
@@ -68,8 +81,9 @@ async function main(): Promise<void> {
         );
       });
     }
-    if (Date.now() - lastLifecyclePollAt >= lifecyclePollMs) {
+    if (!lifecycleInFlight && Date.now() - lastLifecyclePollAt >= lifecyclePollMs) {
       lastLifecyclePollAt = Date.now();
+      lifecycleInFlight = true;
       const runLifecycle =
         dbApp != null
           ? async () => {
@@ -83,11 +97,22 @@ async function main(): Promise<void> {
               typeof transport.runLifecycleCycle === "function"
                 ? transport.runLifecycleCycle()
                 : Promise.resolve();
-      void Promise.resolve(runLifecycle()).catch((err) => {
-        process.stdout.write(
-          `${JSON.stringify({ msg: "tars-lifecycle cycle failed", workerId, error: String(err) })}\n`,
-        );
-      });
+      void Promise.resolve(runLifecycle())
+        .catch((err) => {
+          process.stdout.write(
+            `${JSON.stringify({ msg: "tars-lifecycle cycle failed", workerId, error: String(err) })}\n`,
+          );
+        })
+        .finally(() => {
+          lifecycleInFlight = false;
+        });
+    }
+    if (dbApp && Date.now() - lastEgressScheduleAt >= 60 * 60 * 1000) {
+      lastEgressScheduleAt = Date.now();
+      const { runPortalEgressMaintenanceIfDue } = await import(
+        "src/modules/integrations/tars-portal/portal-egress.scheduler"
+      );
+      void runPortalEgressMaintenanceIfDue(dbApp.prisma, true).catch(() => undefined);
     }
     const workers = Array.from({ length: concurrency }, () => runner.runOnce());
     const results = await Promise.all(workers);

@@ -17,6 +17,7 @@ import {
   PORTAL_JOB_STALE_MS,
   portalJobBackoffMs,
 } from "src/modules/integrations/tars-portal/portal-job.constants";
+import { isPortalClaimEnvironmentReady } from "src/modules/integrations/tars-portal/portal-claim.policy";
 
 export interface EnqueuePortalJobInput {
   companyId: number;
@@ -107,6 +108,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
   }
 
   async function claimNext(workerId: string): Promise<TarsPortalJob | null> {
+    if (!isPortalClaimEnvironmentReady()) return null;
     return withTransaction(prisma, async (tx) => {
       const now = new Date();
       await releaseStaleJobs(tx, now);
@@ -128,6 +130,12 @@ export function createPortalJobQueue(prisma: PrismaClient) {
               WHERE r."companyId" = q."companyId"
                 AND r.portal = q.portal
                 AND r.status = 'RUNNING'::"TarsPortalJobStatus"
+            )
+            AND EXISTS (
+              SELECT 1 FROM tars_portal_accounts a
+              WHERE a."companyId" = q."companyId"
+                AND a.portal = q.portal
+                AND a.enabled = true
             )
           ORDER BY q."availableAt" ASC, q."createdAt" ASC
           LIMIT 1

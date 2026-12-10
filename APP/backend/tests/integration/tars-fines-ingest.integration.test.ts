@@ -181,7 +181,7 @@ if (!RUN) {
         portal: "SALIK",
         kind: "PULL_SALIK",
         dedupeKey: `P6-FAIL:${Date.now()}`,
-        payload: { portalBaseUrl: "http://127.0.0.1:9" },
+        payload: {},
         availableAt: new Date(0),
       });
       const runner = createWorkerRunner({
