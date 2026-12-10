@@ -88,6 +88,59 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return refreshed;
   }
 
+  /** When renter data appears, advance the same portal job from OPEN → ATTACH_RENTER. */
+  async function promoteOpenCreateToAttach(activeCodes: string[]): Promise<number> {
+    if (activeCodes.length === 0) return 0;
+    const pending = await prisma.tarsOperation.findMany({
+      where: {
+        operationType: "CREATE_RENTAL",
+        status: "PENDING_PROVIDER",
+        providerRequestId: { not: null },
+        contract: { company: { code: { in: activeCodes } } },
+      },
+      select: { contractId: true, providerRequestId: true },
+      take: 40,
+    });
+    let promoted = 0;
+    for (const op of pending) {
+      const row = await prisma.contract.findUnique({
+        where: { id: op.contractId },
+        include: TARS_CONTRACT_INCLUDE,
+      });
+      if (!row || !isCreateRentalMappingComplete(row)) continue;
+      const job = await prisma.tarsPortalJob.findUnique({
+        where: { id: op.providerRequestId! },
+        select: { id: true, stage: true, status: true, payload: true },
+      });
+      if (!job) continue;
+      if (job.stage === "ATTACH_RENTER") continue;
+      if (job.stage !== "OPEN" && job.stage !== null) continue;
+
+      const base =
+        job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
+          ? (job.payload as Record<string, unknown>)
+          : {};
+      const nextPayload = {
+        ...base,
+        companyId: row.company.id,
+        contractId: row.id,
+        vehicleId: row.vehicle.id,
+        customerId: row.customer!.id,
+        stage: "ATTACH_RENTER",
+      };
+      await prisma.tarsPortalJob.update({
+        where: { id: job.id },
+        data: {
+          stage: "ATTACH_RENTER",
+          payload: nextPayload,
+          ...(job.status === "WAITING_INPUT" ? { status: "QUEUED" } : {}),
+        },
+      });
+      promoted += 1;
+    }
+    return promoted;
+  }
+
   async function consumeRentalLinkNudges(limit = 30): Promise<Set<string>> {
     const nudged = new Set<string>();
     const now = new Date();
@@ -269,6 +322,7 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
   async function runTarsCycle(): Promise<{
     activeCompanies: number;
     refreshed: number;
+    attachPromoted: number;
     createStarted: number;
     updateStarted: number;
     returnStarted: number;
@@ -278,6 +332,7 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
       return {
         activeCompanies: 0,
         refreshed: 0,
+        attachPromoted: 0,
         createStarted: 0,
         updateStarted: 0,
         returnStarted: 0,
@@ -296,6 +351,7 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
 
     await consumeRentalLinkNudges();
     const refreshed = await refreshPendingForActiveCompanies(activeCodes);
+    const attachPromoted = await promoteOpenCreateToAttach(activeCodes);
 
     const [createStarted, updateStarted, returnStarted, settleStarted] = await Promise.all([
       runCreateCandidates(activeCodes),
@@ -307,6 +363,7 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return {
       activeCompanies: activeCodes.length,
       refreshed,
+      attachPromoted,
       createStarted,
       updateStarted,
       returnStarted,

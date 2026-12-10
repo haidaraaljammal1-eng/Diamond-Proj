@@ -67,12 +67,14 @@ function idsPayload(
   };
 }
 
-const OFFICIAL_KIND: Record<string, TarsPortalJobKind> = {
+const OFFICIAL_KIND = {
   CREATE_RENTAL: "CREATE_RENTAL",
   UPDATE_RENTAL: "UPDATE_RENTAL",
   RETURN_RENTAL: "RETURN_RENTAL",
   SETTLE_RENTAL: "SETTLE_RENTAL",
-};
+} as const satisfies Record<string, TarsPortalJobKind>;
+
+type OfficialPortalOp = keyof typeof OFFICIAL_KIND;
 
 export class PortalTarsProvider implements TarsProvider {
   readonly name = "portal";
@@ -98,7 +100,7 @@ export class PortalTarsProvider implements TarsProvider {
   }
 
   private async enqueueOfficial(
-    operationType: keyof typeof OFFICIAL_KIND,
+    operationType: OfficialPortalOp,
     input: {
       company: { companyId: number };
       contract: { contractId: string; contractNumber: string };
