@@ -106,5 +106,12 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         idempotencyKey: `session:${companyId}:${portal}`,
       });
     },
+    runFinesCycle: async () => {
+      await fetchJson("/fines-cycle", {
+        method: "POST",
+        body: JSON.stringify({}),
+        idempotencyKey: `fines-cycle:${Date.now()}`,
+      });
+    },
   };
 }

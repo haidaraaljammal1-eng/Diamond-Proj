@@ -9,6 +9,8 @@ import { createPortalAccountService } from "src/modules/integrations/tars-portal
 import { releasePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
 import { assertWorkerAuthorizedForPortalAccount } from "src/modules/integrations/tars-portal/worker-portal-auth";
 import { classifyPortalJobError } from "src/tars-worker/retry";
+import { syncPortalJobToTarsOperation } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
+import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 
 const idempotentComplete = new Set<string>();
 const idempotentFail = new Set<string>();
@@ -44,6 +46,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       );
       if (row) {
         idempotentComplete.add(key);
+        await syncPortalJobToTarsOperation(prisma, row);
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
           portal: row.portal,
@@ -70,6 +73,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       });
       if (row && row.status !== "RUNNING") {
         idempotentFail.add(key);
+        await syncPortalJobToTarsOperation(prisma, row);
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
           portal: row.portal,
@@ -77,6 +81,10 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         });
       }
       return { ok: Boolean(row) };
+    },
+    async runFinesCycle() {
+      const cycle = createTarsFinesCycle(app);
+      return cycle.runTarsFinesCycle();
     },
     async accountSecrets(companyId: number, portal: TarsPortalKind, workerId: string) {
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });

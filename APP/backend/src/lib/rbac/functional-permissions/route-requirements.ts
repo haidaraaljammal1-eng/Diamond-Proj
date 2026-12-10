@@ -136,6 +136,9 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   updateOfficialContractTerms: all(FN.contracts.rentalLink),
   generateContractRentalLink: all(FN.contracts.rentalLink),
   deletePendingRentalRequest: all(FN.contracts.rentalLink),
+  requestContractTarsRenterOtp: all(FN.contracts.rentalLink),
+  verifyContractTarsRenterOtp: all(FN.contracts.rentalLink),
+  retryContractTarsOperation: all(FN.contracts.rentalLink),
 
   // Delivery, return, reconciliation, collection & closure (not post-close receivable)
   contractCarOut: all(FN.contracts.operationsClosure),

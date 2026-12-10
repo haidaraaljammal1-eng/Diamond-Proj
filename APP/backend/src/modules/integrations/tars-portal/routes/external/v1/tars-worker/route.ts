@@ -201,6 +201,19 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     };
   });
 
+  app.post("/fines-cycle", {
+    schema: {
+      summary: "Enqueue scheduled Salik/fines pull jobs (remote worker poller)",
+      tags: T,
+      apiScopes: ["tars.worker"],
+      response: { 200: dataResponse(z.object({ companiesPolled: z.number(), jobsEnqueued: z.number() })), ...commonErrorResponses },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    const result = await svc.runFinesCycle();
+    return { data: { companiesPolled: result.companiesPolled, jobsEnqueued: result.jobsEnqueued } };
+  });
+
   app.post("/evidence", {
     schema: {
       tags: T,

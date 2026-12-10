@@ -62,7 +62,7 @@ function CloseForm({
       {errorMessage ? <p className={styles.error} role="alert">{errorMessage}</p> : null}
       <ContractTarsInlineStatus
         contractId={contractId}
-        operation="completeContract"
+        operation="settleRental"
         className={styles.integration}
       />
       <div className={styles.actions}>

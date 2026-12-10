@@ -5,5 +5,21 @@
   "otpInput": "[data-testid=otp-input]",
   "otpSubmit": "[data-testid=otp-submit]",
   "exportExcel": "[data-testid=export-excel]",
-  "finesSearch": "[data-testid=fines-search]"
+  "finesSearch": "[data-testid=fines-search]",
+  "contractNumber": "[data-testid=contractNumber]",
+  "renterMobile": "[data-testid=renterMobile]",
+  "renterLicense": "[data-testid=renterLicense]",
+  "renterOtpRequest": "[data-testid=renterOtpRequest]",
+  "renterOtpInput": "[data-testid=renterOtpInput]",
+  "createOpenSubmit": "[data-testid=createOpenSubmit]",
+  "createAttachSubmit": "[data-testid=createAttachSubmit]",
+  "rentalEndDate": "[data-testid=rentalEndDate]",
+  "rentalAmount": "[data-testid=rentalAmount]",
+  "updateRentalSubmit": "[data-testid=updateRentalSubmit]",
+  "returnOdometer": "[data-testid=returnOdometer]",
+  "returnFuel": "[data-testid=returnFuel]",
+  "returnRentalSubmit": "[data-testid=returnRentalSubmit]",
+  "settleTotal": "[data-testid=settleTotal]",
+  "settleRentalSubmit": "[data-testid=settleRentalSubmit]",
+  "cancelRentalSubmit": "[data-testid=cancelRentalSubmit]"
 }

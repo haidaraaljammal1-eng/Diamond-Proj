@@ -52,9 +52,15 @@ async function main(): Promise<void> {
   );
 
   while (!stopping) {
-    if (finesCycle && Date.now() - lastFinesPollAt >= finesPollMs) {
+    if (config.finesEnabled && Date.now() - lastFinesPollAt >= finesPollMs) {
       lastFinesPollAt = Date.now();
-      void finesCycle.runTarsFinesCycle().catch((err) => {
+      const runCycle = finesCycle
+        ? () => finesCycle.runTarsFinesCycle()
+        : () =>
+            "runFinesCycle" in transport && typeof transport.runFinesCycle === "function"
+              ? transport.runFinesCycle()
+              : Promise.resolve();
+      void Promise.resolve(runCycle()).catch((err) => {
         process.stdout.write(
           `${JSON.stringify({ msg: "tars-fines cycle failed", workerId, error: String(err) })}\n`,
         );

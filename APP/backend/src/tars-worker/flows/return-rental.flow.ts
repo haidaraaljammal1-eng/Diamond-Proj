@@ -1,0 +1,45 @@
+import type { TarsPortalJob } from "@prisma/client";
+import { saveContextStorage } from "src/tars-worker/browser/context-manager";
+import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
+import {
+  clickSelector,
+  dryRunStopBeforeSubmit,
+  flowQuery,
+  resolveTarsFlowContext,
+  selector,
+} from "src/tars-worker/flows/portal-flow.util";
+
+export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
+  const flow = await resolveTarsFlowContext(job, ctx);
+  if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
+  const { page, baseUrl, selectors, dryRun } = flow;
+  const q = flowQuery(job);
+  const rentalDid = job.externalRentalDid ?? String(q.externalRentalDid ?? "");
+  const mileage = String(q.mileageIn ?? q.odometer ?? "");
+  const fuel = String(q.fuelIn ?? "");
+
+  try {
+    await page.goto(
+      `${baseUrl}/contract?flow=return&externalRentalDid=${encodeURIComponent(rentalDid)}`,
+      { waitUntil: "domcontentloaded", timeout: 30_000 },
+    );
+    if (mileage) await page.locator(selector(selectors, "returnOdometer")).fill(mileage);
+    if (fuel) await page.locator(selector(selectors, "returnFuel")).fill(fuel);
+    if (dryRun) {
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-return-dry-${job.attempt}`);
+      return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
+    }
+    await clickSelector(page, selector(selectors, "returnRentalSubmit"));
+    return { result: { externalRentalDid: rentalDid, returned: true } };
+  } catch {
+    return { result: {}, errorCode: "NETWORK_ERROR" };
+  } finally {
+    try {
+      const state = await saveContextStorage(flow.context);
+      await ctx.transport.putSession(job.companyId, job.portal, state, ctx.workerId);
+    } catch {
+      /* session optional */
+    }
+    await page.close();
+  }
+}

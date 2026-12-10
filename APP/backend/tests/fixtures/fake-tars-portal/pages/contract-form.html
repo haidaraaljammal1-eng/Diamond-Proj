@@ -1,1 +1,47 @@
-<!DOCTYPE html><html><body><h1>Fake Contract Form</h1></body></html>
+<!DOCTYPE html>
+<html>
+  <head><title>Fake TARS Contract</title></head>
+  <body>
+    <input data-testid="contract-number" type="hidden" />
+    <input data-testid="login-username" type="hidden" />
+    <section id="panel">
+      <h1 data-testid="contract-title">Contract</h1>
+      <label>Contract # <input data-testid="contractNumber" /></label>
+      <label>Renter mobile <input data-testid="renterMobile" /></label>
+      <label>License <input data-testid="renterLicense" /></label>
+      <label>End date <input data-testid="rentalEndDate" /></label>
+      <label>Amount <input data-testid="rentalAmount" /></label>
+      <label>Odometer <input data-testid="returnOdometer" /></label>
+      <label>Fuel <input data-testid="returnFuel" /></label>
+      <label>Settlement total <input data-testid="settleTotal" /></label>
+      <label>OTP <input data-testid="renterOtpInput" /></label>
+      <p data-testid="external-rental-did" hidden></p>
+      <p data-testid="external-reference" hidden></p>
+      <button type="button" data-testid="createOpenSubmit">Open rental</button>
+      <button type="button" data-testid="renterOtpRequest">Request renter OTP</button>
+      <button type="button" data-testid="createAttachSubmit">Attach renter</button>
+      <button type="button" data-testid="updateRentalSubmit">Update rental</button>
+      <button type="button" data-testid="returnRentalSubmit">Return rental</button>
+      <button type="button" data-testid="settleRentalSubmit">Settle rental</button>
+      <button type="button" data-testid="cancelRentalSubmit">Cancel rental</button>
+    </section>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const flow = params.get("flow") || "create-open";
+      const contractNumber = params.get("contractNumber") || "";
+      const externalRentalDid =
+        params.get("externalRentalDid") || "did-fake-" + (contractNumber || "x");
+      document.querySelector('[data-testid="contractNumber"]').value = contractNumber;
+      document.querySelector('[data-testid="contract-title"]').textContent = flow;
+      document.querySelector('[data-testid="external-rental-did"]').textContent = externalRentalDid;
+      document.querySelector('[data-testid="createOpenSubmit"]').onclick = () => {
+        document.querySelector('[data-testid="external-rental-did"]').hidden = false;
+      };
+      document.querySelector('[data-testid="createAttachSubmit"]').onclick = () => {
+        document.querySelector('[data-testid="external-reference"]').textContent =
+          "ref-" + externalRentalDid.slice(-6);
+        document.querySelector('[data-testid="external-reference"]').hidden = false;
+      };
+    </script>
+  </body>
+</html>

@@ -1155,10 +1155,20 @@
         "FAILED": "فشل الربط"
       },
       "inline": {
-        "handover": "TARS · التسليم",
-        "returnDocumentation": "TARS · الإرجاع",
-        "completeContract": "TARS · إكمال العقد"
-      }
+        "createRental": "TARS · إنشاء الإيجار",
+        "updateRental": "TARS · تمديد الإيجار",
+        "returnRental": "TARS · الإرجاع",
+        "settleRental": "TARS · التسوية"
+      },
+      "waitingFor": {
+        "RENTER_OTP": "بانتظار موظف المكتب لإدخال OTP المستأجر",
+        "OPEN": "بانتظار بيانات المستأجر",
+        "PORTAL_OTP": "بانتظار OTP البوابة"
+      },
+      "retry": "إعادة مزامنة TARS",
+      "renterOtpTitle": "إدخال OTP المستأجر",
+      "renterOtpHint": "أدخل الرمز الذي استلمه المستأجر من RTA/TARS فقط. Diamond لا يولّد هذا الرمز.",
+      "evidenceLink": "عرض الدليل"
     },
     "actions": {
       "rentalLink": "إنشاء رابط الإيجار",
@@ -1651,6 +1661,7 @@
       "failed": "فشل التحقق. اطلب رمزًا جديدًا أو أعد المحاولة.",
       "rateLimited": "محاولات كثيرة. اطلب رمزًا جديدًا عندما يتاح ذلك.",
       "unavailable": "التحقق من الهوية غير متاح حاليًا.",
+      "staffAssisted": "بانتظار إتمام المكتب للتحقق. يمكنك المتابعة بعد تأكيد الموظف.",
       "notStarted": "اطلب رمز التحقق للمتابعة.",
       "attemptsRemaining": "المحاولات المتبقية: {count}"
     },

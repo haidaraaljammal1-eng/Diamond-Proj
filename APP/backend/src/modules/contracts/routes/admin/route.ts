@@ -30,8 +30,13 @@ import {
   FullReconciliationReadSchema,
   RenewSchema,
 } from "src/modules/contracts/contracts.schema";
-import { ContractTarsResponseSchema } from "src/modules/integrations/tars/tars.schema";
+import {
+  ContractTarsResponseSchema,
+  TarsOtpVerifyBodySchema,
+} from "src/modules/integrations/tars/tars.schema";
 import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
+import { createTarsPortalContractAdminService } from "src/modules/integrations/tars-portal/tars-portal-contract-admin.service";
+import { TARS_OFFICIAL_OPERATION_TYPES } from "src/modules/integrations/tars/tars.constants";
 import { commonErrorResponses, dataResponse, listResponse } from "src/lib/http/response";
 import { PERMISSIONS } from "src/constants/permissions";
 import { requireAuth } from "src/lib/context/auth-context";
@@ -57,6 +62,7 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
   // Read-only integration state. Contracts business logic never calls TARS —
   // see DOCU/04-api-contracts/tars-integration.md.
   const tars = createTarsWorkflowOrchestrator(fastify);
+  const tarsPortalContracts = createTarsPortalContractAdminService(fastify);
 
   app.get(
     "/",
@@ -153,8 +159,100 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
       },
     },
     async (request) => ({
-      data: { tars: await tars.getIntegrationState(request.params.id) },
+      data: { tars: await tarsPortalContracts.getIntegrationState(request.params.id) },
     }),
+  );
+
+  app.post(
+    "/:id/tars/renter-otp/request",
+    {
+      schema: {
+        summary: "Acknowledge renter OTP handoff for an in-flight CREATE_RENTAL portal job",
+        operationId: "requestContractTarsRenterOtp",
+        tags: ["Contracts"],
+        permissions: [PERMISSIONS.TARS_OPERATE],
+        params: ContractIdParam,
+        response: { 200: dataResponse(z.object({ jobId: z.string().uuid() })), ...commonErrorResponses },
+      },
+    },
+    async (request) => {
+      const result = await tarsPortalContracts.requestRenterOtp(request.params.id);
+      request.setAudit({
+        action: "contract.tars_renter_otp_request",
+        entityType: "contract",
+        entityId: request.params.id,
+        metadata: { jobId: result.jobId },
+      });
+      return { data: result };
+    },
+  );
+
+  app.post(
+    "/:id/tars/renter-otp/verify",
+    {
+      schema: {
+        summary: "Submit renter OTP for portal CREATE_RENTAL attach step",
+        operationId: "verifyContractTarsRenterOtp",
+        tags: ["Contracts"],
+        permissions: [PERMISSIONS.TARS_OPERATE],
+        params: ContractIdParam,
+        body: TarsOtpVerifyBodySchema,
+        response: { 200: dataResponse(z.object({ jobId: z.string().uuid() })), ...commonErrorResponses },
+      },
+    },
+    async (request) => {
+      const result = await tarsPortalContracts.verifyRenterOtp(request.params.id, request.body.code);
+      request.setAudit({
+        action: "contract.tars_renter_otp_verified",
+        entityType: "contract",
+        entityId: request.params.id,
+        metadata: { jobId: result.jobId },
+      });
+      return { data: { jobId: result.jobId } };
+    },
+  );
+
+  const TarsOpParam = ContractIdParam.extend({
+    type: z.enum(TARS_OFFICIAL_OPERATION_TYPES),
+  });
+
+  app.post(
+    "/:id/tars/operations/:type/retry",
+    {
+      schema: {
+        summary: "Retry a failed or waiting TARS portal operation for a contract",
+        operationId: "retryContractTarsOperation",
+        tags: ["Contracts"],
+        permissions: [PERMISSIONS.TARS_OPERATE],
+        params: TarsOpParam,
+        response: { 200: dataResponse(z.unknown()), ...commonErrorResponses },
+      },
+    },
+    async (request) => {
+      const idempotencyKey =
+        typeof request.headers["idempotency-key"] === "string"
+          ? request.headers["idempotency-key"].trim()
+          : "";
+      if (!idempotencyKey) {
+        throw new AppError({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: "An idempotency key is required",
+          statusCode: 400,
+        });
+      }
+      const data = await tarsPortalContracts.retryOperation(
+        request.params.id,
+        request.params.type,
+        idempotencyKey,
+      );
+      request.setAudit({
+        action: "contract.tars_operation_retry",
+        entityType: "contract",
+        entityId: request.params.id,
+        metadata: { operationType: request.params.type },
+      });
+      return { data };
+    },
   );
 
   app.post(

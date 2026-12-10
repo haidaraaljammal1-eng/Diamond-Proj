@@ -2,30 +2,29 @@
 
 ## Branch / constraints
 
-- `feat/tars-portal-foundation`; integration `haidara_test`; P7 not started; Docker + full Playwright visual deferred to P8
+- `feat/tars-portal-foundation`; integration `haidara_test`; P8 not started (Docker + full Playwright visual)
 
-## P6 (done) — Salik Excel + fines → `ingestRoadObservation`
+## P7 (done) — Contract portal ops + staff UX
 
 | Area | Detail |
 |------|--------|
-| Fines module | `tars-portal/fines/` — exceljs parser (Dubai→UTC), mapper (stable `externalEventId`, junk plates → skip), ingest + sync state + `tars.unmatched_rows` notify; `OfficialApiFinesSource` stub |
-| Worker | `flows/salik-trips.ts` (`PULL_SALIK`), `flows/tars-fines.ts` (`PULL_FINES`); fake portal `/salik-trips`, `/salik-export`, `/fines` |
-| Poller | `tars-fines.cycle.ts` on API scheduler **and** `tars-worker/main.ts` when `SCHEDULER_ENABLED=false`; `TARS_FINES_PULL_INTERVAL_HOURS` default 6; REVIEW/CLOSED per-plate fines enqueue |
-| Sync errors | `fines.sync-state.ts` — failed pulls set `lastErrorCode` without advancing `lastPulledAt`; partial ingest → `INGEST_PARTIAL_FAILURE` same rule |
-| Staff API | `GET /integrations/tars/fines/status`, `POST /integrations/tars/fines/sync` (`TARS_OPERATE` / `TARS_MANAGE` + company access) |
-| Frontend | Violations page `TarsFinesStatusChip` (AR/EN `RoadLiabilities.tarsSync`) |
-| Tests | Unit parser/mapper/Dubai midnight; integration ingest (idempotent, CLOSED custody, sync error, worker pull) + `tars-fines-cycle` (enqueue with scheduler off) |
+| Worker flows | `create-rental` (OPEN → `WAITING_INPUT`, ATTACH + `RENTER_OTP`), `update` / `return` / `settle` / `cancel`; dry-run stops before final submit + masked evidence + `TARS_DRY_RUN` |
+| Sync | `portal-job-operation.sync.ts` updates `TarsOperation` + `externalRentalDid` on job terminal; partial DID on OPEN pause |
+| Staff API | `POST /contracts/:id/tars/renter-otp/{request,verify}`, `POST .../operations/:type/retry` (Idempotency-Key), enriched `GET .../tars` with `operationDetails` |
+| Public OTP | Portal provider → `STAFF_ASSISTED` status (shape unchanged); signing gate still `TARS_PORTAL_REQUIRE_RENTER_OTP` |
+| Cancel delete | `pending-rental-request-delete` enqueues `CANCEL_RENTAL` (no contract FK) when CREATE succeeded; blocks while CREATE job running |
+| HTTP worker | `POST /api/v1/tars-worker/fines-cycle` for remote poller when API scheduler off |
+| Frontend | Official inline keys (`createRental` / `returnRental` / `settleRental`); AR/EN strings; public `staffAssisted` copy |
+| Tests | Unit mapper cross-source + distinct Salik; integration CREATE OPEN pause + P6 fines suite |
 
-**P6 acceptance audit (post `aac6321`):** Two regressions fixed — worker-owned fines poller when API scheduler disabled; sync cursor held on pull/ingest failure. Financial dedupe remains `ingestRoadObservation` + stable Salik `externalEventId`; notify dedupe via `dedupeKeyPrefix`. No P7 work.
+## P6 — Salik Excel + fines
 
-## P5 (done) — login + staff OTP handoff
+Poller on API scheduler **and** `tars-worker` (DB or HTTP `/fines-cycle`). Sync errors without cursor advance.
 
-Worker login, staff `/integrations/tars/*` sessions/OTP/accounts, frontend `modules/tars-session`.
+## P5 — login + staff OTP handoff
 
-## P4 (done) — `tars-worker`
+## P4 — `tars-worker`
 
-Playwright worker, transports, fake portal, deploy artifacts.
+## Next (P8)
 
-## Next (P7)
-
-Not started.
+Docker + full Playwright visual suite; not started.

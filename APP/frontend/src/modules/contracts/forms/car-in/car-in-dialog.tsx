@@ -184,7 +184,7 @@ function CarInReturn({ contractId, onClose }: { contractId: string; onClose: () 
         <div className={styles.statusLine}>
           <Chip tone="gold" dot><span className={styles.chipLabel}>{t("carIn.context.status")}</span>{t(`status.${detail.status}`)}</Chip>
           <Chip tone={detail.vehicle.operationalStatus === "RENTED" ? "gold" : "neutral"} dot><span className={styles.chipLabel}>{t("carIn.vehicleStatusLabel")}</span>{vehicleStatus}</Chip>
-          {completed ? <ContractTarsInlineStatus contractId={contractId} operation="returnDocumentation" className={styles.integration} /> : null}
+          {completed ? <ContractTarsInlineStatus contractId={contractId} operation="returnRental" className={styles.integration} /> : null}
         </div>
       </header>
     <div className={styles.body}>
@@ -228,7 +228,7 @@ function CarInReturn({ contractId, onClose }: { contractId: string; onClose: () 
       step={step}
       photosReachable
       onSelect={(target) => void goTo(target)}
-      footer={<ContractTarsInlineStatus contractId={contractId} operation="returnDocumentation" />}
+      footer={<ContractTarsInlineStatus contractId={contractId} operation="returnRental" />}
     />}
     </div>
     <div className={styles.actions}>

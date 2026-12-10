@@ -36,8 +36,21 @@ export const TarsContractIntegrationStateSchema = z.object({
   operations: officialOperationsSchema.merge(legacyOperationsSchema),
 });
 
+const TarsOperationDetailSchema = z.object({
+  portalJobId: z.string().uuid().nullable(),
+  status: z.string(),
+  attempt: z.number().int().nonnegative(),
+  lastErrorCode: z.string().nullable(),
+  waitingFor: z.string().nullable(),
+  evidenceKey: z.string().nullable(),
+});
+
 export const ContractTarsResponseSchema = z.object({
-  tars: TarsContractIntegrationStateSchema,
+  tars: TarsContractIntegrationStateSchema.extend({
+    operationDetails: z
+      .record(z.string(), TarsOperationDetailSchema)
+      .optional(),
+  }),
 });
 
 export const TarsOtpPublicStateSchema = z.object({

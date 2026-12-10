@@ -11,7 +11,7 @@ export interface ContractTarsInlineStatusProps {
   contractId: string;
   operation: Extract<
     TarsOperationKey,
-    "handover" | "returnDocumentation" | "completeContract"
+    "createRental" | "updateRental" | "returnRental" | "settleRental"
   >;
   className?: string;
 }

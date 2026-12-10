@@ -219,7 +219,7 @@ function CarOutHandover({ contractId, onClose }: { contractId: string; onClose: 
           <Chip tone="gold" dot><span className={styles.chipLabel}>{t("carOut.context.status")}</span>{t(`status.${detail.status}`)}</Chip>
           {paymentConfirmed ? <Chip tone="ok" dot><span className={styles.chipLabel}>{t("carOut.paymentStatusLabel")}</span>{t("carOut.paymentConfirmed")}</Chip> : null}
           <Chip tone={reserved ? "gold" : "neutral"} dot><span className={styles.chipLabel}>{t("carOut.vehicleStatusLabel")}</span>{vehicleStatus}</Chip>
-          {completed ? <ContractTarsInlineStatus contractId={contractId} operation="handover" className={styles.integration} /> : null}
+          {completed ? <ContractTarsInlineStatus contractId={contractId} operation="createRental" className={styles.integration} /> : null}
         </div>
       </header>
     <div className={styles.body}>
@@ -272,7 +272,7 @@ function CarOutHandover({ contractId, onClose }: { contractId: string; onClose: 
       step={step}
       photosReachable={step === 2 || !editable || Boolean(signedContract)}
       onSelect={(target) => void goTo(target)}
-      footer={<ContractTarsInlineStatus contractId={contractId} operation="handover" />}
+      footer={<ContractTarsInlineStatus contractId={contractId} operation="createRental" />}
     />}
     </div>
     <div className={styles.actions}>

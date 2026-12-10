@@ -10,6 +10,12 @@ import {
   recordFinesSyncError,
   syncKindForPullJob,
 } from "src/modules/integrations/tars-portal/fines/fines.sync-state";
+import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
+import { releasePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
+import {
+  syncPortalJobPartialRentalDid,
+  syncPortalJobToTarsOperation,
+} from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
@@ -41,6 +47,26 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
         otpSource: opts.otpSource,
       };
       const outcome = await runFlowForJob(job, flowCtx);
+      if (outcome.pauseInput && opts.prisma) {
+        const queue = createPortalJobQueue(opts.prisma);
+        const paused = await queue.pauseWaitingInput(job.id, opts.workerId, {
+          stage: outcome.pauseInput.stage,
+          externalRentalDid: outcome.pauseInput.externalRentalDid ?? null,
+          result: outcome.result as Prisma.InputJsonValue,
+        });
+        if (paused && outcome.pauseInput.externalRentalDid) {
+          await syncPortalJobPartialRentalDid(opts.prisma, {
+            operationId: job.operationId,
+            externalRentalDid: outcome.pauseInput.externalRentalDid,
+          });
+        }
+        await releasePortalAccountLease(opts.prisma, {
+          companyId: job.companyId,
+          portal: job.portal,
+          ownerToken: opts.workerId,
+        });
+        return;
+      }
       if (outcome.errorCode) {
         const retry = classifyPortalJobError(outcome.errorCode) === "retry";
         const syncKind = syncKindForPullJob(job.kind);
@@ -54,6 +80,10 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
           errorCode: outcome.errorCode,
           retry,
         });
+        if (opts.prisma) {
+          const row = await opts.prisma.tarsPortalJob.findUnique({ where: { id: job.id } });
+          if (row) await syncPortalJobToTarsOperation(opts.prisma, row);
+        }
         return;
       }
 
@@ -64,6 +94,10 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
         result: outcome.result as Prisma.InputJsonValue,
         evidenceKey: outcome.evidenceKey ?? null,
       });
+      if (opts.prisma) {
+        const row = await opts.prisma.tarsPortalJob.findUnique({ where: { id: job.id } });
+        if (row) await syncPortalJobToTarsOperation(opts.prisma, row);
+      }
     } catch (err) {
       log("flow threw", { jobId: job.id, error: err instanceof Error ? err.name : "unknown" });
       const syncKind = syncKindForPullJob(job.kind);

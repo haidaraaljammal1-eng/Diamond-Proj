@@ -1154,10 +1154,20 @@
         "FAILED": "Sync Failed"
       },
       "inline": {
-        "handover": "TARS Handover",
-        "returnDocumentation": "TARS Return",
-        "completeContract": "TARS Completion"
-      }
+        "createRental": "TARS Create rental",
+        "updateRental": "TARS Extend rental",
+        "returnRental": "TARS Return",
+        "settleRental": "TARS Settle"
+      },
+      "waitingFor": {
+        "RENTER_OTP": "Waiting for renter OTP from the office",
+        "OPEN": "Waiting for renter details",
+        "PORTAL_OTP": "Waiting for portal OTP"
+      },
+      "retry": "Retry TARS sync",
+      "renterOtpTitle": "Enter renter OTP",
+      "renterOtpHint": "Only enter the code the renter received from RTA/TARS. Diamond does not generate this OTP.",
+      "evidenceLink": "View evidence"
     },
     "actions": {
       "rentalLink": "Generate rental link",
@@ -1650,6 +1660,7 @@
       "failed": "Verification failed. Request a new code or try again.",
       "rateLimited": "Too many attempts. Request a new code when available.",
       "unavailable": "Identity verification is not available right now.",
+      "staffAssisted": "Waiting for the office to complete verification. You can continue once staff confirms.",
       "notStarted": "Request a verification code to continue.",
       "attemptsRemaining": "{count, plural, one {# attempt remaining} other {# attempts remaining}}"
     },

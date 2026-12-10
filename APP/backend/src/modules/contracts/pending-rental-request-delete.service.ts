@@ -9,6 +9,7 @@ import {
 import { contractError } from "src/modules/contracts/contracts.errors";
 import { revokeUnusedRentalLinks } from "src/modules/contracts/contracts-links";
 import { writeOutboxEvent } from "src/lib/db/outbox";
+import { isPortalJobDedupeConflict } from "src/modules/integrations/tars-portal/portal-job.queue";
 
 const IN_FLIGHT_PAYMENT = ["PENDING", "PROCESSING"] as const;
 const IN_FLIGHT_ATTEMPT = ["PREPARING", "RECOVERING", "READY"] as const;
@@ -19,13 +20,14 @@ async function assertDeletablePrePaymentContract(
   tx: Tx,
   contractId: string,
   expectedVehicleId?: number,
-): Promise<{ id: string; vehicleId: number; contractNumber: string }> {
+): Promise<{ id: string; vehicleId: number; contractNumber: string; companyId: number }> {
   const contract = await tx.contract.findUnique({
     where: { id: contractId },
     select: {
       id: true,
       status: true,
       vehicleId: true,
+      companyId: true,
       contractNumber: true,
       carOut: { select: { id: true } },
       carIn: { select: { id: true } },
@@ -88,6 +90,60 @@ async function deleteExclusiveAttachments(tx: Tx, attachmentIds: string[]): Prom
   }
 }
 
+async function enqueueTarsCancelIfNeeded(
+  tx: Tx,
+  contract: { id: string; contractNumber: string; companyId: number },
+): Promise<void> {
+  const integration = await tx.tarsContractIntegration.findUnique({
+    where: { contractId: contract.id },
+    select: { externalRentalDid: true },
+  });
+  const hasTarsRow =
+    integration ||
+    (await tx.tarsOperation.findFirst({
+      where: { contractId: contract.id, operationType: "CREATE_RENTAL" },
+      select: { id: true },
+    }));
+  if (!hasTarsRow) return;
+
+  const running = await tx.tarsPortalJob.findFirst({
+    where: {
+      contractId: contract.id,
+      kind: "CREATE_RENTAL",
+      status: { in: ["RUNNING", "WAITING_OTP", "WAITING_INPUT"] },
+    },
+    select: { id: true },
+  });
+  if (running) throw contractError.rentalRequestNotCancellable();
+
+  const succeededCreate = await tx.tarsOperation.findFirst({
+    where: { contractId: contract.id, operationType: "CREATE_RENTAL", status: "SUCCEEDED" },
+    select: { id: true },
+  });
+  if (!succeededCreate) return;
+
+  const externalRentalDid = integration?.externalRentalDid ?? null;
+  try {
+    await tx.tarsPortalJob.create({
+      data: {
+        companyId: contract.companyId,
+        portal: "TARS",
+        kind: "CANCEL_RENTAL",
+        dedupeKey: `CANCEL_RENTAL:${contract.id}:${contract.contractNumber}`,
+        contractId: null,
+        contractNumber: contract.contractNumber,
+        payload: {
+          contractNumber: contract.contractNumber,
+          externalRentalDid,
+          sourceContractId: contract.id,
+        },
+      },
+    });
+  } catch (error) {
+    if (!isPortalJobDedupeConflict(error)) throw error;
+  }
+}
+
 async function deletePendingRentalRequestInTx(
   tx: Tx,
   contractId: string,
@@ -97,6 +153,11 @@ async function deletePendingRentalRequestInTx(
   await acquireAdvisoryLock(tx, CONTRACT_LIFECYCLE_LOCK_NS, contractId);
 
   const contract = await assertDeletablePrePaymentContract(tx, contractId, expectedVehicleId);
+  await enqueueTarsCancelIfNeeded(tx, {
+    id: contract.id,
+    contractNumber: contract.contractNumber,
+    companyId: contract.companyId,
+  });
   await acquireAdvisoryLock(tx, VEHICLE_RENTAL_LOCK_NS, contract.vehicleId);
 
   await revokeUnusedRentalLinks(tx, contractId);

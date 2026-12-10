@@ -13,6 +13,7 @@ import {
 import { tarsError } from "src/modules/integrations/tars/tars.errors";
 
 import { createTarsProvider } from "src/modules/integrations/tars/tars.provider";
+import { getTarsPortalConfig } from "src/modules/integrations/tars-portal/tars-portal.config";
 
 import type { TarsOtpPublicState } from "src/modules/integrations/tars/tars.types";
 
@@ -25,6 +26,19 @@ function safeErrorCode(code: string | undefined): string {
 }
 
 
+
+function portalStaffAssistedState(required: boolean): TarsOtpPublicState {
+  return {
+    providerConfigured: true,
+    required,
+    status: "STAFF_ASSISTED",
+    maskedDestination: null,
+    resendAvailableAt: null,
+    expiresAt: null,
+    otpLength: null,
+    attemptsRemaining: null,
+  };
+}
 
 function unconfiguredState(): TarsOtpPublicState {
 
@@ -240,7 +254,9 @@ export function createTarsOtpService(fastify: FastifyInstance) {
 
     if (!provider.configured) return unconfiguredState();
 
-
+    if (provider.name === "portal" && getTarsPortalConfig().requireRenterOtp) {
+      return portalStaffAssistedState(true);
+    }
 
     const latest = await prisma.tarsContractOtpChallenge.findFirst({
 
@@ -278,7 +294,9 @@ export function createTarsOtpService(fastify: FastifyInstance) {
 
     if (!provider.configured) throw tarsError.notConfigured();
 
-
+    if (provider.name === "portal") {
+      return portalStaffAssistedState(getTarsPortalConfig().requireRenterOtp);
+    }
 
     const latest = await prisma.tarsContractOtpChallenge.findFirst({
 
@@ -378,7 +396,9 @@ export function createTarsOtpService(fastify: FastifyInstance) {
 
     if (!provider.configured) throw tarsError.notConfigured();
 
-
+    if (provider.name === "portal") {
+      return portalStaffAssistedState(getTarsPortalConfig().requireRenterOtp);
+    }
 
     const challenge = await prisma.tarsContractOtpChallenge.findFirst({
 

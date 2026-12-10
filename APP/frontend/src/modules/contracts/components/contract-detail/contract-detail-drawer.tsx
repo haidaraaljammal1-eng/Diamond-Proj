@@ -276,7 +276,7 @@ export function ContractDetailDrawer({
               ) : null}
               <ContractTarsInlineStatus
                 contractId={detail.id}
-                operation="returnDocumentation"
+                operation="returnRental"
                 className={styles.inlineIntegration}
               />
             </section>

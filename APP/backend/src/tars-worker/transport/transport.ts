@@ -44,4 +44,5 @@ export interface TarsWorkerTransport {
     workerId: string,
   ): Promise<void>;
   uploadEvidence?(jobId: string, workerId: string, attempt: number, localPath: string): Promise<void>;
+  runFinesCycle?(): Promise<unknown>;
 }
