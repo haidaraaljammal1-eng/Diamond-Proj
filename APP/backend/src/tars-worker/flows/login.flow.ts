@@ -124,11 +124,14 @@ export async function runLoginFlow(
     }
 
     await page.locator(requireSelector(selectors, "otpInput")).fill(code);
-      await Promise.all([
-        page.waitForURL((url) => url.pathname.includes("home"), { timeout: 20_000 }),
-        page.locator(requireSelector(selectors, "otpSubmit")).click(),
-      ]);
-      await clearLoginOtp(prisma, job.companyId, job.portal).catch(() => undefined);
+      try {
+        await Promise.all([
+          page.waitForURL((url) => url.pathname.includes("home"), { timeout: 20_000 }),
+          page.locator(requireSelector(selectors, "otpSubmit")).click(),
+        ]);
+      } finally {
+        await clearLoginOtp(prisma, job.companyId, job.portal).catch(() => undefined);
+      }
     }
 
     if (!(await sessionActiveOnPortal(page, baseUrl))) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/shared/components/ui/card";
 import { Button } from "@/shared/components/ui/button";
@@ -16,19 +16,21 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const expiryMs = session.loginOtpExpiresAt
+    ? new Date(session.loginOtpExpiresAt).getTime()
+    : null;
+  const [tick, setTick] = useState(0);
 
-  const secondsLeft = useMemo(() => {
-    if (!session.loginOtpExpiresAt) return null;
-    return Math.max(0, Math.floor((new Date(session.loginOtpExpiresAt).getTime() - Date.now()) / 1000));
-  }, [session.loginOtpExpiresAt]);
-
-  const [tick, setTick] = useState(secondsLeft ?? 0);
   useEffect(() => {
-    if (secondsLeft == null) return;
-    setTick(secondsLeft);
-    const id = setInterval(() => setTick((v) => Math.max(0, v - 1)), 1000);
-    return () => clearInterval(id);
-  }, [secondsLeft]);
+    if (expiryMs == null) return;
+    const update = () => setTick(Math.max(0, Math.floor((expiryMs - Date.now()) / 1000)));
+    const timeoutId = setTimeout(update, 0);
+    const id = setInterval(update, 1000);
+    return () => {
+      clearTimeout(timeoutId);
+      clearInterval(id);
+    };
+  }, [expiryMs]);
 
   async function handleSubmit() {
     setBusy(true);
@@ -51,9 +53,7 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
           {session.companyName} · {session.portal}
         </p>
       </div>
-      {secondsLeft != null ? (
-        <p className="text-sm">{t("otp.countdown", { seconds: tick })}</p>
-      ) : null}
+      {expiryMs != null ? <p className="text-sm">{t("otp.countdown", { seconds: tick })}</p> : null}
       <input
         className="w-full rounded-md border px-3 py-2"
         inputMode="numeric"

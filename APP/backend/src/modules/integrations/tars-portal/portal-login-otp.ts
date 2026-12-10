@@ -56,10 +56,24 @@ export async function consumeLoginOtp(
   companyId: number,
   portal: TarsPortalKind,
 ): Promise<string | null> {
-  const code = await peekLoginOtp(prisma, companyId, portal);
-  if (!code) return null;
-  await clearLoginOtp(prisma, companyId, portal);
-  return code;
+  const row = await readOtpRow(prisma, companyId, portal);
+  if (!row?.loginOtpEncrypted || !row.loginOtpExpiresAt) return null;
+  const now = Date.now();
+  if (row.loginOtpExpiresAt.getTime() <= now) {
+    await clearLoginOtp(prisma, companyId, portal);
+    return null;
+  }
+  const cleared = await prisma.tarsPortalAccount.updateMany({
+    where: {
+      companyId,
+      portal,
+      loginOtpEncrypted: row.loginOtpEncrypted,
+      loginOtpExpiresAt: { gt: new Date(now) },
+    },
+    data: { loginOtpEncrypted: null, loginOtpExpiresAt: null },
+  });
+  if (cleared.count !== 1) return null;
+  return decryptTarsPortalPayload(row.loginOtpEncrypted);
 }
 
 export async function clearLoginOtp(prisma: Db, companyId: number, portal: TarsPortalKind): Promise<void> {

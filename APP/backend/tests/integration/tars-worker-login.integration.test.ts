@@ -9,6 +9,7 @@ import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
 import { storeStaffLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
+import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-source";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -109,6 +110,116 @@ if (!RUN) {
       assert.equal(account.sessionStatus, "ACTIVE");
       assert.equal(account.loginOtpEncrypted, null);
       assert.ok(account.sessionStateEncrypted);
+    });
+
+    test("LOGIN reuses encrypted session without OTP when portal session is active", async () => {
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: `LOGIN-P5-REUSE:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const transport = createDbWorkerTransport(app);
+      const otpSource = {
+        waitForCode: async () => {
+          throw new Error("OTP should not be requested when session is reused");
+        },
+      };
+      const runner = createWorkerRunner({
+        transport,
+        workerId: `${workerId}-login-reuse`,
+        prisma: app.prisma,
+        notify: app.notify,
+        otpSource,
+      });
+      const ran = await runner.runOnce();
+      assert.equal(ran, true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "SUCCEEDED");
+      const account = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+      });
+      assert.equal(account.sessionStatus, "ACTIVE");
+    });
+
+    test("invalid OTP fails without persisting staff code in account", async () => {
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: { sessionStatus: "LOGGED_OUT", sessionStateEncrypted: null },
+      });
+      await app.prisma.tarsPortalJob.deleteMany({
+        where: { companyId: companyIdNum, portal: "TARS" },
+      });
+      const queue = createPortalJobQueue(app.prisma);
+      await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: `LOGIN-P5-BAD:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const transport = createDbWorkerTransport(app);
+      const runner = createWorkerRunner({
+        transport,
+        workerId: `${workerId}-login-bad`,
+        prisma: app.prisma,
+        notify: app.notify,
+        otpSource: createStaffHandoffOtpSource(app.prisma),
+      });
+      const runPromise = runner.runOnce();
+      for (let i = 0; i < 80; i += 1) {
+        const waiting = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+          where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        });
+        if (waiting.sessionStatus === "WAITING_OTP") break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      await storeStaffLoginOtp(app.prisma, companyIdNum, "TARS", "000000");
+      const ran = await runPromise;
+      assert.equal(ran, true);
+      const account = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+      });
+      assert.equal(account.sessionStatus, "ERROR");
+      assert.equal(account.loginOtpEncrypted, null);
+    });
+
+    test("OTP timeout marks LOGGED_OUT and PORTAL_LOGIN_OTP_TIMEOUT", async () => {
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: { sessionStatus: "LOGGED_OUT", sessionStateEncrypted: null },
+      });
+      await app.prisma.tarsPortalJob.deleteMany({
+        where: { companyId: companyIdNum, portal: "TARS" },
+      });
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: `LOGIN-P5-TIMEOUT:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const transport = createDbWorkerTransport(app);
+      const runner = createWorkerRunner({
+        transport,
+        workerId: `${workerId}-login-timeout`,
+        prisma: app.prisma,
+        notify: app.notify,
+        otpSource: { waitForCode: async () => null },
+      });
+      const ran = await runner.runOnce();
+      assert.equal(ran, true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "FAILED");
+      assert.equal(row.errorCode, "PORTAL_LOGIN_OTP_TIMEOUT");
+      const account = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+      });
+      assert.equal(account.sessionStatus, "LOGGED_OUT");
+      assert.equal(account.lastFailureCode, "PORTAL_LOGIN_OTP_TIMEOUT");
     });
   });
 }

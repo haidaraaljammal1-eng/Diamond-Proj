@@ -1,3 +1,12 @@
 <!DOCTYPE html><html><body><h1>Fake OTP</h1>
+<p id="otp-error" hidden data-testid="otp-error">Invalid code</p>
 <input data-testid="otp-input" name="otp" type="password" value="">
-<a data-testid="otp-submit" href="/home">Verify</a></body></html>
+<button type="button" data-testid="otp-submit">Verify</button>
+<script>
+  const EXPECTED = "123456";
+  document.querySelector('[data-testid="otp-submit"]').addEventListener("click", () => {
+    const value = document.querySelector('[data-testid="otp-input"]').value;
+  if (value === EXPECTED) window.location.href = "/home";
+  else document.querySelector('[data-testid="otp-error"]').hidden = false;
+  });
+</script></body></html>

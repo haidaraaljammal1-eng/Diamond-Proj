@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { useTarsSessionStore } from "./tars-session.store";
+import { useTarsSessionStore } from "./tars-session.store.ts";
 
 describe("tars session store", () => {
   it("prefers WAITING_OTP for banner actionable session", () => {
