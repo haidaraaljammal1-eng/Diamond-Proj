@@ -1167,7 +1167,13 @@
       "retry": "Retry TARS sync",
       "renterOtpTitle": "Enter renter OTP",
       "renterOtpHint": "Only enter the code the renter received from RTA/TARS. Diamond does not generate this OTP.",
-      "evidenceLink": "View evidence"
+      "evidenceLink": "View evidence",
+      "renterOtpInputLabel": "Renter OTP code",
+      "renterOtpSubmit": "Submit code",
+      "renterOtpCancel": "Cancel",
+      "renterOtpError": "Could not submit the code. Check it and try again.",
+      "attempt": "Attempt {count}",
+      "lastError": "Error: {code}"
     },
     "actions": {
       "rentalLink": "Generate rental link",

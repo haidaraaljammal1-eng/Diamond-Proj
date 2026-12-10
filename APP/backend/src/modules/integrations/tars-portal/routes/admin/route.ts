@@ -1,4 +1,7 @@
+import { createReadStream, existsSync } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { env } from "src/config/env";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { PERMISSIONS } from "src/constants/permissions";
@@ -156,6 +159,31 @@ export default async function tarsPortalAdminRoutes(fastify: FastifyInstance) {
         activeLoginJobId: null,
       },
     };
+  });
+
+  app.get("/evidence/:evidenceKey", {
+    schema: {
+      tags: T,
+      permissions: [PERMISSIONS.TARS_MANAGE],
+      params: z.object({ evidenceKey: z.string().min(1).max(256) }),
+      response: { 200: z.any(), ...commonErrorResponses },
+    },
+  }, async (request, reply) => {
+    requireAuth(request);
+    const key = request.params.evidenceKey.replace(/[^a-zA-Z0-9._-]/g, "");
+    if (!key) {
+      throw new AppError({ code: ErrorCode.NOT_FOUND, message: "Evidence not found", statusCode: 404 });
+    }
+    const dir = path.join(env.FILE_STORAGE_DIR, "tars-evidence", key);
+    const shot = path.join(dir, "screenshot.png");
+    const html = path.join(dir, "page.html");
+    if (existsSync(shot)) {
+      return reply.type("image/png").send(createReadStream(shot));
+    }
+    if (existsSync(html)) {
+      return reply.type("text/html; charset=utf-8").send(createReadStream(html));
+    }
+    throw new AppError({ code: ErrorCode.NOT_FOUND, message: "Evidence not found", statusCode: 404 });
   });
 
   app.get("/sessions/stream", {

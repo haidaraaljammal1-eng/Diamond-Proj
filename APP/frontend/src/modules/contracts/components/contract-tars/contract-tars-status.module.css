@@ -84,6 +84,24 @@
   margin-top: 8px;
 }
 
+.rowBlock + .rowBlock {
+  margin-top: 6px;
+}
+
+.meta {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--diamond-muted);
+  line-height: 1.45;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
 .error {
   margin: 0;
   font-size: 12px;

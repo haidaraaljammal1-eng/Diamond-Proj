@@ -24,7 +24,9 @@ async function main(): Promise<void> {
   const finesCycle =
     dbApp && config.finesEnabled ? createTarsFinesCycle(dbApp) : null;
   const finesPollMs = env.TARS_FINES_PULL_INTERVAL_HOURS * 60 * 60 * 1000;
+  const lifecyclePollMs = finesPollMs;
   let lastFinesPollAt = 0;
+  let lastLifecyclePollAt = 0;
 
   const runner = createWorkerRunner({
     transport,
@@ -63,6 +65,27 @@ async function main(): Promise<void> {
       void Promise.resolve(runCycle()).catch((err) => {
         process.stdout.write(
           `${JSON.stringify({ msg: "tars-fines cycle failed", workerId, error: String(err) })}\n`,
+        );
+      });
+    }
+    if (Date.now() - lastLifecyclePollAt >= lifecyclePollMs) {
+      lastLifecyclePollAt = Date.now();
+      const runLifecycle =
+        dbApp != null
+          ? async () => {
+              const { createTarsLifecycleCycle } = await import(
+                "src/modules/integrations/tars/tars-lifecycle.cycle"
+              );
+              return createTarsLifecycleCycle(dbApp).runTarsCycle();
+            }
+          : () =>
+              "runLifecycleCycle" in transport &&
+              typeof transport.runLifecycleCycle === "function"
+                ? transport.runLifecycleCycle()
+                : Promise.resolve();
+      void Promise.resolve(runLifecycle()).catch((err) => {
+        process.stdout.write(
+          `${JSON.stringify({ msg: "tars-lifecycle cycle failed", workerId, error: String(err) })}\n`,
         );
       });
     }

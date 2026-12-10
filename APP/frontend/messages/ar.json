@@ -1168,7 +1168,13 @@
       "retry": "إعادة مزامنة TARS",
       "renterOtpTitle": "إدخال OTP المستأجر",
       "renterOtpHint": "أدخل الرمز الذي استلمه المستأجر من RTA/TARS فقط. Diamond لا يولّد هذا الرمز.",
-      "evidenceLink": "عرض الدليل"
+      "evidenceLink": "عرض الدليل",
+      "renterOtpInputLabel": "رمز OTP للمستأجر",
+      "renterOtpSubmit": "إرسال الرمز",
+      "renterOtpCancel": "إلغاء",
+      "renterOtpError": "تعذّر إرسال الرمز. تحقق منه وحاول مرة أخرى.",
+      "attempt": "المحاولة {count}",
+      "lastError": "خطأ: {code}"
     },
     "actions": {
       "rentalLink": "إنشاء رابط الإيجار",

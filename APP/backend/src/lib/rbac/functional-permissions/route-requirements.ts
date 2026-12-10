@@ -122,6 +122,7 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   getContract: all(FN.contracts.viewPage),
   getContractPdf: all(FN.contracts.viewPage),
   getContractTarsState: all(FN.contracts.viewPage),
+  streamContractTarsState: all(FN.contracts.viewPage),
   streamStaffOfficialContractSignature: all(FN.contracts.viewPage),
   getContractCarOut: all(FN.contracts.viewPage),
   streamContractCarOutSignature: all(FN.contracts.viewPage),

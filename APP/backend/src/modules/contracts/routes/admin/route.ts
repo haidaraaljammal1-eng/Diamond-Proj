@@ -1,4 +1,5 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { corsHeadersForOrigin, isCorsOriginAllowed } from "src/lib/http/cors-origin";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { createContractsService } from "src/modules/contracts/contracts.service";
@@ -34,7 +35,6 @@ import {
   ContractTarsResponseSchema,
   TarsOtpVerifyBodySchema,
 } from "src/modules/integrations/tars/tars.schema";
-import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 import { createTarsPortalContractAdminService } from "src/modules/integrations/tars-portal/tars-portal-contract-admin.service";
 import { TARS_OFFICIAL_OPERATION_TYPES } from "src/modules/integrations/tars/tars.constants";
 import { commonErrorResponses, dataResponse, listResponse } from "src/lib/http/response";
@@ -61,7 +61,6 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
   const deferredCharges = createStaffDeferredRoadChargeService(fastify);
   // Read-only integration state. Contracts business logic never calls TARS —
   // see DOCU/04-api-contracts/tars-integration.md.
-  const tars = createTarsWorkflowOrchestrator(fastify);
   const tarsPortalContracts = createTarsPortalContractAdminService(fastify);
 
   app.get(
@@ -252,6 +251,70 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
         metadata: { operationType: request.params.type },
       });
       return { data };
+    },
+  );
+
+  app.get(
+    "/:id/tars/stream",
+    {
+      schema: {
+        summary: "SSE tick when TARS integration state changes for a contract",
+        operationId: "streamContractTarsState",
+        tags: ["Contracts"],
+        permissions: [PERMISSIONS.CONTRACTS_READ],
+        params: ContractIdParam,
+        response: { 200: z.string(), ...commonErrorResponses },
+      },
+      config: { compress: false, rateLimit: { max: 40, timeWindow: "1 minute" } },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
+      if (origin && !isCorsOriginAllowed(origin)) {
+        throw new AppError({
+          code: ErrorCode.FORBIDDEN,
+          message: "Origin not allowed",
+          statusCode: 403,
+        });
+      }
+      request.setAudit({ skip: true });
+      const contractId = (request.params as { id: string }).id;
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        ...corsHeadersForOrigin(origin),
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      reply.raw.flushHeaders?.();
+      const write = (value: string) => {
+        if (!reply.raw.writableEnded) reply.raw.write(value);
+      };
+      write(": ping\n\n");
+      let lastPayload = "";
+      const poll = async () => {
+        const state = await tarsPortalContracts.getIntegrationState(contractId);
+        const payload = JSON.stringify(state);
+        if (payload !== lastPayload) {
+          lastPayload = payload;
+          write("event: tars.contract\ndata: {}\n\n");
+        }
+      };
+      await poll();
+      const timer = setInterval(() => void poll(), 2000);
+      timer.unref?.();
+      const heartbeat = setInterval(() => write(": ping\n\n"), 15_000);
+      heartbeat.unref?.();
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        clearInterval(timer);
+        clearInterval(heartbeat);
+        if (!reply.raw.writableEnded) reply.raw.end();
+      };
+      reply.raw.on("close", cleanup);
+      request.raw.on("aborted", cleanup);
     },
   );
 

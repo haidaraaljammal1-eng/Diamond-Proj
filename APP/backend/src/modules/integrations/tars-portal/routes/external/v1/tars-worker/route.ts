@@ -201,6 +201,36 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     };
   });
 
+  app.post("/lifecycle-cycle", {
+    schema: {
+      summary: "Run TARS contract lifecycle poller (remote worker)",
+      tags: T,
+      apiScopes: ["tars.worker"],
+      response: {
+        200: dataResponse(
+          z.object({
+            createStarted: z.number(),
+            updateStarted: z.number(),
+            returnStarted: z.number(),
+            settleStarted: z.number(),
+          }),
+        ),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    const result = await svc.runLifecycleCycle();
+    return {
+      data: {
+        createStarted: result.createStarted ?? 0,
+        updateStarted: result.updateStarted ?? 0,
+        returnStarted: result.returnStarted ?? 0,
+        settleStarted: result.settleStarted ?? 0,
+      },
+    };
+  });
+
   app.post("/fines-cycle", {
     schema: {
       summary: "Enqueue scheduled Salik/fines pull jobs (remote worker poller)",

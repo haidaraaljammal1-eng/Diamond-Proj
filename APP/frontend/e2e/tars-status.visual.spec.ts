@@ -68,6 +68,7 @@ function mockTars(
     externalContractId: string | null;
     lastSuccessfulSyncAt: string | null;
     operations: Record<string, string>;
+    operationDetails?: Record<string, unknown>;
     company?: typeof UNIQUE_COMPANY;
   },
 ) {
@@ -76,13 +77,27 @@ function mockTars(
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        data: { tars: { company: UNIQUE_COMPANY, ...body } },
+        data: {
+          tars: {
+            company: UNIQUE_COMPANY,
+            operationDetails: body.operationDetails ?? {},
+            ...body,
+          },
+        },
       }),
     }),
   );
 }
 
+const OFFICIAL = (status: string) => ({
+  createRental: status,
+  updateRental: status,
+  returnRental: status,
+  settleRental: status,
+});
+
 const ALL = (status: string) => ({
+  ...OFFICIAL(status),
   registerContract: status,
   contractAcceptance: status,
   handover: status,
@@ -91,7 +106,7 @@ const ALL = (status: string) => ({
 });
 
 test.describe("TARS integration status — live unconfigured backend", () => {
-  test("Arabic drawer shows RTL TARS section, Not Connected, five Not Started", async ({
+  test("Arabic drawer shows RTL TARS section, Not Connected, four official Not Started", async ({
     page,
   }) => {
     await login(page, "ar");
@@ -106,20 +121,14 @@ test.describe("TARS integration status — live unconfigured backend", () => {
     ).toBeVisible();
 
     for (const label of [
-      "تسجيل العقد",
-      "اعتماد العقد / التوقيع",
-      "تسليم المركبة",
-      "توثيق إعادة المركبة",
-      "إكمال العقد",
+      "إنشاء إيجار",
+      "تحديث الإيجار",
+      "إرجاع الإيجار",
+      "تسوية الإيجار",
     ])
       await expect(tars.getByText(label, { exact: true })).toBeVisible();
 
-    await expect(tars.getByText("لم يبدأ", { exact: true })).toHaveCount(5);
-
-    // Status display only — no execution surface anywhere in the section.
-    await expect(
-      tars.getByRole("button", { name: /retry|resync|execute|إعادة المحاولة|تنفيذ/i }),
-    ).toHaveCount(0);
+    await expect(tars.getByText("لم يبدأ", { exact: true })).toHaveCount(4);
     await expect(page.getByTestId("contract-timeline")).toBeVisible();
 
     await tars.screenshot({ path: `${SHOTS}/ar-not-connected.png` });
@@ -134,17 +143,13 @@ test.describe("TARS integration status — live unconfigured backend", () => {
     await expect(tars.getByText("TARS Integration Status")).toBeVisible();
     await expectLoaded(tars.getByText("Not Connected")).toBeVisible();
     for (const label of [
-      "Contract Registration",
-      "Contract Acceptance",
-      "Vehicle Handover",
-      "Vehicle Return",
-      "Contract Completion",
+      "Create Rental",
+      "Update Rental",
+      "Return Rental",
+      "Settle Rental",
     ])
       await expect(tars.getByText(label, { exact: true })).toBeVisible();
-    await expect(tars.getByText("Not Started", { exact: true })).toHaveCount(5);
-    await expect(
-      tars.getByRole("button", { name: /retry|resync|execute|إعادة المحاولة|تنفيذ/i }),
-    ).toHaveCount(0);
+    await expect(tars.getByText("Not Started", { exact: true })).toHaveCount(4);
 
     await tars.screenshot({ path: `${SHOTS}/en-not-connected.png` });
     await page.screenshot({ path: `${SHOTS}/en-drawer.png` });
@@ -242,7 +247,7 @@ test.describe("TARS workflow indicators", () => {
     await page.getByTestId("shared-drawer").getByRole("button", { name: /^Car-Out$/ }).click();
     const dialog = page.getByRole("dialog", { name: /Car-Out — handover/ });
     await expect(dialog).toBeVisible();
-    await expectLoaded(dialog.getByText("TARS Handover")).toBeVisible();
+    await expectLoaded(dialog.getByText("TARS Create rental")).toBeVisible();
     await expect(dialog.getByText("Pending", { exact: true })).toBeVisible();
     // The handover form is untouched: its only submit is the Diamond action.
     await expect(dialog.getByRole("button", { name: /Confirm Car-Out/i })).toBeVisible();
@@ -271,7 +276,7 @@ test.describe("TARS workflow indicators", () => {
       .click();
     const dialog = page.getByRole("dialog", { name: /Close contract\?/ });
     await expect(dialog).toBeVisible();
-    await expectLoaded(dialog.getByText("TARS Completion")).toBeVisible();
+    await expectLoaded(dialog.getByText("TARS Settle")).toBeVisible();
     await expect(dialog.getByText("Not Started", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /^Close contract$/ })).toBeEnabled();
 
@@ -306,7 +311,7 @@ test.describe("TARS workflow indicators", () => {
       .locator("section")
       .filter({ hasText: "Car-In" })
       .first();
-    await expectLoaded(carInSection.getByText("TARS Return")).toBeVisible();
+    await expectLoaded(carInSection.getByText("TARS Return", { exact: true })).toBeVisible();
     await expect(carInSection.getByText("Synced", { exact: true })).toBeVisible();
 
     await carInSection.screenshot({ path: `${SHOTS}/en-car-in-inline.png` });
@@ -323,11 +328,11 @@ test.describe("TARS integration status — mocked projection states", () => {
       externalContractId: "TARS-2026-000411",
       lastSuccessfulSyncAt: "2026-09-09T09:30:00.000Z",
       operations: {
-        registerContract: "SUCCEEDED",
-        contractAcceptance: "SUCCEEDED",
-        handover: "PROCESSING",
-        returnDocumentation: "PENDING",
-        completeContract: "FAILED",
+        ...OFFICIAL("NOT_STARTED"),
+        createRental: "SUCCEEDED",
+        updateRental: "PROCESSING",
+        returnRental: "PENDING",
+        settleRental: "FAILED",
       },
     });
     await openFirstContract(page, "en");
@@ -338,15 +343,38 @@ test.describe("TARS integration status — mocked projection states", () => {
     await expect(tars.locator('[data-company-code="UNIQUE"]')).toBeVisible();
     await expect(tars.getByText("TARS-2026-000411")).toBeVisible();
     await expect(tars.getByText("Last Sync")).toBeVisible();
-    await expect(tars.getByText("Synced", { exact: true })).toHaveCount(2);
+    await expect(tars.getByText("Synced", { exact: true })).toHaveCount(1);
     await expect(tars.getByText("Syncing", { exact: true })).toBeVisible();
     await expect(tars.getByText("Pending", { exact: true })).toBeVisible();
     await expect(tars.getByText("Sync Failed", { exact: true })).toBeVisible();
-    await expect(
-      tars.getByRole("button", { name: /retry|resync|execute|إعادة المحاولة|تنفيذ/i }),
-    ).toHaveCount(0);
 
     await tars.screenshot({ path: `${SHOTS}/en-connected-mixed.png` });
+  });
+
+  test("failed create rental shows staff retry when operate permission is present", async ({
+    page,
+  }) => {
+    await login(page, "en");
+    await mockTars(page, {
+      configured: true,
+      externalContractId: "TARS-2026-000411",
+      lastSuccessfulSyncAt: null,
+      operations: { ...OFFICIAL("NOT_STARTED"), createRental: "FAILED" },
+      operationDetails: {
+        createRental: {
+          status: "FAILED",
+          attempt: 2,
+          waitingFor: null,
+          lastErrorCode: "PORTAL_VALIDATION",
+          evidenceKey: "job-evidence-fixture",
+        },
+      },
+    });
+    await openFirstContract(page, "en");
+
+    const tars = page.getByTestId("contract-tars");
+    await expectLoaded(tars.getByRole("button", { name: /Retry/i })).toBeVisible();
+    await tars.screenshot({ path: `${SHOTS}/en-retry-create-rental.png` });
   });
 
   test("Arabic connected contract keeps the reference readable in RTL", async ({
@@ -364,7 +392,7 @@ test.describe("TARS integration status — mocked projection states", () => {
 
     const tars = page.getByTestId("contract-tars");
     await expectLoaded(tars.getByText("متصل", { exact: true })).toBeVisible();
-    await expect(tars.getByText("تمت المزامنة", { exact: true })).toHaveCount(5);
+    await expect(tars.getByText("تمت المزامنة", { exact: true })).toHaveCount(4);
     // ELITE TARS is a separate integration; RTL must still say which one.
     await expect(tars.locator('[data-company-code="ELITE"]')).toBeVisible();
     await expect(tars.getByText("TARS-2026-000411")).toBeVisible();

@@ -113,5 +113,12 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         idempotencyKey: `fines-cycle:${Date.now()}`,
       });
     },
+    runLifecycleCycle: async () => {
+      await fetchJson("/lifecycle-cycle", {
+        method: "POST",
+        body: JSON.stringify({}),
+        idempotencyKey: `lifecycle-cycle:${Date.now()}`,
+      });
+    },
   };
 }

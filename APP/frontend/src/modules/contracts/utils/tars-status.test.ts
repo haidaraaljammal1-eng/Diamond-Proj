@@ -242,6 +242,10 @@ describe("TARS translations", () => {
         operation: Record<string, string>;
         status: Record<string, string>;
         inline: Record<string, string>;
+        retry: string;
+        evidenceLink: string;
+        renterOtpTitle: string;
+        rentalDid: string;
       };
 
       for (const key of [
@@ -261,8 +265,10 @@ describe("TARS translations", () => {
         assert.ok(tars.operation[key], `${locale}: missing operation.${key}`);
       for (const status of REQUIRED_STATUSES)
         assert.ok(tars.status[status], `${locale}: missing status.${status}`);
-      for (const key of ["handover", "returnDocumentation", "completeContract"] as const)
+      for (const key of ["createRental", "updateRental", "returnRental", "settleRental"] as const)
         assert.ok(tars.inline[key], `${locale}: missing inline.${key}`);
+      for (const key of ["retry", "evidenceLink", "renterOtpTitle", "rentalDid"] as const)
+        assert.ok(tars[key], `${locale}: missing ${key}`);
     });
   }
 
@@ -306,40 +312,32 @@ describe("TARS translations", () => {
   });
 });
 
-describe("TARS UI has no execution surface", () => {
+describe("TARS UI staff surface (P7)", () => {
   const COMPONENTS_DIR = path.join(
     import.meta.dirname,
     "../components/contract-tars",
   );
 
-  /** Comments discuss what is deliberately absent; only code is asserted on. */
   function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   }
 
-  const sources = [
-    "contract-tars-status.tsx",
-    "contract-tars-inline-status.tsx",
-  ].map((file) => stripComments(readFileSync(path.join(COMPONENTS_DIR, file), "utf8")));
-
-  it("renders no button, no click handler and no execute call", () => {
-    for (const source of sources) {
-      assert.ok(!/<button/i.test(source), "TARS UI must not render a button");
-      assert.ok(!/onClick/.test(source), "TARS UI must not bind a click handler");
-      assert.ok(
-        !/\b(retry|resync|execute|submit|syncNow)\b/i.test(source),
-        "TARS UI must not offer an execution action",
-      );
-    }
+  it("keeps inline workflow indicators read-only", () => {
+    const inline = stripComments(
+      readFileSync(path.join(COMPONENTS_DIR, "contract-tars-inline-status.tsx"), "utf8"),
+    );
+    assert.ok(!/<button/i.test(inline));
+    assert.ok(!/onClick/.test(inline));
   });
 
-  it("reads the projection endpoint only", () => {
+  it("exposes staff retry / OTP / evidence only through the contracts API module", () => {
     const api = readFileSync(
       path.join(import.meta.dirname, "../api/tars.api.ts"),
       "utf8",
     );
-    assert.ok(api.includes("/tars"));
-    assert.ok(!/method:\s*"(POST|PUT|PATCH|DELETE)"/.test(api));
+    assert.ok(api.includes("retryContractTarsOperation"));
+    assert.ok(api.includes("verifyContractTarsRenterOtp"));
+    assert.ok(api.includes("openContractTarsStream"));
   });
 });
 
@@ -402,12 +400,13 @@ describe("TARS routing company", () => {
     assert.equal(/vehicle/i.test(stripTarsComments(source)), false);
   });
 
-  it("adds no TARS action alongside the company marker", () => {
+  it("gates staff actions behind permissions in the section component", () => {
     const source = stripTarsComments(
       readFileSync(path.join(COMPONENTS_DIR, "contract-tars-status.tsx"), "utf8"),
     );
-    assert.ok(!/<button/i.test(source));
-    assert.ok(!/onClick/.test(source));
+    assert.ok(source.includes("usePermissions"));
+    assert.ok(source.includes("canOperate"));
+    assert.ok(source.includes("canManage"));
   });
 });
 

@@ -1,39 +1,63 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Chip } from "@/shared/components/ui/chip";
+import { Button } from "@/shared/components/ui/button";
 import { CompanyIdentity } from "@/shared/components/company-identity";
 import { IntegrationStatusRow } from "@/shared/components/integration-status-row";
+import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useContractTars } from "../../hooks/use-contract-tars";
-import { getTarsSectionView } from "../../utils/tars-status";
+import {
+  TARS_OFFICIAL_OPERATION_ORDER,
+  getTarsSectionView,
+} from "../../utils/tars-status";
+import {
+  contractTarsEvidenceUrl,
+  retryContractTarsOperation,
+} from "../../api/tars.api";
+import { isRetryablePortalDetail } from "../../utils/tars-operation-api";
+import type { TarsOfficialOperationKey } from "../../types/tars.types";
+import { ContractTarsRenterOtpDialog } from "./contract-tars-renter-otp-dialog";
 import styles from "./contract-tars-status.module.css";
 
 export interface ContractTarsStatusProps {
   contractId: string;
 }
 
-/**
- * Read-only TARS integration state for a Contract.
- *
- * Status display only: Diamond actions will drive TARS automatically once the
- * official API exists, so the employee never gets a second thing to remember.
- * No execute, retry or resync control belongs here.
- */
 export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
   const t = useTranslations("Contracts.tars");
   const format = useFormatter();
-  const { tars, status } = useContractTars(contractId);
+  const { hasPermission } = usePermissions();
+  const canOperate = hasPermission("tars.operate");
+  const canManage = hasPermission("tars.manage");
+  const { tars, status, refresh } = useContractTars(contractId);
   const view = getTarsSectionView(status, tars);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [retryBusy, setRetryBusy] = useState<string | null>(null);
+
+  const renterOtpWaiting = useMemo(
+    () =>
+      tars?.operationDetails?.createRental?.waitingFor === "RENTER_OTP" &&
+      tars.operationDetails.createRental.status === "WAITING_OTP",
+    [tars],
+  );
+
+  async function onRetry(key: TarsOfficialOperationKey) {
+    setRetryBusy(key);
+    try {
+      await retryContractTarsOperation(contractId, key);
+      await refresh();
+    } finally {
+      setRetryBusy(null);
+    }
+  }
 
   return (
     <section className={styles.section} data-testid="contract-tars">
       <div className={styles.head}>
         <div className={styles.heading}>
           <p className={styles.title}>{t("title")}</p>
-          {/*
-            UNIQUE TARS and ELITE TARS are separate integrations, so the routing
-            company is part of the section's identity, not a status.
-          */}
           {view.kind === "ready" && view.summary.company ? (
             <>
               <span className={styles.sep} aria-hidden="true">
@@ -48,6 +72,11 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
             <Chip tone={view.summary.connection.tone} dot>
               {t(view.summary.connection.translationKey)}
             </Chip>
+          ) : null}
+          {renterOtpWaiting && canOperate ? (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setOtpOpen(true)}>
+              {t("renterOtpTitle")}
+            </Button>
           ) : null}
         </div>
       </div>
@@ -79,13 +108,6 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
             </div>
           ) : null}
 
-          {view.summary.externalContractId ? (
-            <div className={styles.kv}>
-              <span>{t("reference")}</span>
-              <bdi className={styles.reference}>{view.summary.externalContractId}</bdi>
-            </div>
-          ) : null}
-
           {view.summary.lastSuccessfulSyncAt ? (
             <div className={styles.kv}>
               <span>{t("lastSync")}</span>
@@ -99,18 +121,70 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           ) : null}
 
           <div className={styles.rows}>
-            {view.summary.rows.map((row) => (
-              <IntegrationStatusRow
-                key={row.key}
-                label={t(`operation.${row.key}`)}
-                status={t(`status.${row.presentation.status}`)}
-                tone={row.presentation.tone}
-                syncing={row.presentation.syncing}
-              />
-            ))}
+            {TARS_OFFICIAL_OPERATION_ORDER.map((key) => {
+              const row = view.summary.rows.find((r) => r.key === key);
+              if (!row) return null;
+              const detail = tars?.operationDetails?.[key];
+              const hint =
+                detail?.waitingFor != null
+                  ? t(`waitingFor.${detail.waitingFor as "RENTER_OTP" | "OPEN" | "PORTAL_OTP"}`)
+                  : null;
+              const meta = [
+                detail && detail.attempt > 0 ? t("attempt", { count: detail.attempt }) : null,
+                detail?.lastErrorCode ? t("lastError", { code: detail.lastErrorCode }) : null,
+                hint,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              const showRetry =
+                canOperate && detail != null && isRetryablePortalDetail(detail.status);
+              return (
+                <div key={key} className={styles.rowBlock}>
+                  <IntegrationStatusRow
+                    label={t(`operation.${key}`)}
+                    status={t(`status.${row.presentation.status}`)}
+                    tone={row.presentation.tone}
+                    syncing={row.presentation.syncing}
+                  />
+                  {meta ? <p className={styles.meta}>{meta}</p> : null}
+                  <div className={styles.rowActions}>
+                    {showRetry ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        loading={retryBusy === key}
+                        onClick={() => void onRetry(key)}
+                      >
+                        {t("retry")}
+                      </Button>
+                    ) : null}
+                    {canManage && detail?.evidenceKey ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          window.open(contractTarsEvidenceUrl(detail.evidenceKey!), "_blank", "noopener")
+                        }
+                      >
+                        {t("evidenceLink")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </>
       ) : null}
+
+      <ContractTarsRenterOtpDialog
+        contractId={contractId}
+        open={otpOpen}
+        onClose={() => setOtpOpen(false)}
+        onVerified={() => void refresh()}
+      />
     </section>
   );
 }

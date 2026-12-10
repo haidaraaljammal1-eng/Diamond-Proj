@@ -11,6 +11,7 @@ import { assertWorkerAuthorizedForPortalAccount } from "src/modules/integrations
 import { classifyPortalJobError } from "src/tars-worker/retry";
 import { syncPortalJobToTarsOperation } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
+import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
 
 const idempotentComplete = new Set<string>();
 const idempotentFail = new Set<string>();
@@ -85,6 +86,10 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
     async runFinesCycle() {
       const cycle = createTarsFinesCycle(app);
       return cycle.runTarsFinesCycle();
+    },
+    async runLifecycleCycle() {
+      const cycle = createTarsLifecycleCycle(app);
+      return cycle.runTarsCycle();
     },
     async accountSecrets(companyId: number, portal: TarsPortalKind, workerId: string) {
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });

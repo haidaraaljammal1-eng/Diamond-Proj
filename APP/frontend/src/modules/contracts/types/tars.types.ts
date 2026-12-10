@@ -34,6 +34,15 @@ export type TarsLegacyOperationKey =
 
 export type TarsOperationKey = TarsOfficialOperationKey | TarsLegacyOperationKey;
 
+export interface TarsOperationDetailDto {
+  portalJobId: string | null;
+  status: string;
+  attempt: number;
+  lastErrorCode: string | null;
+  waitingFor: string | null;
+  evidenceKey: string | null;
+}
+
 export interface ContractTarsStateDto {
   /** False until a real, credentialed TARS provider exists. Not an error. */
   configured: boolean;
@@ -48,6 +57,7 @@ export interface ContractTarsStateDto {
   externalRentalDid: string | null;
   lastSuccessfulSyncAt: string | null;
   operations: Record<TarsOperationKey, TarsOperationStatus>;
+  operationDetails?: Partial<Record<TarsOfficialOperationKey, TarsOperationDetailDto>>;
 }
 
 export interface ContractTarsResponseDto {

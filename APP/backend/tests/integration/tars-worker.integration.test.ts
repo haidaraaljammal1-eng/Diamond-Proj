@@ -196,6 +196,30 @@ if (!RUN) {
       });
       assert.equal(release.statusCode, 200, release.body);
     });
+
+    test("remote worker HTTP can run lifecycle and fines cycles", async () => {
+      process.env.TARS_PORTAL_ENABLED = "true";
+      process.env.TARS_PORTAL_FINES_ENABLED = "true";
+      const headers = {
+        authorization: `Bearer ${workerKey}`,
+        "idempotency-key": `cycle-${Date.now()}`,
+        "content-type": "application/json",
+      };
+      const lifecycle = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/lifecycle-cycle",
+        headers,
+        payload: {},
+      });
+      assert.equal(lifecycle.statusCode, 200, lifecycle.body);
+      const fines = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/fines-cycle",
+        headers: { ...headers, "idempotency-key": `fines-${Date.now()}` },
+        payload: {},
+      });
+      assert.equal(fines.statusCode, 200, fines.body);
+    });
   });
 }
 
