@@ -18,4 +18,7 @@ if (process.env.RUN_INTEGRATION === "true") {
     process.env.TARS_SECRET_KEY?.trim() || "integration-test-tars-secret-key-32c";
   process.env.TARS_PORTAL_DRY_RUN_DEFAULT =
     process.env.TARS_PORTAL_DRY_RUN_DEFAULT?.trim() || "false";
+  process.env.TARS_PORTAL_ENABLED = process.env.TARS_PORTAL_ENABLED ?? "true";
+  process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE =
+    process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE ?? "true";
 }

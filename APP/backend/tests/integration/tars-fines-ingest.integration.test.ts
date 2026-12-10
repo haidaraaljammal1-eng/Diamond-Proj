@@ -169,6 +169,8 @@ if (!RUN) {
     });
 
     test("failed pull records sync error without advancing lastPulledAt", async () => {
+      const { enableTestPortalBaseUrl } = await import("tests/helpers/portal-test-base-url");
+      enableTestPortalBaseUrl("http://127.0.0.1:9");
       const stale = new Date("2020-01-01T00:00:00.000Z");
       await app.prisma.tarsFineSyncState.upsert({
         where: { companyId_kind: { companyId: companyIdNum, kind: "SALIK" } },
@@ -181,7 +183,7 @@ if (!RUN) {
         portal: "SALIK",
         kind: "PULL_SALIK",
         dedupeKey: `P6-FAIL:${Date.now()}`,
-        payload: {},
+        payload: { portalBaseUrl: "http://127.0.0.1:9" },
         availableAt: new Date(0),
       });
       const runner = createWorkerRunner({

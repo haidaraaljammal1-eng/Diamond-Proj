@@ -1,31 +1,23 @@
 # TARS Portal Automation — project memory
 
-## Branch
+## Validation @ `692ea0c` (+ integration bootstrap fix)
 
-- `feat/tars-portal-foundation` — hardening slice after `25f3c3b` (B1–B5, S1–S3, S6–S7).
+Worktree: `.worktrees/validate-692ea0c` (detached `692ea0c`), deps via `node_modules` junction; local WIP untouched.
 
-## Latest gates (local agent run)
+| Gate | Result |
+|------|--------|
+| Backend `tsc` / `build` | **BASELINE FAIL** (9 errors: pushover smokes + digest delivery-state) |
+| Frontend `tsc` / `build` | **BASELINE FAIL** (`session-permissions.test.ts` refreshToken) |
+| ESLint (TARS paths) | **BASELINE FAIL** (1 unused `company` in fines-admin) |
+| TARS unit | **86 pass / 0 fail / 2 skip** |
+| Auth logout unit | **7 pass / 0 fail** |
+| Integration (16 suites, reset each) | **86 pass / 0 fail / 0 skip** |
+| Playwright visual (`TEST_DATABASE_URL`) | **11 pass / 0 fail** |
 
-| Check | Status |
-|-------|--------|
-| Targeted backend unit (outbox, portal-base-url, tars config/retry) | **9/9 PASS** |
-| Integration (`haidara_test` / `TEST_DATABASE_URL`) | **NOT RUN** (no `TEST_DATABASE_URL` in agent env) |
-| Playwright visual 11/11 re-run | **NOT RUN** (auth/SSE changes — run before merge) |
-| Full `tsc` backend | **FAIL** baseline (`scripts/tmp-pdf-*`, pushover smokes — unrelated WIP) |
-| Frontend `tsc` | **FAIL** baseline (`session-permissions.test.ts` — unrelated WIP) |
+**Evidence:** B1 `rental-link-reissue` 1/1; B2 worker+queue+login; B3 `pending-rental-request-delete` 2/2; B4 lifecycle 4/4; B5 logout 7/7; S1/S2 create-rental 3/3 + fines-ingest 3/3; S3 portal unit; S6 lifecycle; S7 visual session spec.
 
-## Implemented (this slice)
-
-- **B1:** `writeOutboxEventOnConflictDoNothing` + rental-link dedupe; integration `rental-link-reissue`.
-- **B2:** Portal claim gates (global + per-account), mutation recheck; hourly egress job schedule in worker.
-- **B3:** Pending delete cancels QUEUED/WAITING_INPUT CREATE; CANCEL_RENTAL when DID exists.
-- **B4:** Lifecycle poll `TARS_LIFECYCLE_POLL_INTERVAL_MS` (30s) decoupled from fines; overlap guards.
-- **B5:** Voluntary logout → single `revokeBackendSession` before `signOut`; E2E origin helpers retained in `auth.ts`.
-- **S1/S2:** Dry-run allows login/fines/Salik read; no renter OTP request / ingest charges in dry-run.
-- **S3:** Payload `portalBaseUrl` allowlist-only in non-production.
-- **S6:** CREATE candidates include any historical RENTAL link; skip `rental_request_deleted` intent.
-- **S7:** SSE client try/catch, single-flight connect, no token logging.
+**Regression fix:** `integration-bootstrap` sets `TARS_PORTAL_ENABLED` + test base URL override; fines-ingest failure test restores allowlisted dead port.
 
 ## Next
 
-Run `test:integration:prepare` + full tars/pending-rental/road-liabilities suites and `npm run test:tars-visual-e2e` on `haidara_test`; then review (no push until approved).
+Merge review only — no push until approved.
