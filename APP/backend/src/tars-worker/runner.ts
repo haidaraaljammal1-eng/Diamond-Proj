@@ -6,6 +6,10 @@ import { classifyPortalJobError } from "src/tars-worker/retry";
 import type { TarsWorkerTransport } from "src/tars-worker/transport/transport";
 import type { NotifyService } from "src/plugins/notifications";
 import type { LoginOtpSource } from "src/tars-worker/login-otp-source";
+import {
+  recordFinesSyncError,
+  syncKindForPullJob,
+} from "src/modules/integrations/tars-portal/fines/fines.sync-state";
 
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
@@ -39,6 +43,10 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
       const outcome = await runFlowForJob(job, flowCtx);
       if (outcome.errorCode) {
         const retry = classifyPortalJobError(outcome.errorCode) === "retry";
+        const syncKind = syncKindForPullJob(job.kind);
+        if (syncKind && opts.prisma) {
+          await recordFinesSyncError(opts.prisma, job.companyId, syncKind, outcome.errorCode);
+        }
         await opts.transport.fail({
           jobId: job.id,
           workerId: opts.workerId,
@@ -58,6 +66,10 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
       });
     } catch (err) {
       log("flow threw", { jobId: job.id, error: err instanceof Error ? err.name : "unknown" });
+      const syncKind = syncKindForPullJob(job.kind);
+      if (syncKind && opts.prisma) {
+        await recordFinesSyncError(opts.prisma, job.companyId, syncKind, "NETWORK_ERROR");
+      }
       await opts.transport.fail({
         jobId: job.id,
         workerId: opts.workerId,

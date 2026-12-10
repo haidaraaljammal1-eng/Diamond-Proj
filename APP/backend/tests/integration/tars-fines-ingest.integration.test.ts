@@ -102,8 +102,22 @@ if (!RUN) {
         },
       ]);
 
-      await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, portal: "SALIK" } });
+      await app.prisma.tarsPortalJob.deleteMany({
+        where: { kind: { in: ["PULL_SALIK", "PULL_FINES"] } },
+      });
     });
+
+    async function runUntilJobSettled(
+      runner: ReturnType<typeof createWorkerRunner>,
+      jobId: string,
+    ) {
+      for (let i = 0; i < 15; i += 1) {
+        const row = await app.prisma.tarsPortalJob.findUnique({ where: { id: jobId } });
+        if (!row || (row.status !== "QUEUED" && row.status !== "RUNNING")) return row;
+        await runner.runOnce();
+      }
+      return app.prisma.tarsPortalJob.findUnique({ where: { id: jobId } });
+    }
 
     after(async () => {
       await shutdownBrowserContexts();
@@ -154,6 +168,38 @@ if (!RUN) {
       );
     });
 
+    test("failed pull records sync error without advancing lastPulledAt", async () => {
+      const stale = new Date("2020-01-01T00:00:00.000Z");
+      await app.prisma.tarsFineSyncState.upsert({
+        where: { companyId_kind: { companyId: companyIdNum, kind: "SALIK" } },
+        create: { companyId: companyIdNum, kind: "SALIK", lastPulledAt: stale },
+        update: { lastPulledAt: stale, lastErrorCode: null },
+      });
+      const queue = createPortalJobQueue(app.prisma);
+      const failJob = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "SALIK",
+        kind: "PULL_SALIK",
+        dedupeKey: `P6-FAIL:${Date.now()}`,
+        payload: { portalBaseUrl: "http://127.0.0.1:9" },
+        availableAt: new Date(0),
+      });
+      const runner = createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId: `${workerId}-salik-fail`,
+        prisma: app.prisma,
+        app,
+        notify: app.notify,
+      });
+      const failedRow = await runUntilJobSettled(runner, failJob.id);
+      assert.ok(failedRow && failedRow.status !== "SUCCEEDED");
+      const state = await app.prisma.tarsFineSyncState.findUniqueOrThrow({
+        where: { companyId_kind: { companyId: companyIdNum, kind: "SALIK" } },
+      });
+      assert.equal(state.lastPulledAt?.toISOString(), stale.toISOString());
+      assert.equal(state.lastErrorCode, "NETWORK_ERROR");
+    });
+
     test("PULL_SALIK worker flow ingests from fake portal excel", async () => {
       const queue = createPortalJobQueue(app.prisma);
       const job = await queue.enqueue({
@@ -166,6 +212,7 @@ if (!RUN) {
           rangeFrom: "2026-06-15T00:00:00.000Z",
           rangeTo: "2026-06-16T00:00:00.000Z",
         },
+        availableAt: new Date(0),
       });
       const runner = createWorkerRunner({
         transport: createDbWorkerTransport(app),
@@ -174,8 +221,8 @@ if (!RUN) {
         app,
         notify: app.notify,
       });
-      assert.equal(await runner.runOnce(), true);
-      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      const row = await runUntilJobSettled(runner, job.id);
+      assert.ok(row);
       assert.equal(row.status, "SUCCEEDED");
       assert.ok(row.result);
     });

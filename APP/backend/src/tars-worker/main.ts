@@ -1,4 +1,6 @@
+import { env } from "src/config/env";
 import { getTarsPortalConfig } from "src/modules/integrations/tars-portal/tars-portal.config";
+import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
@@ -18,6 +20,11 @@ async function main(): Promise<void> {
   const dbApp = config.transport === "http" ? null : await buildWorkerDbApp();
   const transport =
     config.transport === "http" ? createHttpWorkerTransport() : createDbWorkerTransport(dbApp!);
+
+  const finesCycle =
+    dbApp && config.finesEnabled ? createTarsFinesCycle(dbApp) : null;
+  const finesPollMs = env.TARS_FINES_PULL_INTERVAL_HOURS * 60 * 60 * 1000;
+  let lastFinesPollAt = 0;
 
   const runner = createWorkerRunner({
     transport,
@@ -45,6 +52,14 @@ async function main(): Promise<void> {
   );
 
   while (!stopping) {
+    if (finesCycle && Date.now() - lastFinesPollAt >= finesPollMs) {
+      lastFinesPollAt = Date.now();
+      void finesCycle.runTarsFinesCycle().catch((err) => {
+        process.stdout.write(
+          `${JSON.stringify({ msg: "tars-fines cycle failed", workerId, error: String(err) })}\n`,
+        );
+      });
+    }
     const workers = Array.from({ length: concurrency }, () => runner.runOnce());
     const results = await Promise.all(workers);
     if (!results.some(Boolean)) {

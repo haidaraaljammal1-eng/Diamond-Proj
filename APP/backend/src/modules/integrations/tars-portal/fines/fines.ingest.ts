@@ -22,21 +22,39 @@ export function createTarsFinesIngestService(app: FastifyInstance) {
     let duplicated = 0;
     let unmatched = 0;
     let ambiguous = 0;
+    let ingestFailures = 0;
 
     for (const observation of input.observations) {
-      const outcome = await roadLiabilities.ingestRoadObservation(observation);
-      if (outcome.duplicated) {
-        duplicated += 1;
-        continue;
+      try {
+        const outcome = await roadLiabilities.ingestRoadObservation(observation);
+        if (outcome.duplicated) {
+          duplicated += 1;
+          continue;
+        }
+        created += 1;
+        if (!outcome.liabilityId) continue;
+        const liability = await prisma.roadLiability.findUnique({
+          where: { id: outcome.liabilityId },
+          select: { attributionStatus: true, collectionStatus: true },
+        });
+        if (liability?.attributionStatus === "UNMATCHED") unmatched += 1;
+        if (liability?.attributionStatus === "AMBIGUOUS") ambiguous += 1;
+      } catch {
+        ingestFailures += 1;
       }
-      created += 1;
-      if (!outcome.liabilityId) continue;
-      const liability = await prisma.roadLiability.findUnique({
-        where: { id: outcome.liabilityId },
-        select: { attributionStatus: true },
+    }
+
+    if (ingestFailures > 0) {
+      await prisma.tarsFineSyncState.upsert({
+        where: { companyId_kind: { companyId: input.companyId, kind: input.syncKind } },
+        create: {
+          companyId: input.companyId,
+          kind: input.syncKind,
+          lastErrorCode: "INGEST_PARTIAL_FAILURE",
+        },
+        update: { lastErrorCode: "INGEST_PARTIAL_FAILURE" },
       });
-      if (liability?.attributionStatus === "UNMATCHED") unmatched += 1;
-      if (liability?.attributionStatus === "AMBIGUOUS") ambiguous += 1;
+      throw new Error("INGEST_PARTIAL_FAILURE");
     }
 
     const now = new Date();

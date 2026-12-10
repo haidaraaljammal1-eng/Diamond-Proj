@@ -3,6 +3,19 @@ import assert from "node:assert/strict";
 import { mapSalikTripRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 
 describe("tars portal fines mapper", () => {
+  test("rejects ambiguous plate text", () => {
+    assert.equal(
+      mapSalikTripRow({
+        plate: "NOT A REAL PLATE %%",
+        occurredAt: new Date("2026-06-15T10:30:00.000Z"),
+        gate: "G",
+        direction: "N",
+        amountAed: 4,
+      }),
+      null,
+    );
+  });
+
   test("stable salik externalEventId across identical rows", () => {
     const at = new Date("2026-06-15T10:30:00.000Z");
     const input = {
