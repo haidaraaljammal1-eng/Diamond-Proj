@@ -10,8 +10,20 @@ const PATH = "/integrations/tars/sessions/stream";
 
 async function accessToken(): Promise<string | undefined> {
   if (typeof window === "undefined") return undefined;
-  const { getSession } = await import("next-auth/react");
-  return (await getSession())?.accessToken;
+  try {
+    const response = await fetch("/api/auth/session", {
+      credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.ok) {
+      const session = (await response.json()) as { accessToken?: string };
+      if (session.accessToken) return session.accessToken;
+    }
+  } catch {
+    /* ignore */
+  }
+  return undefined;
 }
 
 export class TarsRealtimeClient {

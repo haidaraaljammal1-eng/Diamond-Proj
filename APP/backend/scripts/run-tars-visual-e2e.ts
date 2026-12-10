@@ -93,14 +93,31 @@ async function credentialsStorageState(
   return { statePath, accessToken: session.accessToken };
 }
 
-async function seedContract(apiBase: string, adminPassword: string): Promise<void> {
+async function adminAccessToken(apiBase: string, adminPassword: string): Promise<string> {
   const loginRes = await fetch(`${apiBase}/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "admin@diamond.test", password: adminPassword }),
   });
   if (!loginRes.ok) throw new Error(`Admin login failed: ${loginRes.status}`);
-  const token = ((await loginRes.json()) as ApiEnvelope<{ accessToken: string }>).data.accessToken;
+  return ((await loginRes.json()) as ApiEnvelope<{ accessToken: string }>).data.accessToken;
+}
+
+async function probeTarsSessions(apiBase: string, token: string): Promise<void> {
+  const res = await fetch(`${apiBase}/integrations/tars/sessions`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`TARS sessions probe failed: ${res.status} ${text}`);
+  const payload = JSON.parse(text) as ApiEnvelope<Array<{ sessionStatus: string }>>;
+  const waiting = payload.data.filter((row) => row.sessionStatus === "WAITING_OTP");
+  if (waiting.length === 0) {
+    throw new Error(`TARS sessions probe missing WAITING_OTP: ${text}`);
+  }
+}
+
+async function seedContract(apiBase: string, adminPassword: string): Promise<void> {
+  const token = await adminAccessToken(apiBase, adminPassword);
 
   const vehRes = await fetch(`${apiBase}/vehicles`, {
     method: "POST",
@@ -133,6 +150,21 @@ async function seedContract(apiBase: string, adminPassword: string): Promise<voi
     }),
   });
   if (!offerRes.ok) throw new Error(`Create offer failed: ${offerRes.status}`);
+}
+
+function seedTarsPortalWaitingOtp(testUrl: string): void {
+  const tarsSecret =
+    process.env.TARS_SECRET_KEY?.trim() || "visual-e2e-tars-secret-key-32chars!!";
+  const seed = spawnSync("npx", ["tsx", "scripts/seed-tars-visual-portal-state.ts"], {
+    cwd: backendRoot,
+    env: { ...process.env, DATABASE_URL: testUrl, TARS_SECRET_KEY: tarsSecret },
+    encoding: "utf8",
+    shell: true,
+  });
+  if (seed.status !== 0) {
+    process.stderr.write(seed.stderr ?? seed.stdout ?? "");
+    throw new Error("seed-tars-visual-portal-state failed");
+  }
 }
 
 async function main(): Promise<void> {
@@ -170,11 +202,15 @@ async function main(): Promise<void> {
     process.env.TARS_VISUAL_E2E_AUTH_SECRET ??
     "tars-visual-e2e-isolated-auth-secret-do-not-use-in-prod";
 
+  const tarsSecretKey =
+    process.env.TARS_SECRET_KEY?.trim() || "visual-e2e-tars-secret-key-32chars!!";
+
   const backendEnv = {
     ...process.env,
     NODE_ENV: "development",
     PORT: String(apiPort),
     DATABASE_URL: testUrl,
+    TARS_SECRET_KEY: tarsSecretKey,
     LOG_LEVEL: "warn",
     RATE_LIMIT_AUTH_MAX: "10000",
     RATE_LIMIT_GLOBAL_MAX: "100000",
@@ -208,7 +244,7 @@ async function main(): Promise<void> {
 
   const frontend = spawn(
     "npx",
-    ["next", "dev", "-p", String(webPort)],
+    ["next", "dev", "-H", "127.0.0.1", "-p", String(webPort)],
     {
       cwd: frontendRoot,
       env: frontendEnv,
@@ -223,6 +259,8 @@ async function main(): Promise<void> {
     await waitHttp(`http://127.0.0.1:${webPort}/ar/login`);
     await waitHttp(`http://127.0.0.1:${webPort}/api/auth/csrf`);
     await seedContract(apiBase, adminPassword);
+    seedTarsPortalWaitingOtp(testUrl);
+    await probeTarsSessions(apiBase, await adminAccessToken(apiBase, adminPassword));
     const { statePath: storageStatePath, accessToken } = await credentialsStorageState(
       webPort,
       adminPassword,
@@ -237,17 +275,21 @@ async function main(): Promise<void> {
       PLAYWRIGHT_LOGIN_PASSWORD: adminPassword,
     };
 
-    const pw = spawnSync(
-      "npx",
-      [
-        "playwright",
-        "test",
-        "--workers=1",
-        "e2e/tars-status.visual.spec.ts",
-        "e2e/tars-session.visual.spec.ts",
-      ],
-      { cwd: frontendRoot, env: pwEnv, stdio: "inherit", shell: true },
-    );
+    const grep = process.env.PLAYWRIGHT_GREP?.trim();
+    const pwArgs = [
+      "playwright",
+      "test",
+      "--workers=1",
+      ...(grep ? ["-g", `"${grep.replaceAll('"', "")}"`] : []),
+      "e2e/tars-status.visual.spec.ts",
+      "e2e/tars-session.visual.spec.ts",
+    ];
+    const pw = spawnSync("npx", pwArgs, {
+      cwd: frontendRoot,
+      env: pwEnv,
+      stdio: "inherit",
+      shell: true,
+    });
     exitCode = pw.status ?? 1;
 
     process.stdout.write(

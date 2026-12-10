@@ -22,11 +22,30 @@ const SHOTS = "e2e/__screens__/tars";
  */
 const expectLoaded = expect.configure({ timeout: 60_000 });
 
+async function waitForBrowserAccessToken(page: Page): Promise<void> {
+  await page.waitForFunction(
+    async () => {
+      const res = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+      if (!res.ok) return false;
+      const session = (await res.json()) as { accessToken?: string } | null;
+      return Boolean(session?.accessToken);
+    },
+    undefined,
+    { timeout: 120_000 },
+  );
+}
+
 async function login(page: Page, locale: "ar" | "en") {
   const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
     user?: { email?: string };
   };
-  if (session.user?.email) return;
+  if (session.user?.email) {
+    if (page.url() === "about:blank") {
+      await page.goto(`/${locale}/dashboard`, { waitUntil: "domcontentloaded" });
+    }
+    await waitForBrowserAccessToken(page);
+    return;
+  }
 
   await page.goto(`/${locale}/login`);
   await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });
@@ -34,6 +53,7 @@ async function login(page: Page, locale: "ar" | "en") {
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /دخول|login|sign in/i }).click();
   await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 60_000 });
+  await waitForBrowserAccessToken(page);
 }
 
 /**
@@ -76,6 +96,7 @@ function mockTars(
     operations: Record<string, string>;
     operationDetails?: Record<string, unknown>;
     company?: typeof UNIQUE_COMPANY;
+    externalRentalDid?: string | null;
   },
 ) {
   return page.route("**/contracts/*/tars", (route) =>
@@ -213,19 +234,6 @@ test.describe("TARS workflow indicators", () => {
     canRenew: false,
   };
 
-  /**
-   * Dialogs now stack above the drawer. Dismiss the drawer so the dialog can
-   * be captured unobstructed.
-   */
-  async function dismissDrawer(page: Page) {
-    await page
-      .getByTestId("shared-drawer")
-      .getByRole("button", { name: /^Close$/ })
-      .click();
-    await expect(page.getByTestId("shared-drawer")).toBeHidden();
-    await page.waitForTimeout(500);
-  }
-
   async function openFirstRow(page: Page) {
     await page.goto("/en/contracts");
     const table = page.getByTestId("contracts-table");
@@ -242,23 +250,41 @@ test.describe("TARS workflow indicators", () => {
       configured: true,
       externalContractId: "TARS-2026-000411",
       lastSuccessfulSyncAt: null,
-      operations: { ...ALL("SUCCEEDED"), handover: "PENDING" },
+      operations: { ...ALL("SUCCEEDED"), handover: "PENDING", createRental: "PENDING" },
     });
     await mockDetail(page, {
       status: "PAID",
       actions: { ...NO_ACTIONS, canCarOut: true },
     });
+    await page.route(
+      (url) => /\/contracts\/[^/]+\/car-out$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        const upstream = await route.fetch();
+        const payload = (await upstream.json()) as {
+          data: { actions?: Record<string, boolean> };
+        };
+        payload.data.actions = { ...payload.data.actions, canEdit: true };
+        await route.fulfill({
+          status: upstream.status(),
+          contentType: "application/json",
+          body: JSON.stringify(payload),
+        });
+      },
+    );
     await openFirstRow(page);
 
     await page.getByTestId("shared-drawer").getByRole("button", { name: /^Car-Out$/ }).click();
-    const dialog = page.getByRole("dialog", { name: /Car-Out — handover/ });
+    const dialog = page.getByRole("dialog", { name: /Car-out handover/i });
     await expect(dialog).toBeVisible();
     await expectLoaded(dialog.getByText("TARS Create rental")).toBeVisible();
     await expect(dialog.getByText("Pending", { exact: true })).toBeVisible();
     // The handover form is untouched: its only submit is the Diamond action.
-    await expect(dialog.getByRole("button", { name: /Confirm Car-Out/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Next: photograph vehicle" })).toBeVisible();
 
-    await dismissDrawer(page);
     await dialog.screenshot({ path: `${SHOTS}/en-car-out-inline.png` });
   });
 
@@ -268,7 +294,7 @@ test.describe("TARS workflow indicators", () => {
       configured: true,
       externalContractId: null,
       lastSuccessfulSyncAt: null,
-      operations: { ...ALL("SUCCEEDED"), completeContract: "NOT_STARTED" },
+      operations: { ...ALL("SUCCEEDED"), completeContract: "NOT_STARTED", settleRental: "NOT_STARTED" },
     });
     await mockDetail(page, {
       status: "REVIEW",
@@ -286,7 +312,6 @@ test.describe("TARS workflow indicators", () => {
     await expect(dialog.getByText("Not Started", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /^Close contract$/ })).toBeEnabled();
 
-    await dismissDrawer(page);
     await dialog.screenshot({ path: `${SHOTS}/en-close-inline.png` });
   });
 
@@ -296,7 +321,7 @@ test.describe("TARS workflow indicators", () => {
       configured: true,
       externalContractId: null,
       lastSuccessfulSyncAt: null,
-      operations: { ...ALL("NOT_STARTED"), returnDocumentation: "SUCCEEDED" },
+      operations: { ...ALL("NOT_STARTED"), returnDocumentation: "SUCCEEDED", returnRental: "SUCCEEDED" },
     });
     await mockDetail(page, {
       status: "REVIEW",
@@ -332,6 +357,7 @@ test.describe("TARS integration status — mocked projection states", () => {
     await mockTars(page, {
       configured: true,
       externalContractId: "TARS-2026-000411",
+      externalRentalDid: "TARS-2026-000411",
       lastSuccessfulSyncAt: "2026-09-09T09:30:00.000Z",
       operations: {
         ...OFFICIAL("NOT_STARTED"),
@@ -391,6 +417,7 @@ test.describe("TARS integration status — mocked projection states", () => {
       configured: true,
       company: ELITE_COMPANY,
       externalContractId: "TARS-2026-000411",
+      externalRentalDid: "TARS-2026-000411",
       lastSuccessfulSyncAt: "2026-09-09T09:30:00.000Z",
       operations: ALL("SUCCEEDED"),
     });

@@ -4,7 +4,6 @@ const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
 const apiURL = process.env.PLAYWRIGHT_API_URL ?? "http://localhost:8000";
 const isolatedStorageState = process.env.PLAYWRIGHT_STORAGE_STATE?.trim();
-const isolatedBearer = process.env.PLAYWRIGHT_BEARER_TOKEN?.trim();
 
 export default defineConfig({
   testDir: "./e2e",
@@ -36,9 +35,6 @@ export default defineConfig({
         locale: "ar-AE",
         viewport: { width: 1440, height: 900 },
         ...(isolatedStorageState ? { storageState: isolatedStorageState } : {}),
-        ...(isolatedBearer
-          ? { extraHTTPHeaders: { Authorization: `Bearer ${isolatedBearer}` } }
-          : {}),
       },
     },
   ],

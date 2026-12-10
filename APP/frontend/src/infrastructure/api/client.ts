@@ -10,18 +10,11 @@ export async function getStaffAccessToken(): Promise<string | undefined> {
     const response = await fetch("/api/auth/session", {
       credentials: "include",
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     });
-    if (response.ok) {
-      const session = (await response.json()) as { accessToken?: string } | null;
-      if (session?.accessToken) return session.accessToken;
-    }
-  } catch {
-    /* fall through to NextAuth client cache */
-  }
-  try {
-    const { getSession } = await import("next-auth/react");
-    const hydrated = await getSession();
-    return hydrated?.accessToken;
+    if (!response.ok) return undefined;
+    const session = (await response.json()) as { accessToken?: string } | null;
+    return session?.accessToken ?? undefined;
   } catch {
     return undefined;
   }
