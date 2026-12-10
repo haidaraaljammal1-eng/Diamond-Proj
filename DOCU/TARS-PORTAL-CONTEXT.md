@@ -28,20 +28,27 @@ Poller on API scheduler **and** `tars-worker` (DB or HTTP `/fines-cycle`). Sync 
 
 ## P4 — `tars-worker`
 
-## P7 verification matrix (target)
+## P7 verification matrix
 
-| Check | Suite / note |
-|-------|----------------|
-| TARS+RTA same ticket | `tars-cross-source-ingest.integration.test.ts` |
-| ELECTRONIC/CASH CREATE + OPEN→ATTACH | `tars-lifecycle-cycle.integration.test.ts` |
-| RETURN / SETTLE | `tars-lifecycle-cycle` (CLOSED + reconciliation fixture) |
-| CANCEL_RENTAL | `pending-rental-request-delete.test.ts` |
-| Crash / stale RUNNING | `tars-portal-queue.integration.test.ts` |
-| Retry idempotency | `tars-integration.integration.test.ts` (idempotency key replay) + portal job dedupe in queue test |
-| Dry-run (+ OTP path) | `tars-portal-create-rental.integration.test.ts` |
-| Evidence auth | `tars-portal-evidence-auth.integration.test.ts` (`tars.manage`) |
-| Remote HTTP cycles | `tars-worker.integration.test.ts` (`SCHEDULER_ENABLED=false`) |
-| HTTP worker no Prisma import | `tars-http-transport-isolation.test.ts` |
+Commits: `503f6e5` (P7 UX/SSE) → `667f430` (acceptance gaps + dry-run `evidenceKey` on `fail`). Run: `npm run test:integration:prepare` then **one integration file per** `npx tsx --import ./tests/helpers/integration-bootstrap.ts --test <file>` (parallel multi-file runs flake).
+
+| Check | Suite | Result (haidara_test) |
+|-------|--------|------------------------|
+| TARS+RTA same ticket | `tars-cross-source-ingest.integration.test.ts` | PASS |
+| ELECTRONIC/CASH + OPEN→ATTACH | `tars-lifecycle-cycle.integration.test.ts` | PASS |
+| RETURN / SETTLE | `tars-lifecycle-cycle.integration.test.ts` | PASS |
+| CANCEL_RENTAL | `pending-rental-request-delete.test.ts` | PASS |
+| Crash / stale RUNNING | `tars-portal-queue.integration.test.ts` | PASS |
+| Retry idempotency replay | `tars-integration.integration.test.ts` | **FAIL (baseline)** — `seedClosedContract` → fake payment confirm **403** |
+| Portal job dedupe | `tars-portal-queue.integration.test.ts` | PASS |
+| Dry-run (+ OTP path) | `tars-portal-create-rental.integration.test.ts` | PASS |
+| Evidence auth | `tars-portal-evidence-auth.integration.test.ts` | PASS |
+| Remote HTTP cycles | `tars-worker.integration.test.ts` | PASS |
+| HTTP worker no Prisma import | `tars-http-transport-isolation.test.ts` | PASS |
+| Frontend TARS status | `frontend` `tars-status.test.ts` | PASS (27) |
+| Backend / frontend typecheck | `npm run typecheck` | PASS |
+| Docker smoke | — | SKIP (P8) |
+| Playwright visual | `e2e/tars-status.visual.spec.ts` | SKIP (P8) |
 
 ## Next (P8)
 
