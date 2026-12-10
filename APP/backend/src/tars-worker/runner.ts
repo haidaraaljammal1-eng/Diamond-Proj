@@ -1,3 +1,4 @@
+import type { FastifyInstance } from "fastify";
 import type { Prisma, PrismaClient, TarsPortalJob } from "@prisma/client";
 import { runFlowForJob } from "src/tars-worker/flows";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
@@ -10,6 +11,7 @@ export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
   workerId: string;
   prisma?: PrismaClient;
+  app?: FastifyInstance;
   notify?: NotifyService;
   otpSource?: LoginOtpSource;
   log?: (msg: string, meta?: Record<string, unknown>) => void;
@@ -30,6 +32,7 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
         transport: opts.transport,
         workerId: opts.workerId,
         prisma: opts.prisma,
+        app: opts.app,
         notify: opts.notify,
         otpSource: opts.otpSource,
       };

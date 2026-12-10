@@ -8,6 +8,7 @@ import { corsHeadersForOrigin, isCorsOriginAllowed } from "src/lib/http/cors-ori
 import { AppError } from "src/lib/errors/app-error";
 import { ErrorCode } from "src/constants/error-codes";
 import { createTarsPortalAdminService } from "src/modules/integrations/tars-portal/tars-portal-admin.service";
+import { createTarsPortalFinesAdminService } from "src/modules/integrations/tars-portal/tars-portal-fines-admin.service";
 import {
   PutTarsAccountBodySchema,
   SubmitLoginOtpBodySchema,
@@ -20,6 +21,44 @@ const T = ["TARS Portal"];
 export default async function tarsPortalAdminRoutes(fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   const svc = createTarsPortalAdminService(fastify);
+  const finesSvc = createTarsPortalFinesAdminService(fastify);
+
+  const TarsFinesStatusRowSchema = z.object({
+    companyId: z.number().int(),
+    companyCode: z.string(),
+    companyName: z.string(),
+    salikLastPulledAt: z.string().nullable(),
+    finesLastPulledAt: z.string().nullable(),
+    unmatchedCount: z.number().int(),
+  });
+
+  app.get("/fines/status", {
+    schema: {
+      tags: T,
+      permissions: [PERMISSIONS.TARS_OPERATE, PERMISSIONS.TARS_MANAGE],
+      response: { 200: dataResponse(z.array(TarsFinesStatusRowSchema)), ...commonErrorResponses },
+    },
+  }, async (request) => ({ data: await finesSvc.listStatus(requireAuth(request)) }));
+
+  app.post("/fines/sync", {
+    schema: {
+      tags: T,
+      permissions: [PERMISSIONS.TARS_OPERATE],
+      body: z.object({ companyId: z.number().int() }),
+      response: {
+        200: dataResponse(z.object({ enqueued: z.number().int(), message: z.string().optional() })),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => {
+    const user = requireAuth(request);
+    request.setAudit({
+      action: "tars.portal.fines.sync",
+      entityType: "tars_fine_sync_state",
+      metadata: { companyId: request.body.companyId },
+    });
+    return { data: await finesSvc.triggerSync(user, request.body.companyId) };
+  });
 
   app.get("/sessions", {
     schema: {

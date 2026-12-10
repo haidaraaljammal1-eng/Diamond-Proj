@@ -79,6 +79,7 @@ if (!RUN) {
         transport,
         workerId: `${workerId}-login`,
         prisma: app.prisma,
+        app,
         notify: app.notify,
         otpSource,
       });
@@ -165,6 +166,7 @@ if (!RUN) {
         transport,
         workerId: `${workerId}-login-bad`,
         prisma: app.prisma,
+        app,
         notify: app.notify,
         otpSource: createStaffHandoffOtpSource(app.prisma),
       });
@@ -207,6 +209,7 @@ if (!RUN) {
         transport,
         workerId: `${workerId}-login-timeout`,
         prisma: app.prisma,
+        app,
         notify: app.notify,
         otpSource: { waitForCode: async () => null },
       });

@@ -23,6 +23,7 @@ async function main(): Promise<void> {
     transport,
     workerId,
     prisma: dbApp?.prisma,
+    app: dbApp ?? undefined,
     notify: dbApp?.notify,
     log: (msg, meta) => {
       process.stdout.write(`${JSON.stringify({ msg, workerId, ...meta })}\n`);

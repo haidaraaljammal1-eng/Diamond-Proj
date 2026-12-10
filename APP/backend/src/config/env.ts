@@ -150,6 +150,7 @@ const EnvSchema = z
     TARS_PORTAL_ENABLED: envBool(false),
     TARS_PORTAL_REQUIRE_RENTER_OTP: envBool(false),
     TARS_PORTAL_FINES_ENABLED: envBool(false),
+    TARS_FINES_PULL_INTERVAL_HOURS: z.coerce.number().int().positive().default(6),
     TARS_PORTAL_DRY_RUN_DEFAULT: envBool(true),
     TARS_PORTAL_PROXY_URL: z.string().url().or(z.literal("")).optional().default(""),
     TARS_EGRESS_EXPECT_COUNTRY: z.string().regex(/^[A-Z]{2}$/).default("AE"),

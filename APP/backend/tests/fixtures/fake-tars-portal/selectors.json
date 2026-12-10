@@ -3,5 +3,7 @@
   "loginPassword": "[data-testid=login-password]",
   "loginSubmit": "[data-testid=login-submit]",
   "otpInput": "[data-testid=otp-input]",
-  "otpSubmit": "[data-testid=otp-submit]"
+  "otpSubmit": "[data-testid=otp-submit]",
+  "exportExcel": "[data-testid=export-excel]",
+  "finesSearch": "[data-testid=fines-search]"
 }

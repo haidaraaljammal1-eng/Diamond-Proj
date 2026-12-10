@@ -11,6 +11,7 @@ import { createGpsProviderSyncService } from "src/modules/gps/gps-provider-sync.
 import { runWhatsAppMediaCleanupCycle } from "src/modules/whatsapp/whatsapp.media-cleanup";
 import { runPushoverInAppNotificationCleanup } from "src/modules/notification-delivery/pushover-in-app-mirror.service";
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
+import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 
 /**
  * The background cycles of the system, driven either by the in-process
@@ -33,6 +34,7 @@ export function createBackgroundRunner(app: FastifyInstance) {
   const dailyOperationsDigest = createDailyOperationsDigestService(app);
   const gpsProviderSync = createGpsProviderSyncService(app);
   const tarsLifecycle = createTarsLifecycleCycle(app);
+  const tarsFinesCycle = createTarsFinesCycle(app);
 
   async function runAllCycles(): Promise<void> {
     try {
@@ -128,6 +130,14 @@ export function createBackgroundRunner(app: FastifyInstance) {
       }
     } catch (err) {
       app.log.error({ err }, "pushover-in-app: cleanup failed");
+    }
+    try {
+      const fines = await tarsFinesCycle.runTarsFinesCycle();
+      if (fines.jobsEnqueued > 0 || fines.contractChecks > 0) {
+        app.log.info(fines, "tars-fines: cycle");
+      }
+    } catch (err) {
+      app.log.error({ err }, "tars-fines: cycle failed");
     }
     try {
       const tars = await tarsLifecycle.runTarsCycle();

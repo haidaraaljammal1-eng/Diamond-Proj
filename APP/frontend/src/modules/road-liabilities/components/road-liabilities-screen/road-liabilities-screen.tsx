@@ -22,6 +22,7 @@ import { useRecordFocus } from "@/shared/hooks/use-record-focus";
 import rowStyles from "../road-liability-row/road-liability-row.module.css";
 import { isSimulatedRoadLiabilityId } from "../../utils/road-liability-status";
 import { ReturnedContractsPanel } from "../returned-contracts/returned-contracts-panel";
+import { TarsFinesStatusChip } from "@/modules/tars-session/components/tars-fines-status-chip";
 import styles from "./road-liabilities-screen.module.css";
 
 type ViolationsTab = "liabilities" | "returned";
@@ -74,6 +75,7 @@ export function RoadLiabilitiesScreen() {
       actions={
         page.isAllowed ? (
           <div className={styles.headerActions}>
+            <TarsFinesStatusChip />
             <Button
               type="button"
               variant="secondary"

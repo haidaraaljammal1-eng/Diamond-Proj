@@ -2574,6 +2574,11 @@
     "crumbs": "Operations · Road Liabilities",
     "title": "Violations & Salik",
     "subtitle": "Automated road liabilities linked to vehicles, contracts and customers.",
+    "tarsSync": {
+      "label": "{company}: last portal pull {last} · unmatched {unmatched}",
+      "never": "never",
+      "sync": "Sync fines now"
+    },
     "refresh": "Refresh",
     "retry": "Retry",
     "noPlate": "No plate",

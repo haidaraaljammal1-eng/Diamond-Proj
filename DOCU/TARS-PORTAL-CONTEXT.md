@@ -2,25 +2,27 @@
 
 ## Branch / constraints
 
-- `feat/tars-portal-foundation`; integration `haidara_test`; P6+ not started; Docker smoke deferred to P8
+- `feat/tars-portal-foundation`; integration `haidara_test`; P7 not started; Docker + full Playwright visual deferred to P8
 
-## P4 (done) — `tars-worker`
-
-Playwright worker (`809114f` + audit `38fb0ba`): db/http transports, `EGRESS_CHECK`, worker HTTP API, fake portal fixture, deploy artifacts.
-
-## P5 (done) — login + staff OTP handoff
+## P6 (done) — Salik Excel + fines → `ingestRoadObservation`
 
 | Area | Detail |
 |------|--------|
-| Worker | `flows/login.flow.ts` (TARS/Salik selectors, session reuse, OTP poll via `StaffHandoffOtpSource`, notify `tars.login_otp_required` + Pushover) |
-| Staff API | `/integrations/tars/*` — sessions, login enqueue, OTP submit (encrypted 3m TTL, audit without code), SSE stream (2s DB poll), accounts CRUD hints-only |
-| Frontend | `modules/tars-session` — banner, OTP card, integrations page, SSE + 3s poll fallback, AR/EN |
-| Tests | `tars-worker-login.integration.test.ts` (success, reuse, invalid OTP, timeout); `tars-portal-login-otp.integration.test.ts` (expiry, concurrent consume); unit OTP/evidence/RBAC; store test; `e2e/tars-session.visual.spec.ts` (mocked API, needs stack + `PLAYWRIGHT_*`) |
+| Fines module | `tars-portal/fines/` — exceljs parser (Dubai→UTC), mapper (stable `externalEventId`), ingest + sync state + `tars.unmatched_rows` notify; `OfficialApiFinesSource` stub |
+| Worker | `flows/salik-trips.ts` (`PULL_SALIK`), `flows/tars-fines.ts` (`PULL_FINES`); fake portal `/salik-trips`, `/salik-export`, `/fines` |
+| Poller | `tars-fines.cycle.ts` (`TARS_PORTAL_FINES_ENABLED`, `TARS_FINES_PULL_INTERVAL_HOURS` default 6); REVIEW/CLOSED per-plate fines enqueue |
+| Staff API | `GET /integrations/tars/fines/status`, `POST /integrations/tars/fines/sync` |
+| Frontend | Violations page `TarsFinesStatusChip` (AR/EN `RoadLiabilities.tarsSync`) |
+| Tests | Unit parser/mapper; integration `tars-fines-ingest.integration.test.ts` (idempotent ingest + worker pull) |
 
-**P5 audit (`eb83a62` → fixes):** atomic OTP consume (`updateMany`); clear OTP column after submit even on portal reject; fake portal rejects wrong OTP; staff handoff uses consume-only; ESLint OTP countdown + visual spec under `e2e/`.
+## P5 (done) — login + staff OTP handoff
 
-Selectors remain `PLACEHOLDER_PENDING_SCREENSHOTS` in repo; fake portal tests use `TARS_PORTAL_SELECTORS_FILE`.
+Worker login, staff `/integrations/tars/*` sessions/OTP/accounts, frontend `modules/tars-session`.
 
-## Next (P6)
+## P4 (done) — `tars-worker`
 
-Portal rental flows (CREATE/UPDATE/etc.) — not started.
+Playwright worker, transports, fake portal, deploy artifacts.
+
+## Next (P7)
+
+Not started.
