@@ -328,5 +328,87 @@ if (!RUN) {
       process.env.TARS_PORTAL_ENABLED = "true";
       await refreshPortalActiveCache(prisma);
     });
+
+    test("RETURN then SETTLE enqueue for CLOSED rental after CREATE succeeded (ELECTRONIC)", async () => {
+      const vehicleId = await createVehicle(uniqueId, "RSET");
+      const contractId = await createOffer(vehicleId, "ELECTRONIC");
+      const { normalizeEmail } = await import("src/lib/security/normalize");
+      const user = await prisma.user.findFirstOrThrow({
+        where: { email: normalizeEmail(admin.email) },
+      });
+      const customer = await prisma.customer.create({
+        data: { name: `RSET ${run}`, mobile: `+9715${run.slice(-7)}` },
+      });
+      await prisma.contract.update({
+        where: { id: contractId },
+        data: { customerId: customer.id, status: "CLOSED" },
+      });
+      const carOutAt = new Date("2026-07-01T08:00:00.000Z");
+      const carInAt = new Date("2026-07-02T18:00:00.000Z");
+      await prisma.contractCarOut.create({
+        data: {
+          contractId,
+          performedByUserId: user.id,
+          occurredAt: carOutAt,
+          mileageOut: 1000,
+          fuelOut: "FULL",
+        },
+      });
+      await prisma.contractCarIn.create({
+        data: {
+          contractId,
+          occurredAt: carInAt,
+          mileageIn: 1100,
+          fuelIn: "3/4",
+        },
+      });
+      await prisma.contractReconciliation.create({
+        data: {
+          contractId,
+          chargesTotal: 0,
+          finalAmount: 0,
+          approvedAt: new Date(),
+          approvedByUserId: user.id,
+        },
+      });
+      const integration = await prisma.tarsContractIntegration.create({
+        data: { contractId, externalRentalDid: `did-rset-${run}` },
+      });
+      await prisma.tarsOperation.create({
+        data: {
+          contractId,
+          integrationId: integration.id,
+          operationType: "CREATE_RENTAL",
+          status: "SUCCEEDED",
+          attemptNumber: 1,
+        },
+      });
+
+      const cycle1 = (await runTarsCycle()) as { returnStarted: number };
+      assert.ok(cycle1.returnStarted >= 1);
+      assert.equal(
+        await prisma.tarsPortalJob.count({ where: { contractId, kind: "RETURN_RENTAL" } }),
+        1,
+      );
+
+      await prisma.tarsOperation.create({
+        data: {
+          contractId,
+          integrationId: integration.id,
+          operationType: "RETURN_RENTAL",
+          status: "SUCCEEDED",
+          attemptNumber: 1,
+        },
+      });
+
+      const cycle2 = (await runTarsCycle()) as { settleStarted: number };
+      assert.ok(cycle2.settleStarted >= 1);
+      assert.equal(
+        await prisma.tarsPortalJob.count({ where: { contractId, kind: "SETTLE_RENTAL" } }),
+        1,
+      );
+
+      await prisma.customer.delete({ where: { id: customer.id } });
+    });
   });
 }

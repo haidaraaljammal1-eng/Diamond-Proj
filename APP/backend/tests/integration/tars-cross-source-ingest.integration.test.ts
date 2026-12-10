@@ -2,6 +2,8 @@ import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
 import { mapSalikTripRow, mapTarsFineRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
+import type { NormalizedRoadObservationInput } from "src/modules/road-liabilities/road-liability.types";
+import { AppError } from "src/lib/errors/app-error";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -73,6 +75,55 @@ if (!RUN) {
       assert.equal(obsRows.length, 2);
       assert.ok(obsRows.some((r) => r.sourceKey === "SALIK"));
       assert.ok(obsRows.some((r) => r.sourceKey === "TARS"));
+    });
+
+    test("same RTA ticket via TARS then RTA provider keys cannot create a second liability", async () => {
+      const ingest = (await import("src/modules/road-liabilities/road-liability.service"))
+        .createRoadLiabilityService(app);
+      const ticket = `RTA-${Date.now()}`;
+      const at = new Date("2026-06-16T10:00:00.000Z");
+      const tarsObs = mapTarsFineRow({
+        ticketNumber: ticket,
+        plate,
+        occurredAt: at,
+        amountAed: 300,
+      });
+      assert.ok(tarsObs);
+      const first = await ingest.ingestRoadObservation({ ...tarsObs, vehicleId });
+      assert.equal(first.duplicated, false);
+
+      const rtaObs: NormalizedRoadObservationInput = {
+        sourceKey: "RTA",
+        authoritative: true,
+        eventType: "RTA_VIOLATION",
+        externalEventId: `${ticket}-rta-ingest`,
+        plateNumber: plate,
+        occurredAt: at,
+        amount: 300,
+        currency: "AED",
+        externalReference: ticket,
+      };
+
+      await assert.rejects(
+        () => ingest.ingestRoadObservation({ ...rtaObs, vehicleId }),
+        (err: unknown) => err instanceof AppError && err.statusCode === 409,
+      );
+
+      const obsForTicket = await app.prisma.roadLiabilityObservation.count({
+        where: {
+          liabilityId: first.liabilityId,
+          OR: [
+            { sourceKey: "TARS", externalEventId: ticket },
+            { sourceKey: "RTA" },
+          ],
+        },
+      });
+      assert.equal(obsForTicket, 1);
+      const registry = await app.prisma.roadChargeReferenceRegistry.findFirst({
+        where: { referenceNormalized: ticket.trim() },
+      });
+      assert.ok(registry);
+      assert.equal(registry?.roadLiabilityId, first.liabilityId);
     });
   });
 }

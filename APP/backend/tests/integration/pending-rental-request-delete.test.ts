@@ -145,5 +145,68 @@ if (!RUN) {
       await prisma.customer.delete({ where: { id: customer.id } });
       await prisma.vehicle.delete({ where: { id: vehicle.id } });
     });
+
+    test("SIGNED delete with succeeded CREATE enqueues CANCEL_RENTAL portal job", async () => {
+      const companyId = await testCompanyId(prisma);
+      const vehicle = await prisma.vehicle.create({
+        data: {
+          companyId,
+          vehicleName: `PRD-CANCEL-${run}`,
+          plateNumber: `C${run}`.slice(0, 20),
+          dailyRate: 300,
+          operationalStatus: "AVAILABLE",
+        },
+      });
+      const customer = await prisma.customer.create({
+        data: { name: `PRD Cancel ${run}`, mobile: `+9715${run.slice(-6)}1` },
+      });
+      const contract = await prisma.contract.create({
+        data: {
+          companyId,
+          contractNumber: `PRD-CANCEL-${run}`,
+          status: "SIGNED",
+          vehicleId: vehicle.id,
+          customerId: customer.id,
+          createdByUserId: adminUserId,
+          priceType: "DAILY",
+          rentalDays: 2,
+          durationValue: 2,
+          durationUnit: "DAY",
+          agreedAmount: 600,
+          collectionMode: "ELECTRONIC",
+        },
+      });
+      const integration = await prisma.tarsContractIntegration.create({
+        data: { contractId: contract.id, externalRentalDid: `did-cancel-${run}` },
+      });
+      await prisma.tarsOperation.create({
+        data: {
+          contractId: contract.id,
+          integrationId: integration.id,
+          operationType: "CREATE_RENTAL",
+          status: "SUCCEEDED",
+          attemptNumber: 1,
+        },
+      });
+
+      const pendingDelete = createPendingRentalRequestDeleteService(prisma);
+      await pendingDelete.deletePendingRentalRequest(contract.id, {
+        expectedVehicleId: vehicle.id,
+      });
+
+      const cancelJob = await prisma.tarsPortalJob.findFirst({
+        where: { kind: "CANCEL_RENTAL", contractNumber: contract.contractNumber },
+      });
+      assert.ok(cancelJob);
+      assert.equal(cancelJob?.contractId, null);
+      assert.equal(
+        (cancelJob?.payload as { sourceContractId?: string }).sourceContractId,
+        contract.id,
+      );
+
+      await prisma.tarsPortalJob.deleteMany({ where: { id: cancelJob!.id } });
+      await prisma.customer.delete({ where: { id: customer.id } });
+      await prisma.vehicle.delete({ where: { id: vehicle.id } });
+    });
   });
 }

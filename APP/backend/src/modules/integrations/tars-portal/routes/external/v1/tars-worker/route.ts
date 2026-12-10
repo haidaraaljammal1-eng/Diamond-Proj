@@ -109,6 +109,7 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         attempt: z.number().int().nonnegative(),
         errorCode: z.string().min(1).max(64),
         retry: z.boolean().optional(),
+        evidenceKey: z.string().nullable().optional(),
       }),
       response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
     },

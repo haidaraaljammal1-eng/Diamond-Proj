@@ -19,6 +19,7 @@ export interface WorkerFailInput {
   attempt: number;
   errorCode: string;
   retry: boolean;
+  evidenceKey?: string | null;
 }
 
 export interface WorkerAccountSecrets {

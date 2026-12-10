@@ -39,6 +39,7 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
       const row = await queue.fail(input.jobId, input.workerId, input.attempt, {
         errorCode: input.errorCode,
         retry: input.retry,
+        evidenceKey: input.evidenceKey,
       });
       if (row && row.status !== "RUNNING") {
         await releasePortalAccountLease(prisma, {

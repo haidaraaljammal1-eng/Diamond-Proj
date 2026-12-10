@@ -62,6 +62,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       attempt: number;
       errorCode: string;
       retry?: boolean;
+      evidenceKey?: string | null;
     }) {
       const key = `${input.jobId}:${input.attempt}`;
       if (idempotentFail.has(key)) return { ok: true, deduped: true };
@@ -71,6 +72,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       const row = await queue.fail(input.jobId, input.workerId, input.attempt, {
         errorCode: input.errorCode,
         retry,
+        evidenceKey: input.evidenceKey,
       });
       if (row && row.status !== "RUNNING") {
         idempotentFail.add(key);

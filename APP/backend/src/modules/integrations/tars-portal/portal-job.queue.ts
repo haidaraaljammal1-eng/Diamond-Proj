@@ -242,7 +242,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
     jobId: string,
     workerId: string,
     expectedAttempt: number,
-    input: { errorCode: string; retry: boolean },
+    input: { errorCode: string; retry: boolean; evidenceKey?: string | null },
   ): Promise<TarsPortalJob | null> {
     const row = await prisma.tarsPortalJob.findFirst({
       where: {
@@ -255,6 +255,8 @@ export function createPortalJobQueue(prisma: PrismaClient) {
     if (!row) return null;
     const nextAttempt = row.attempt + 1;
     const terminal = !input.retry || nextAttempt >= row.maxAttempts;
+    const evidenceKey =
+      input.evidenceKey !== undefined ? input.evidenceKey : row.evidenceKey;
     return prisma.tarsPortalJob.update({
       where: { id: jobId },
       data: terminal
@@ -265,6 +267,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
             lockedBy: null,
             lockedAt: null,
             heartbeatAt: null,
+            evidenceKey,
           }
         : {
             status: "QUEUED",
@@ -272,6 +275,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
             attempt: nextAttempt,
             lockedBy: null,
             lockedAt: null,
+            evidenceKey,
             heartbeatAt: null,
             availableAt: new Date(Date.now() + portalJobBackoffMs(nextAttempt)),
           },

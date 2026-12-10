@@ -1,6 +1,8 @@
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
 import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
 import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
 import { buildWorkerDbApp, createDbWorkerTransport } from "src/tars-worker/transport/db.transport";
@@ -21,6 +23,7 @@ if (!RUN) {
     __dirname,
     "../fixtures/fake-tars-portal/selectors.json",
   );
+  process.env.FILE_STORAGE_DIR = mkdtempSync(path.join(os.tmpdir(), "tars-create-rental-evidence-"));
 
   describe("tars portal create rental flow", { concurrency: false }, () => {
     let app: Awaited<ReturnType<typeof buildWorkerDbApp>>;
@@ -74,6 +77,80 @@ if (!RUN) {
       assert.equal(row.status, "WAITING_INPUT");
       assert.equal(row.stage, "OPEN");
       assert.ok(row.externalRentalDid);
+    });
+
+    test("dry-run stops before OPEN submit with masked evidence", async () => {
+      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
+        .createPortalAccountService(app.prisma);
+      await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "CREATE_RENTAL",
+        stage: "OPEN",
+        dedupeKey: `P7-DRY-OPEN:${Date.now()}`,
+        contractNumber: "P7-DRY",
+        payload: {
+          portalBaseUrl: fake.baseUrl,
+          contractId: "p7-dry",
+          contractNumber: "P7-DRY",
+          stage: "OPEN",
+        },
+        availableAt: new Date(0),
+      });
+      const runner = createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId: `${workerId}-dry-open`,
+        prisma: app.prisma,
+        app,
+        notify: app.notify,
+      });
+      assert.equal(await runner.runOnce(), true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "FAILED");
+      assert.equal(row.errorCode, "TARS_DRY_RUN");
+      assert.ok(row.evidenceKey);
+      assert.equal(row.externalRentalDid, null);
+    });
+
+    test("dry-run stops before ATTACH submit after renter OTP (no portal final submit)", async () => {
+      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
+        .createPortalAccountService(app.prisma);
+      await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
+      const { storeJobRenterOtp } = await import(
+        "src/modules/integrations/tars-portal/portal-renter-otp"
+      );
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "CREATE_RENTAL",
+        stage: "ATTACH_RENTER",
+        dedupeKey: `P7-DRY-ATTACH:${Date.now()}`,
+        contractNumber: "P7-DRY-A",
+        externalRentalDid: "did-dry-attach",
+        payload: {
+          portalBaseUrl: fake.baseUrl,
+          contractId: "p7-dry-a",
+          contractNumber: "P7-DRY-A",
+          stage: "ATTACH_RENTER",
+        },
+        availableAt: new Date(0),
+      });
+      await storeJobRenterOtp(app.prisma, job.id, "112233");
+      const runner = createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId: `${workerId}-dry-attach`,
+        prisma: app.prisma,
+        app,
+        notify: app.notify,
+      });
+      assert.equal(await runner.runOnce(), true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "FAILED");
+      assert.equal(row.errorCode, "TARS_DRY_RUN");
+      assert.ok(row.evidenceKey);
     });
   });
 }

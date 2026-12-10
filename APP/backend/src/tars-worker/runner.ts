@@ -79,6 +79,7 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
           attempt: job.attempt,
           errorCode: outcome.errorCode,
           retry,
+          evidenceKey: outcome.evidenceKey ?? null,
         });
         if (opts.prisma) {
           const row = await opts.prisma.tarsPortalJob.findUnique({ where: { id: job.id } });
