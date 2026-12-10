@@ -1,0 +1,42 @@
+services:
+  tars-worker-db:
+    init: true
+    image: ${TARS_WORKER_IMAGE:-diamond-tars-worker:latest}
+    shm_size: 1gb
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 512
+    restart: unless-stopped
+    env_file:
+      - tars-worker.env
+    environment:
+      SCHEDULER_ENABLED: "false"
+      TARS_WORKER_TRANSPORT: db
+    volumes:
+      - tars_evidence:/app/uploads/tars-evidence
+    networks:
+      - diamond-staging_default
+
+  tars-worker-http:
+    profiles: ["remote-uae"]
+    init: true
+    image: ${TARS_WORKER_IMAGE:-diamond-tars-worker:latest}
+    shm_size: 1gb
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 512
+    restart: unless-stopped
+    env_file:
+      - tars-worker.env
+    environment:
+      SCHEDULER_ENABLED: "false"
+      TARS_WORKER_TRANSPORT: http
+    volumes:
+      - tars_evidence:/app/uploads/tars-evidence
+
+volumes:
+  tars_evidence:
+
+networks:
+  diamond-staging_default:
+    external: true

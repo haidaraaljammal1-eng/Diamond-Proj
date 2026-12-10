@@ -1,0 +1,1 @@
+export { default } from "src/modules/integrations/tars-portal/routes/external/v1/tars-worker/route";

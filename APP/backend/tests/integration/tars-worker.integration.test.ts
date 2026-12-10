@@ -1,0 +1,165 @@
+import { test, before, after, describe } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { mkdtempSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { generateOpaqueToken, hashToken } from "src/lib/security/tokens";
+import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
+import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
+import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
+import { buildWorkerDbApp, createDbWorkerTransport } from "src/tars-worker/transport/db.transport";
+import { createWorkerRunner } from "src/tars-worker/runner";
+import { createWorkerId } from "src/tars-worker/worker-id";
+import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
+
+const RUN =
+  process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+
+if (!RUN) {
+  test("tars worker skipped (RUN_INTEGRATION + TEST_DATABASE_URL)", { skip: true });
+} else {
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+  process.env.SCHEDULER_ENABLED = "false";
+  process.env.TARS_EGRESS_EXPECT_COUNTRY = "AE";
+  process.env.TARS_SECRET_KEY =
+    process.env.TARS_SECRET_KEY?.trim() || "integration-test-tars-secret-key-32c";
+  process.env.FILE_STORAGE_DIR = mkdtempSync(path.join(os.tmpdir(), "tars-worker-evidence-"));
+
+  describe("tars worker", { concurrency: false }, () => {
+    let app: FastifyInstance;
+    let fake: Awaited<ReturnType<typeof startFakeTarsPortal>>;
+    let companyIdNum = 0;
+    let workerKey = "";
+    const workerId = createWorkerId();
+
+    before(async () => {
+      fake = await startFakeTarsPortal();
+      app = await buildWorkerDbApp();
+      companyIdNum = await resolveCompanyId(app.prisma, "ELITE");
+      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
+        .createPortalAccountService(app.prisma);
+      await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true });
+      await resetCompanyPortalJobs(app, companyIdNum);
+
+      const prefix = `cxk_${randomBytes(4).toString("hex")}`;
+      const secret = generateOpaqueToken(24);
+      workerKey = `${prefix}.${secret}`;
+      await app.prisma.apiKey.create({
+        data: {
+          name: `tars-worker-${prefix}`,
+          prefix,
+          secretHash: hashToken(workerKey),
+          scopes: ["tars.worker"],
+          allBranches: true,
+        },
+      });
+    });
+
+    after(async () => {
+      await shutdownBrowserContexts();
+      await fake.close();
+      await app.close();
+    });
+
+    test("db transport: EGRESS_CHECK against fake portal succeeds", async () => {
+      await resetCompanyPortalJobs(app, companyIdNum);
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "EGRESS_CHECK",
+        dedupeKey: `EGRESS:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const transport = createDbWorkerTransport(app);
+      const runner = createWorkerRunner({ transport, workerId: `${workerId}-egress` });
+      const ran = await runner.runOnce();
+      assert.equal(ran, true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "SUCCEEDED");
+      assert.ok(row.evidenceKey);
+      const evidenceHtml = readFileSync(
+        path.join(process.env.FILE_STORAGE_DIR!, "tars-evidence", row.evidenceKey!, "page.html"),
+        "utf8",
+      );
+      assert.match(evidenceHtml, /value="\*\*\*"/);
+    });
+
+    test("egress blocks on geo-block mode", async () => {
+      await resetCompanyPortalJobs(app, companyIdNum);
+      fake.setMode("geo-block");
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "EGRESS_CHECK",
+        dedupeKey: `EGRESS-BLOCK:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const transport = createDbWorkerTransport(app);
+      const runner = createWorkerRunner({ transport, workerId: `${workerId}-block` });
+      const ran = await runner.runOnce();
+      assert.equal(ran, true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "FAILED");
+      assert.equal(row.errorCode, "EGRESS_BLOCKED");
+      fake.setMode("normal");
+    });
+
+    test("http worker routes via inject (claim idempotent)", async () => {
+      await resetCompanyPortalJobs(app, companyIdNum);
+      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
+        .createPortalAccountService(app.prisma);
+      const credPassword = `worker-cred-${Date.now()}`;
+      await accounts.setCredentials(companyIdNum, "TARS", {
+        username: `worker-u-${Date.now()}`,
+        password: credPassword,
+      });
+      const queue = createPortalJobQueue(app.prisma);
+      await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: `LOGIN:${Date.now()}`,
+        payload: {},
+      });
+
+      const claim = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/claim",
+        headers: {
+          authorization: `Bearer ${workerKey}`,
+          "idempotency-key": `claim-test-${Date.now()}`,
+          "content-type": "application/json",
+        },
+        payload: { workerId: `${workerId}-http` },
+      });
+      assert.equal(claim.statusCode, 200, claim.body);
+      const claimBody = JSON.parse(claim.body) as { data: { job: { id: string } | null } };
+      assert.ok(claimBody.data.job);
+
+      const secrets = await app.inject({
+        method: "GET",
+        url: `/api/v1/tars-worker/account-secrets?companyId=${companyIdNum}&portal=TARS`,
+        headers: { authorization: `Bearer ${workerKey}` },
+      });
+      assert.equal(secrets.statusCode, 200, secrets.body);
+      const secretsBody = JSON.parse(secrets.body) as { data: { password: string } };
+      assert.equal(secretsBody.data.password, credPassword);
+      assert.doesNotMatch(secrets.body, /secret-pass-123/);
+    });
+  });
+}
+
+async function resetCompanyPortalJobs(app: FastifyInstance, companyId: number): Promise<void> {
+  await app.prisma.tarsPortalJob.deleteMany({
+    where: { companyId, portal: "TARS" },
+  });
+  await app.prisma.tarsPortalAccount.updateMany({
+    where: { companyId, portal: "TARS" },
+    data: { leaseOwner: null, leaseExpiresAt: null },
+  });
+}

@@ -157,6 +157,8 @@ const EnvSchema = z
     TARS_WORKER_API_URL: z.string().url().or(z.literal("")).optional().default(""),
     TARS_WORKER_API_KEY: z.string().optional().default(""),
     TARS_WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    /** Optional comma-separated client IPs allowed to call /api/v1/tars-worker (empty = any). */
+    TARS_WORKER_API_IP_ALLOWLIST: z.string().optional().default(""),
     TARS_SECRET_KEY: z.string().optional().default(""),
     TARS_UNIQUE_ENABLED: z.string().optional().default(""),
     TARS_UNIQUE_BASE_URL: z.string().optional().default(""),

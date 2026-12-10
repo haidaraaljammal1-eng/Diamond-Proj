@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/playwright:v1.63.0-noble
+
+WORKDIR /app
+USER root
+RUN useradd --create-home --uid 10001 diamond || true
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY dist ./dist
+RUN mkdir -p /app/uploads/tars-evidence && chown -R diamond:diamond /app/uploads
+
+USER diamond
+ENV NODE_ENV=production
+ENV SCHEDULER_ENABLED=false
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+CMD ["node", "dist/src/tars-worker/main.js"]
