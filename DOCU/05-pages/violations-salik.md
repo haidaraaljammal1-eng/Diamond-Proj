@@ -32,12 +32,13 @@ Do not automatically `REJECT` old predictions just because time passed.
 
 ## Sources
 
-Known `sourceKey` values: `RTA`, `SALIK`, `GPS_INFERENCE`. Reserved for later: `TARS`.
+Known `sourceKey` values: `RTA`, `SALIK`, `GPS_INFERENCE`, `TARS` (portal fines ingest). Same RTA ticket via `TARS` then `RTA` ingest is blocked by `roadChargeReferenceRegistry`.
 
 Today:
 
 - RTA provider = **not configured** (`RtaUnconfiguredProvider`)
 - Salik provider = **not configured** (`SalikUnconfiguredProvider`)
+- TARS portal fines/Salik pull = **integration-tested on fake portal only**; UI sync chip shows last pull/error from `tarsFineSyncState` when portal fines enabled (placeholders selectors)
 - No HTTP, no guessed `RTA_API_KEY` / `SALIK_BASE_URL` env vars
 - Read APIs return 200 with `providers.rtaConfigured` / `salikConfigured` = false
 

@@ -157,7 +157,7 @@ Below it, the five approved procedures render as shared `IntegrationStatusRow` l
 
 Compact read-only indicators also sit in the Car-Out dialog (`TARS Handover`), the Car-In dialog and drawer Car-In record (`TARS Return`) and the Close dialog (`TARS Completion`). They render nothing while loading or on error.
 
-**No action buttons of any kind** — no Register, Send, Submit, Retry, Test or Sync Now. Contract lifecycle, validation and existing actions are untouched, and the public rental pages show no TARS state. While loading, the section shows skeletons; if the read fails, only "Unable to load TARS integration status." appears inside the section and the rest of the drawer keeps working.
+**Portal mode (approved):** when `tars.manage` is granted and the portal provider is active, staff may use **Retry** (per official operation, `Idempotency-Key`) and **Renter OTP** (request/verify for the in-flight CREATE job). **Evidence** opens masked capture for failed/dry-run jobs. There are still no Register/Send/Submit/Test/Sync-Now shortcuts — the worker executes from contract state. SSE (`GET …/tars/stream`) plus 5s polling refresh the drawer. Public rental `tarsOtp` remains informational for portal-assisted OTP; lifecycle actions stay staff-side. While loading, skeletons; read errors show only inside the TARS section.
 
 ## Fleet Set Rental Price
 

@@ -26,7 +26,7 @@ export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     if (mileage) await page.locator(selector(selectors, "returnOdometer")).fill(mileage);
     if (fuel) await page.locator(selector(selectors, "returnFuel")).fill(fuel);
     if (dryRun) {
-      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-return-dry-${job.attempt}`);
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-return-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
     }
     await clickSelector(page, selector(selectors, "returnRentalSubmit"));

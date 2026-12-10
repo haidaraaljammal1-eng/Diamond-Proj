@@ -5,10 +5,10 @@ import { captureEvidence } from "src/tars-worker/browser/evidence";
 import { humanPause } from "src/tars-worker/browser/pacing";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
-import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
 import { getTarsPortalConfig } from "src/modules/integrations/tars-portal/tars-portal.config";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
+import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 
 export function isDryRunAccount(account: { dryRun: boolean }): boolean {
   if (account.dryRun) return true;
@@ -21,8 +21,6 @@ export async function resolveTarsFlowContext(
 ): Promise<
   | {
       ok: true;
-      prisma: NonNullable<PortalFlowContext["prisma"]>;
-      accounts: ReturnType<typeof createPortalAccountService>;
       baseUrl: string;
       selectors: ReturnType<typeof loadTarsSelectors>;
       dryRun: boolean;
@@ -31,17 +29,11 @@ export async function resolveTarsFlowContext(
     }
   | { ok: false; errorCode: string }
 > {
-  if (!ctx.prisma) return { ok: false, errorCode: "NETWORK_ERROR" };
-  const accounts = createPortalAccountService(ctx.prisma);
-  const account = await accounts.getAccount(job.companyId, job.portal);
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { ok: false, errorCode: "SELECTOR_NOT_CONFIGURED" };
 
-  const company = await ctx.prisma.operatingCompany.findUniqueOrThrow({
-    where: { id: job.companyId },
-    select: { code: true },
-  });
   const payload = (job.payload ?? {}) as { portalBaseUrl?: string };
-  const baseUrl = resolvePortalBaseUrl(company.code, payload.portalBaseUrl);
+  const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
   if (!baseUrl) return { ok: false, errorCode: "SELECTOR_NOT_CONFIGURED" };
 
   const selectors = loadTarsSelectors();
@@ -54,11 +46,9 @@ export async function resolveTarsFlowContext(
   const page = await context.newPage();
   return {
     ok: true,
-    prisma: ctx.prisma,
-    accounts,
     baseUrl,
     selectors,
-    dryRun: isDryRunAccount(account),
+    dryRun: account.dryRun || isDryRunAccount(account),
     page,
     context,
   };
@@ -67,8 +57,9 @@ export async function resolveTarsFlowContext(
 export async function dryRunStopBeforeSubmit(
   page: import("playwright").Page,
   evidenceKey: string,
+  ctx?: PortalFlowContext,
 ): Promise<{ evidenceKey: string; errorCode: string }> {
-  const evidence = await captureEvidence(page, evidenceKey);
+  const evidence = await captureEvidence(page, evidenceKey, ctx);
   return { evidenceKey: evidence.evidenceKey, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
 }
 

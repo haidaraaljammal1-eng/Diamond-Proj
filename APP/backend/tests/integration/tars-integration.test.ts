@@ -339,7 +339,13 @@ if (!RUN) {
       const payments = createFakePaymentProvider(run);
       setPaymentProviderForTests(payments.provider);
       await linkCardViaFakeProvider(app, payments, rentalToken, closedContractId);
-      await confirmRentalPaymentViaStatusToken(app, payments, rentalToken, `tars-pay-${closedContractId}`);
+      await confirmRentalPaymentViaStatusToken(
+        app,
+        payments,
+        rentalToken,
+        `tars-pay-${closedContractId}`,
+        closedContractId,
+      );
 
       const carOut = await completeStagedCarOut(closedContractId);
       assert.equal(carOut.statusCode, 200, carOut.body);
@@ -786,7 +792,13 @@ if (!RUN) {
       const payments = createFakePaymentProvider(`${run}-auto`);
       setPaymentProviderForTests(payments.provider);
       await linkCardViaFakeProvider(app, payments, rentalToken, offer.id);
-      await confirmRentalPaymentViaStatusToken(app, payments, rentalToken, `tars-auto-${offer.id}`);
+      await confirmRentalPaymentViaStatusToken(
+        app,
+        payments,
+        rentalToken,
+        `tars-auto-${offer.id}`,
+        offer.id,
+      );
       await completeStagedCarOut(offer.id, 500);
 
       // Signing, payment and Car-Out are deliberately NOT wired to TARS yet.

@@ -13,6 +13,19 @@ import {
   syncJwtPermissionsFromAuthMe,
 } from "@/infrastructure/auth/session-permissions";
 import { env } from "@/config/env";
+import { resolveStaffApiProxyUpstream } from "@/infrastructure/api/e2e-backend-api-proxy";
+
+function staffBackendOrigin(): string {
+  const e2ePort = process.env.RBAC_E2E_API_PORT?.trim();
+  if (e2ePort && /^\d{2,5}$/.test(e2ePort)) {
+    return `http://127.0.0.1:${e2ePort}`;
+  }
+  const upstream = resolveStaffApiProxyUpstream();
+  if (upstream) return upstream;
+  const base = env.apiUrl;
+  if (!base) throw new Error("BACKEND_API_URL_UNCONFIGURED");
+  return base;
+}
 
 async function backendRequest<T>(
   path: string,
@@ -20,11 +33,11 @@ async function backendRequest<T>(
   accessToken?: string,
   method = "POST",
 ): Promise<T> {
-  const response = await fetch(`${env.apiUrl}${path}`, {
+  const response = await fetch(`${staffBackendOrigin()}${path}`, {
     method,
     headers: {
-      "Content-Type": "application/json",
       Accept: "application/json",
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -177,17 +190,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     authorized() {
       return true;
-    },
-  },
-  events: {
-    signOut(message) {
-      if ("token" in message && message.token?.accessToken) {
-        void backendRequest<{ message: string }>(
-          "/auth/logout",
-          undefined,
-          message.token.accessToken,
-        ).catch(() => undefined);
-      }
     },
   },
 });

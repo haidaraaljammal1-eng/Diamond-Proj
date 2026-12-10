@@ -8,7 +8,10 @@ import type {
 import { Prisma as PrismaNs } from "@prisma/client";
 import type { Tx } from "src/lib/db/transaction";
 import { withTransaction } from "src/lib/db/transaction";
-import { tryAcquirePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
+import {
+  releasePortalAccountLease,
+  tryAcquirePortalAccountLease,
+} from "src/modules/integrations/tars-portal/portal-account.lease";
 import {
   PORTAL_JOB_DEFAULT_MAX_ATTEMPTS,
   PORTAL_JOB_STALE_MS,
@@ -189,12 +192,17 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       externalRentalDid?: string | null;
     },
   ): Promise<boolean> {
-    const result = await prisma.tarsPortalJob.updateMany({
+    const row = await prisma.tarsPortalJob.findFirst({
       where: {
         id: jobId,
         lockedBy: workerId,
         status: { in: ["RUNNING", "WAITING_OTP"] },
       },
+      select: { id: true, companyId: true, portal: true },
+    });
+    if (!row) return false;
+    await prisma.tarsPortalJob.update({
+      where: { id: jobId },
       data: {
         status: "WAITING_INPUT",
         stage: input.stage,
@@ -205,7 +213,12 @@ export function createPortalJobQueue(prisma: PrismaClient) {
         heartbeatAt: null,
       },
     });
-    return result.count > 0;
+    await releasePortalAccountLease(prisma, {
+      companyId: row.companyId,
+      portal: row.portal,
+      ownerToken: workerId,
+    });
+    return true;
   }
 
   async function complete(

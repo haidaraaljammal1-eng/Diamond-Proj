@@ -131,8 +131,7 @@ TARS now displays its routing company: `TARS · UNIQUE` / `TARS · ELITE`, read
 from `tars.company` (`Contract.companyId`), never from the Vehicle. **UNIQUE TARS
 and ELITE TARS remain two separate integrations** — separate provider,
 configuration, credentials and API — and both are still unconfigured and fail
-closed with `TARS_NOT_CONFIGURED`. No TARS endpoint, credential or payload shape
-was invented, and no execute/retry/test control was added.
+closed with `TARS_NOT_CONFIGURED` for the HTTP API provider. **Portal mode** (Playwright worker, job queue, staff Retry/OTP/evidence, remote `http` worker API) is implemented and integration-tested on the fake portal only — not production-ready (placeholder selectors, no live RTA portal). Runbook: `DOCU/00-system-overview/tars-worker-runbook.md`.
 
 Finance gained its company columns in **Phase C1** (below). Invoices, daily
 statements and company-scoped RBAC come later.

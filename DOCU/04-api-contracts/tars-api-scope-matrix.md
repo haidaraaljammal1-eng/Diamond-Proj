@@ -21,7 +21,8 @@ See also: [tars-integration.md](./tars-integration.md).
 | Attachment upload | TARS upload + hash/url | **UNCERTAIN_PREPARED** | `TarsAttachmentUpload`, `uploadAttachment()` | Pending |
 | Handover evidence | Post Car-Out submission | **UNCERTAIN_PREPARED** | `submitHandoverEvidence()`, reuses Car-Out photos | Pending |
 | Return evidence | Post Car-In submission | **UNCERTAIN_PREPARED** | `submitReturnEvidence()`, reuses Car-In photos | Pending |
-| Salik retrieval | TARS optional catalog | **OPTIONAL_EXCLUDED** | Road Liabilities module only | N/A |
+| Salik / RTA fines retrieval (portal) | Portal worker `PULL_SALIK` / `PULL_FINES` | **IN_SCOPE (portal)** | Road Liabilities ingest (`sourceKey` TARS vs RTA vs SALIK) | Placeholder selectors |
+| Official HTTP Salik/TARS API | Future provider | **OPTIONAL** | Same ingest boundary | Not implemented |
 | Traffic fines retrieval | TARS optional catalog | **OPTIONAL_EXCLUDED** | Road Liabilities module only | N/A |
 | Employee APIs | TARS optional catalog | **OPTIONAL_EXCLUDED** | Not implemented | N/A |
 | Maintenance APIs | TARS optional catalog | **OPTIONAL_EXCLUDED** | Maintenance module only | N/A |

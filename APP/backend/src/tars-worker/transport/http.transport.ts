@@ -6,13 +6,13 @@ import type {
 } from "src/tars-worker/transport/transport";
 
 function baseUrl(): string {
-  const url = env.TARS_WORKER_API_URL?.trim();
+  const url = (process.env.TARS_WORKER_API_URL ?? env.TARS_WORKER_API_URL)?.trim();
   if (!url) throw new Error("TARS_WORKER_API_URL is required for http transport");
   return url.replace(/\/+$/, "");
 }
 
 function authHeaders(): Record<string, string> {
-  const key = env.TARS_WORKER_API_KEY?.trim();
+  const key = (process.env.TARS_WORKER_API_KEY ?? env.TARS_WORKER_API_KEY)?.trim();
   if (!key) throw new Error("TARS_WORKER_API_KEY is required for http transport");
   return { authorization: `Bearer ${key}`, "content-type": "application/json" };
 }
@@ -118,6 +118,87 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         method: "POST",
         body: JSON.stringify({}),
         idempotencyKey: `lifecycle-cycle:${Date.now()}`,
+      });
+    },
+    uploadEvidence: async (input) => {
+      await fetchJson("/evidence", {
+        method: "POST",
+        body: JSON.stringify(input),
+        idempotencyKey: `evidence:${input.evidenceKey}`,
+      });
+    },
+    getPortalAccount: async (companyId, portal, workerId) => {
+      const q = new URLSearchParams({
+        companyId: String(companyId),
+        portal,
+        workerId,
+      });
+      const res = await fetchJson(`/portal-account?${q.toString()}`, { method: "GET" });
+      return (res.body as { data?: import("src/tars-worker/transport/portal-account-view").PortalAccountView | null })
+        ?.data ?? null;
+    },
+    setPortalSessionStatus: async (companyId, portal, workerId, patch) => {
+      await fetchJson("/portal-account/session-status", {
+        method: "PATCH",
+        body: JSON.stringify({ companyId, portal, workerId, ...patch }),
+        idempotencyKey: `session-status:${companyId}:${portal}`,
+      });
+    },
+    markWaitingOtp: async (jobId, workerId, stage) => {
+      await fetchJson("/jobs/mark-waiting-otp", {
+        method: "POST",
+        body: JSON.stringify({ jobId, workerId, stage }),
+      });
+    },
+    pauseWaitingInput: async (jobId, workerId, input) => {
+      const res = await fetchJson("/jobs/pause-waiting-input", {
+        method: "POST",
+        body: JSON.stringify({ jobId, workerId, ...input }),
+        idempotencyKey: `pause:${jobId}`,
+      });
+      return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
+    },
+    consumeRenterOtp: async (jobId, workerId) => {
+      const q = new URLSearchParams({ jobId, workerId });
+      const res = await fetchJson(`/jobs/renter-otp/consume?${q.toString()}`, { method: "GET" });
+      return (res.body as { data?: { code?: string | null } })?.data?.code ?? null;
+    },
+    getContractIntegration: async (contractId, workerId) => {
+      const q = new URLSearchParams({ contractId, workerId });
+      const res = await fetchJson(`/contract-integration?${q.toString()}`, { method: "GET" });
+      return (res.body as { data?: { externalRentalDid: string | null } })?.data ?? null;
+    },
+    ingestObservations: async (workerId, input) => {
+      const res = await fetchJson("/ingest/observations", {
+        method: "POST",
+        body: JSON.stringify({ workerId, ...input }),
+        idempotencyKey: `ingest:${input.companyId}:${input.syncKind}:${Date.now()}`,
+      });
+      return ((res.body as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>;
+    },
+    notifyLoginOtpRequired: async (input) => {
+      await fetchJson("/login-otp/notify", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+    },
+    waitLoginOtp: async (companyId, portal, workerId, timeoutMs, pollIntervalMs) => {
+      const res = await fetchJson("/login-otp/wait", {
+        method: "POST",
+        body: JSON.stringify({ companyId, portal, workerId, timeoutMs, pollIntervalMs }),
+      });
+      return (res.body as { data?: { code?: string | null } })?.data?.code ?? null;
+    },
+    clearLoginOtp: async (companyId, portal, workerId) => {
+      await fetchJson("/login-otp/clear", {
+        method: "POST",
+        body: JSON.stringify({ companyId, portal, workerId }),
+      });
+    },
+    recordFinesSyncError: async (companyId, kind, errorCode, workerId) => {
+      await fetchJson("/fines-sync-error", {
+        method: "POST",
+        body: JSON.stringify({ companyId, kind, errorCode, workerId }),
       });
     },
   };

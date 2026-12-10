@@ -4,14 +4,26 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import type { TarsPortalKind } from "@prisma/client";
 import { env } from "src/config/env";
+import { AppError } from "src/lib/errors/app-error";
+import { ErrorCode } from "src/constants/error-codes";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { releasePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
 import { assertWorkerAuthorizedForPortalAccount } from "src/modules/integrations/tars-portal/worker-portal-auth";
 import { classifyPortalJobError } from "src/tars-worker/retry";
-import { syncPortalJobToTarsOperation } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
+import {
+  syncPortalJobPartialRentalDid,
+  syncPortalJobToTarsOperation,
+} from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
+import { consumeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
+import { clearLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
+import { notifyTarsLoginOtpRequired } from "src/modules/integrations/tars-portal/portal-login-notify";
+import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
+import { recordFinesSyncError } from "src/modules/integrations/tars-portal/fines/fines.sync-state";
+import type { NormalizedRoadObservationInput } from "src/modules/road-liabilities/road-liability.types";
+import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-source";
 
 const idempotentComplete = new Set<string>();
 const idempotentFail = new Set<string>();
@@ -131,6 +143,187 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         );
       }
       return { ok: true, evidenceKey: input.evidenceKey };
+    },
+    async portalAccount(companyId: number, portal: TarsPortalKind, workerId: string) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      const account = await accounts.getAccount(companyId, portal);
+      if (!account) return null;
+      const company = await prisma.operatingCompany.findUniqueOrThrow({
+        where: { id: companyId },
+        select: { code: true, legalNameEn: true },
+      });
+      return {
+        enabled: account.enabled,
+        dryRun: account.dryRun,
+        sessionStatus: account.sessionStatus,
+        companyCode: company.code,
+        legalNameEn: company.legalNameEn,
+      };
+    },
+    async setPortalSessionStatus(
+      companyId: number,
+      portal: TarsPortalKind,
+      workerId: string,
+      patch: {
+        sessionStatus: string;
+        lastFailureCode?: string | null;
+        lastLoginAt?: string | null;
+        sessionExpiresAt?: string | null;
+      },
+    ) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      await accounts.setSessionStatus(companyId, portal, {
+        sessionStatus: patch.sessionStatus as import("@prisma/client").TarsPortalSessionStatus,
+        lastFailureCode: patch.lastFailureCode,
+        lastLoginAt:
+          patch.lastLoginAt === undefined
+            ? undefined
+            : patch.lastLoginAt
+              ? new Date(patch.lastLoginAt)
+              : null,
+        sessionExpiresAt:
+          patch.sessionExpiresAt === undefined
+            ? undefined
+            : patch.sessionExpiresAt
+              ? new Date(patch.sessionExpiresAt)
+              : null,
+      });
+      return { ok: true };
+    },
+    async markWaitingOtp(jobId: string, workerId: string, stage?: string | null) {
+      return { ok: await queue.markWaitingOtp(jobId, workerId, stage) };
+    },
+    async pauseWaitingInput(
+      jobId: string,
+      workerId: string,
+      input: {
+        stage: string;
+        externalRentalDid?: string | null;
+        result: Prisma.InputJsonValue;
+      },
+    ) {
+      const row = await prisma.tarsPortalJob.findFirst({ where: { id: jobId, lockedBy: workerId } });
+      const paused = await queue.pauseWaitingInput(jobId, workerId, input);
+      if (paused && row?.operationId && input.externalRentalDid) {
+        await syncPortalJobPartialRentalDid(prisma, {
+          operationId: row.operationId,
+          externalRentalDid: input.externalRentalDid,
+        });
+      }
+      if (paused && row) {
+        await releasePortalAccountLease(prisma, {
+          companyId: row.companyId,
+          portal: row.portal,
+          ownerToken: workerId,
+        });
+        const updated = await prisma.tarsPortalJob.findUnique({ where: { id: jobId } });
+        if (updated) await syncPortalJobToTarsOperation(prisma, updated);
+      }
+      return { ok: paused };
+    },
+    async consumeRenterOtp(jobId: string, workerId: string) {
+      const job = await prisma.tarsPortalJob.findFirst({
+        where: { id: jobId, lockedBy: workerId },
+        select: { id: true },
+      });
+      if (!job) return { code: null };
+      return { code: await consumeJobRenterOtp(prisma, jobId) };
+    },
+    async contractIntegration(contractId: string, workerId: string) {
+      const job = await prisma.tarsPortalJob.findFirst({
+        where: { lockedBy: workerId, contractId },
+        select: { id: true },
+      });
+      if (!job) {
+        const anyJob = await prisma.tarsPortalJob.findFirst({
+          where: { lockedBy: workerId },
+          select: { id: true },
+        });
+        if (!anyJob) throw new AppError({ code: ErrorCode.FORBIDDEN, message: "Forbidden" });
+      }
+      const row = await prisma.tarsContractIntegration.findUnique({
+        where: { contractId },
+        select: { externalRentalDid: true },
+      });
+      return { externalRentalDid: row?.externalRentalDid ?? null };
+    },
+    async ingestObservations(
+      workerId: string,
+      input: {
+        companyId: number;
+        portal: TarsPortalKind;
+        syncKind: import("@prisma/client").TarsFineSyncKind;
+        observations: NormalizedRoadObservationInput[];
+        rejectedCount?: number;
+      },
+    ) {
+      const running = await prisma.tarsPortalJob.findFirst({
+        where: { companyId: input.companyId, portal: input.portal, lockedBy: workerId, status: "RUNNING" },
+      });
+      if (!running) {
+        throw new AppError({ code: ErrorCode.FORBIDDEN, message: "Forbidden" });
+      }
+      const observations = input.observations.map((row) => ({
+        ...row,
+        occurredAt: row.occurredAt instanceof Date ? row.occurredAt : new Date(row.occurredAt),
+        receivedAt:
+          row.receivedAt instanceof Date || row.receivedAt == null
+            ? row.receivedAt
+            : new Date(row.receivedAt),
+      }));
+      const ingest = createTarsFinesIngestService(app);
+      const stats = await ingest.ingestObservations({ ...input, observations });
+      return stats;
+    },
+    async notifyLoginOtp(input: {
+      workerId: string;
+      jobId: string;
+      companyId: number;
+      portal: TarsPortalKind;
+      companyName: string;
+    }) {
+      await notifyTarsLoginOtpRequired(prisma, app.notify, {
+        companyId: input.companyId,
+        portal: input.portal,
+        jobId: input.jobId,
+        companyName: input.companyName,
+      });
+      return { ok: true };
+    },
+    async waitLoginOtp(
+      companyId: number,
+      portal: TarsPortalKind,
+      workerId: string,
+      timeoutMs: number,
+      pollIntervalMs: number,
+    ) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      const source = createStaffHandoffOtpSource(prisma);
+      const code = await source.waitForCode({
+        companyId,
+        portal,
+        timeoutMs: Math.min(timeoutMs, 25_000),
+        pollIntervalMs,
+      });
+      return { code };
+    },
+    async clearLoginOtpCode(companyId: number, portal: TarsPortalKind, workerId: string) {
+      await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
+      await clearLoginOtp(prisma, companyId, portal);
+      return { ok: true };
+    },
+    async finesSyncError(
+      companyId: number,
+      kind: import("@prisma/client").TarsFineSyncKind,
+      errorCode: string,
+      workerId: string,
+    ) {
+      const running = await prisma.tarsPortalJob.findFirst({
+        where: { companyId, lockedBy: workerId, status: "RUNNING" },
+      });
+      if (!running) return { ok: false };
+      await recordFinesSyncError(prisma, companyId, kind, errorCode);
+      return { ok: true };
     },
   };
 }

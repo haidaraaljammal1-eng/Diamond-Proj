@@ -8,16 +8,19 @@ import {
   resolveTarsFlowContext,
   selector,
 } from "src/tars-worker/flows/portal-flow.util";
-import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
-import { consumeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
+import {
+  loadExternalRentalDid,
+  markJobWaitingOtp,
+  pollRenterOtp,
+} from "src/tars-worker/portal-flow-runtime";
 
 const OTP_WAIT_MS = 3 * 60_000;
 const OTP_POLL_MS = 2_000;
 
-async function waitForRenterOtp(prisma: import("@prisma/client").PrismaClient, jobId: string): Promise<string | null> {
+async function waitForRenterOtp(ctx: PortalFlowContext, jobId: string): Promise<string | null> {
   const deadline = Date.now() + OTP_WAIT_MS;
   while (Date.now() < deadline) {
-    const code = await consumeJobRenterOtp(prisma, jobId);
+    const code = await pollRenterOtp(ctx, jobId);
     if (code) return code;
     await new Promise((r) => setTimeout(r, OTP_POLL_MS));
   }
@@ -35,19 +38,15 @@ export async function runCreateRentalFlow(
 }> {
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
-  const { page, prisma, baseUrl, selectors, dryRun } = flow;
-  const queue = createPortalJobQueue(prisma);
+  const { page, baseUrl, selectors, dryRun } = flow;
   const q = flowQuery(job);
   const contractId = String(q.contractId ?? job.contractId ?? "");
   const contractNumber = job.contractNumber ?? String(q.contractNumber ?? "");
   const stage = (job.stage ?? q.stage ?? "OPEN") as string;
-  const integration = job.contractId
-    ? await prisma.tarsContractIntegration.findUnique({
-        where: { contractId: job.contractId },
-        select: { externalRentalDid: true },
-      })
+  const integratedDid = job.contractId
+    ? await loadExternalRentalDid(ctx, job.contractId)
     : null;
-  const existingDid = job.externalRentalDid ?? integration?.externalRentalDid ?? null;
+  const existingDid = job.externalRentalDid ?? integratedDid ?? null;
 
   try {
     const runOpen = stage === "OPEN" && !existingDid;
@@ -60,7 +59,7 @@ export async function runCreateRentalFlow(
       );
       await page.locator(selector(selectors, "contractNumber")).fill(contractNumber);
       if (dryRun) {
-        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-open-dry-${job.attempt}`);
+        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-open-dry-${job.attempt}`, ctx);
         return { result: { dryRun: true, phase: "OPEN" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
       }
       await clickSelector(page, selector(selectors, "createOpenSubmit"));
@@ -84,13 +83,13 @@ export async function runCreateRentalFlow(
       if (licenseNumber) await page.locator(selector(selectors, "renterLicense")).fill(licenseNumber);
 
       await clickSelector(page, selector(selectors, "renterOtpRequest"));
-      await queue.markWaitingOtp(job.id, ctx.workerId, "RENTER_OTP");
-      const code = await waitForRenterOtp(prisma, job.id);
+      await markJobWaitingOtp(ctx, job.id, "RENTER_OTP");
+      const code = await waitForRenterOtp(ctx, job.id);
       if (!code) return { result: {}, errorCode: "PORTAL_LOGIN_OTP_TIMEOUT" };
 
       await page.locator(selector(selectors, "renterOtpInput")).fill(code);
       if (dryRun) {
-        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-attach-dry-${job.attempt}`);
+        const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-attach-dry-${job.attempt}`, ctx);
         return { result: { dryRun: true, phase: "ATTACH_RENTER" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
       }
       await clickSelector(page, selector(selectors, "createAttachSubmit"));

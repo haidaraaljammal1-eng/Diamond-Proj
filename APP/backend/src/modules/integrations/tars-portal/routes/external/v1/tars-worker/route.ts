@@ -245,6 +245,238 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     return { data: { companiesPolled: result.companiesPolled, jobsEnqueued: result.jobsEnqueued } };
   });
 
+  app.get("/portal-account", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      querystring: z.object({
+        companyId: z.coerce.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1).max(128),
+      }),
+      response: {
+        200: dataResponse(
+          z
+            .object({
+              enabled: z.boolean(),
+              dryRun: z.boolean(),
+              sessionStatus: z.string(),
+              companyCode: z.string(),
+              legalNameEn: z.string(),
+            })
+            .nullable(),
+        ),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => ({
+    data: await svc.portalAccount(
+      request.query.companyId,
+      request.query.portal,
+      request.query.workerId,
+    ),
+  }));
+
+  app.patch("/portal-account/session-status", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        companyId: z.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1).max(128),
+        sessionStatus: z.string().min(1),
+        lastFailureCode: z.string().nullable().optional(),
+        lastLoginAt: z.string().nullable().optional(),
+        sessionExpiresAt: z.string().nullable().optional(),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    return {
+      data: await svc.setPortalSessionStatus(
+        request.body.companyId,
+        request.body.portal,
+        request.body.workerId,
+        request.body,
+      ),
+    };
+  });
+
+  app.post("/jobs/mark-waiting-otp", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        jobId: z.string().uuid(),
+        workerId: z.string().min(1),
+        stage: z.string().nullable().optional(),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({
+    data: await svc.markWaitingOtp(request.body.jobId, request.body.workerId, request.body.stage),
+  }));
+
+  app.post("/jobs/pause-waiting-input", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        jobId: z.string().uuid(),
+        workerId: z.string().min(1),
+        stage: z.string().min(1),
+        externalRentalDid: z.string().nullable().optional(),
+        result: z.unknown(),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    return {
+      data: await svc.pauseWaitingInput(request.body.jobId, request.body.workerId, {
+        stage: request.body.stage,
+        externalRentalDid: request.body.externalRentalDid,
+        result: request.body.result as object,
+      }),
+    };
+  });
+
+  app.get("/jobs/renter-otp/consume", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      querystring: z.object({ jobId: z.string().uuid(), workerId: z.string().min(1) }),
+      response: { 200: dataResponse(z.object({ code: z.string().nullable() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({
+    data: await svc.consumeRenterOtp(request.query.jobId, request.query.workerId),
+  }));
+
+  app.get("/contract-integration", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      querystring: z.object({ contractId: z.string().uuid(), workerId: z.string().min(1) }),
+      response: {
+        200: dataResponse(z.object({ externalRentalDid: z.string().nullable() })),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => ({ data: await svc.contractIntegration(request.query.contractId, request.query.workerId) }));
+
+  app.post("/ingest/observations", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        workerId: z.string().min(1),
+        companyId: z.number().int(),
+        portal: PortalKind,
+        syncKind: z.enum(["FINES", "SALIK"]),
+        observations: z.array(z.unknown()),
+        rejectedCount: z.number().int().optional(),
+      }),
+      response: {
+        200: dataResponse(
+          z.object({
+            created: z.number().optional(),
+            duplicated: z.number().optional(),
+            unmatched: z.number().optional(),
+            ambiguous: z.number().optional(),
+          }),
+        ),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    return {
+      data: await svc.ingestObservations(request.body.workerId, {
+        companyId: request.body.companyId,
+        portal: request.body.portal,
+        syncKind: request.body.syncKind,
+        observations: request.body.observations as import("src/modules/road-liabilities/road-liability.types").NormalizedRoadObservationInput[],
+        rejectedCount: request.body.rejectedCount,
+      }),
+    };
+  });
+
+  app.post("/login-otp/notify", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        workerId: z.string().min(1),
+        jobId: z.string().uuid(),
+        companyId: z.number().int(),
+        portal: PortalKind,
+        companyName: z.string().min(1),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({ data: await svc.notifyLoginOtp(request.body) }));
+
+  app.post("/login-otp/wait", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        companyId: z.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1),
+        timeoutMs: z.number().int().positive().max(25_000),
+        pollIntervalMs: z.number().int().positive().max(10_000),
+      }),
+      response: { 200: dataResponse(z.object({ code: z.string().nullable() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({
+    data: await svc.waitLoginOtp(
+      request.body.companyId,
+      request.body.portal,
+      request.body.workerId,
+      request.body.timeoutMs,
+      request.body.pollIntervalMs,
+    ),
+  }));
+
+  app.post("/login-otp/clear", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        companyId: z.number().int(),
+        portal: PortalKind,
+        workerId: z.string().min(1),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({
+    data: await svc.clearLoginOtpCode(request.body.companyId, request.body.portal, request.body.workerId),
+  }));
+
+  app.post("/fines-sync-error", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        companyId: z.number().int(),
+        kind: z.enum(["FINES", "SALIK"]),
+        errorCode: z.string().min(1),
+        workerId: z.string().min(1),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => ({
+    data: await svc.finesSyncError(
+      request.body.companyId,
+      request.body.kind,
+      request.body.errorCode,
+      request.body.workerId,
+    ),
+  }));
+
   app.post("/evidence", {
     schema: {
       tags: T,

@@ -14,4 +14,8 @@ if (process.env.RUN_INTEGRATION === "true") {
   process.env.NODE_ENV = process.env.NODE_ENV ?? "test";
   process.env.RATE_LIMIT_AUTH_MAX = process.env.RATE_LIMIT_AUTH_MAX ?? "10000";
   process.env.RATE_LIMIT_GLOBAL_MAX = process.env.RATE_LIMIT_GLOBAL_MAX ?? "100000";
+  process.env.TARS_SECRET_KEY =
+    process.env.TARS_SECRET_KEY?.trim() || "integration-test-tars-secret-key-32c";
+  process.env.TARS_PORTAL_DRY_RUN_DEFAULT =
+    process.env.TARS_PORTAL_DRY_RUN_DEFAULT?.trim() || "false";
 }

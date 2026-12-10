@@ -1,30 +1,23 @@
 import type { TarsPortalJob } from "@prisma/client";
 import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
-import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
 import { mapTarsFineRow, type ParsedTarsFineRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
-import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
+import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
 export async function runTarsFinesFlow(
   job: TarsPortalJob,
   ctx: PortalFlowContext,
 ): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
-  if (!ctx.app || !ctx.prisma) return { result: {}, errorCode: "NETWORK_ERROR" };
-  const accounts = createPortalAccountService(ctx.prisma);
-  const account = await accounts.getAccount(job.companyId, job.portal);
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   if (account.dryRun) return { result: { dryRun: true }, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
 
-  const company = await ctx.prisma.operatingCompany.findUniqueOrThrow({
-    where: { id: job.companyId },
-    select: { code: true },
-  });
   const payload = (job.payload ?? {}) as TarsFinesPullPayload;
-  const baseUrl = resolvePortalBaseUrl(company.code, payload.portalBaseUrl);
+  const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
   if (!baseUrl) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   const selectors = loadTarsSelectors();
   const storageStateJson = await ctx.transport.getSession(job.companyId, job.portal, ctx.workerId);
@@ -67,8 +60,7 @@ export async function runTarsFinesFlow(
       .map((row) => mapTarsFineRow(row))
       .filter((row): row is NonNullable<typeof row> => row != null);
 
-    const ingest = createTarsFinesIngestService(ctx.app);
-    const stats = await ingest.ingestObservations({
+    const stats = await ingestObservations(ctx, {
       companyId: job.companyId,
       portal: "TARS",
       syncKind: "FINES",

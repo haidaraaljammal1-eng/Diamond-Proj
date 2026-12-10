@@ -4,8 +4,8 @@ Backend foundation aligned with **official RTA/TARS documentation**. Diamond doe
 
 Module: `APP/backend/src/modules/integrations/tars/`. Prisma: `APP/backend/prisma/schema/tars.prisma`.
 
-Planned browser portal automation (flags, plate matching, worker) is documented in
-[tars-portal-foundation.md](./tars-portal-foundation.md). P1 does not change provider selection.
+Browser portal automation (worker, jobs, staff Retry/OTP) is documented in
+[tars-portal-foundation.md](./tars-portal-foundation.md). Live portal selectors and RTA HTTP API remain unverified; production uses `TarsUnconfiguredProvider` / `portal` provider per company config.
 
 ## 1. Diamond remains Source of Truth
 

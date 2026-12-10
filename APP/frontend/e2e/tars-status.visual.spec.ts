@@ -23,11 +23,17 @@ const SHOTS = "e2e/__screens__/tars";
 const expectLoaded = expect.configure({ timeout: 60_000 });
 
 async function login(page: Page, locale: "ar" | "en") {
+  const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
+    user?: { email?: string };
+  };
+  if (session.user?.email) return;
+
   await page.goto(`/${locale}/login`);
+  await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /دخول|login|sign in/i }).click();
-  await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 60_000 });
 }
 
 /**

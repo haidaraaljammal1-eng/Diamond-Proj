@@ -20,7 +20,7 @@ export type PortalFlowOutcome = {
 export type PortalFlowRunner = (job: TarsPortalJob, ctx: PortalFlowContext) => Promise<PortalFlowOutcome>;
 
 const registry: Partial<Record<TarsPortalJob["kind"], PortalFlowRunner>> = {
-  EGRESS_CHECK: (job) => runEgressCheckFlow(job),
+  EGRESS_CHECK: (job, ctx) => runEgressCheckFlow(job, ctx),
   LOGIN: runLoginFlow,
   PULL_SALIK: runSalikTripsFlow,
   PULL_FINES: runTarsFinesFlow,

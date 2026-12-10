@@ -1,5 +1,10 @@
+# TARS browser worker — UAE egress host or sidecar next to staging API.
+# Copy deploy/tars-worker.env.example → deploy/tars-worker.env and pass:
+#   docker compose --env-file tars-worker.env -f docker-compose.tars-worker.yml --profile remote-uae up -d
+# Recommended: separate UAE machine (office PC / UAE VPS). Contabo 8GB host runs API+OCR; budget ~5GB OCR + Chromium here.
 services:
   tars-worker-db:
+    profiles: ["colocated"]
     init: true
     image: ${TARS_WORKER_IMAGE:-diamond-tars-worker:latest}
     shm_size: 1gb
@@ -7,11 +12,10 @@ services:
     cpus: 1.5
     pids_limit: 512
     restart: unless-stopped
-    env_file:
-      - tars-worker.env
     environment:
       SCHEDULER_ENABLED: "false"
       TARS_WORKER_TRANSPORT: db
+      TARS_WORKER_STANDALONE: "false"
     volumes:
       - tars_evidence:/app/uploads/tars-evidence
     networks:
@@ -26,13 +30,11 @@ services:
     cpus: 1.5
     pids_limit: 512
     restart: unless-stopped
-    env_file:
-      - tars-worker.env
     environment:
       SCHEDULER_ENABLED: "false"
       TARS_WORKER_TRANSPORT: http
-    volumes:
-      - tars_evidence:/app/uploads/tars-evidence
+      TARS_WORKER_STANDALONE: "true"
+    # No DATABASE_URL — worker talks to Diamond API only (see tars-worker-runbook.md).
 
 volumes:
   tars_evidence:
@@ -40,3 +42,12 @@ volumes:
 networks:
   diamond-staging_default:
     external: true
+
+# Nginx on API host (snippet — see deploy/nginx/diamondofficecompany.conf):
+# location /api/v1/tars-worker/ {
+#   allow <UAE_WORKER_EGRESS_IP>;
+#   deny all;
+#   proxy_pass http://127.0.0.1:3000;
+#   proxy_set_header Authorization $http_authorization;
+#   proxy_set_header Idempotency-Key $http_idempotency_key;
+# }

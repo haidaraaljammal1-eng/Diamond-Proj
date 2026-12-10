@@ -24,7 +24,7 @@ export async function runSettleRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     );
     if (total) await page.locator(selector(selectors, "settleTotal")).fill(total);
     if (dryRun) {
-      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-settle-dry-${job.attempt}`);
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-settle-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
     }
     await clickSelector(page, selector(selectors, "settleRentalSubmit"));

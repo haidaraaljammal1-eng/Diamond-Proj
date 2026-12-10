@@ -3,8 +3,12 @@ import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager
 import { probeEgressCountry } from "src/tars-worker/browser/egress-check";
 import { captureEvidence } from "src/tars-worker/browser/evidence";
 import { humanPause } from "src/tars-worker/browser/pacing";
+import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
 
-export async function runEgressCheckFlow(job: TarsPortalJob): Promise<{
+export async function runEgressCheckFlow(
+  job: TarsPortalJob,
+  ctx: PortalFlowContext,
+): Promise<{
   result: Record<string, unknown>;
   evidenceKey?: string;
   errorCode?: string;
@@ -25,7 +29,7 @@ export async function runEgressCheckFlow(job: TarsPortalJob): Promise<{
     await humanPause();
     const probe = await probeEgressCountry(page, geoUrl);
     await page.goto(loginUrl || geoUrl, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => undefined);
-    const evidence = await captureEvidence(page, `${job.id}-egress-${job.attempt}`);
+    const evidence = await captureEvidence(page, `${job.id}-egress-${job.attempt}`, ctx);
     if (probe.blocked) {
       return { result: { countryCode: probe.countryCode }, evidenceKey: evidence.evidenceKey, errorCode: probe.errorCode ?? "EGRESS_BLOCKED" };
     }

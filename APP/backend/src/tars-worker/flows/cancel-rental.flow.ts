@@ -24,7 +24,7 @@ export async function runCancelRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     );
     if (contractNumber) await page.locator(selector(selectors, "contractNumber")).fill(contractNumber);
     if (dryRun) {
-      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-cancel-dry-${job.attempt}`);
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-cancel-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
     }
     await clickSelector(page, selector(selectors, "cancelRentalSubmit"));

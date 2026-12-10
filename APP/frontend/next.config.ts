@@ -71,6 +71,7 @@ const rbacE2eApiUrl =
     : undefined;
 
 const rbacE2eApiPort = process.env.RBAC_E2E_API_PORT?.trim();
+const isolatedStaffE2e = Boolean(rbacE2eApiPort);
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",
@@ -96,13 +97,46 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_UI: process.env.NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_UI,
     NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_BACKEND_ENABLED:
       process.env.NEXT_PUBLIC_FUNCTIONAL_RBAC_V2_BACKEND_ENABLED,
-    AUTH_SECRET: localAuthSecret,
-    AUTH_URL: readLocalDevEnvValue("AUTH_URL") ?? process.env.AUTH_URL,
-    AUTH_TRUST_HOST: readLocalDevEnvValue("AUTH_TRUST_HOST") ?? process.env.AUTH_TRUST_HOST,
+  ...(isolatedStaffE2e
+    ? {
+        RBAC_E2E_API_PORT: rbacE2eApiPort,
+        RBAC_E2E_API_PROXY: "true",
+        API_UPSTREAM_URL: process.env.API_UPSTREAM_URL,
+      }
+    : {}),
+    AUTH_SECRET: isolatedStaffE2e ? process.env.AUTH_SECRET : localAuthSecret,
+    AUTH_URL: isolatedStaffE2e
+      ? process.env.AUTH_URL
+      : readLocalDevEnvValue("AUTH_URL") ?? process.env.AUTH_URL,
+    AUTH_TRUST_HOST: isolatedStaffE2e
+      ? process.env.AUTH_TRUST_HOST
+      : readLocalDevEnvValue("AUTH_TRUST_HOST") ?? process.env.AUTH_TRUST_HOST,
   },
   experimental: {
     cpus: 1,
     workerThreads: false,
+  },
+  async headers() {
+    return [
+      {
+        source: "/dashboard/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800",
+          },
+        ],
+      },
+      {
+        source: "/diamond-logo.webp",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800",
+          },
+        ],
+      },
+    ];
   },
 };
 

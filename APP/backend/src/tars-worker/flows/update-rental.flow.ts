@@ -26,7 +26,7 @@ export async function runUpdateRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     if (endDate) await page.locator(selector(selectors, "rentalEndDate")).fill(endDate);
     if (amount) await page.locator(selector(selectors, "rentalAmount")).fill(amount);
     if (dryRun) {
-      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-update-dry-${job.attempt}`);
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-update-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
     }
     await clickSelector(page, selector(selectors, "updateRentalSubmit"));

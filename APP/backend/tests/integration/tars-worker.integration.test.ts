@@ -11,6 +11,7 @@ import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
 import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { buildWorkerDbApp, createDbWorkerTransport } from "src/tars-worker/transport/db.transport";
+import { createInjectHttpWorkerTransport } from "tests/helpers/worker-http-inject.transport";
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
@@ -109,6 +110,31 @@ if (!RUN) {
       fake.setMode("normal");
     });
 
+    test("http API transport runs EGRESS_CHECK (runner without worker DB)", async () => {
+      await resetCompanyPortalJobs(app, companyIdNum);
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "EGRESS_CHECK",
+        dedupeKey: `EGRESS-HTTP:${Date.now()}`,
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      const runner = createWorkerRunner({
+        transport: createInjectHttpWorkerTransport(app, workerKey),
+        workerId: `${workerId}-http-egress`,
+      });
+      assert.equal(await runner.runOnce(), true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "SUCCEEDED");
+      assert.ok(row.evidenceKey);
+      const evidenceHtml = readFileSync(
+        path.join(process.env.FILE_STORAGE_DIR!, "tars-evidence", row.evidenceKey!, "page.html"),
+        "utf8",
+      );
+      assert.match(evidenceHtml, /value="\*\*\*"/);
+    });
+
     test("http worker routes via inject (claim idempotent)", async () => {
       await resetCompanyPortalJobs(app, companyIdNum);
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
@@ -195,6 +221,7 @@ if (!RUN) {
         },
       });
       assert.equal(release.statusCode, 200, release.body);
+      await resetCompanyPortalJobs(app, companyIdNum);
     });
 
     test("remote worker HTTP can run lifecycle and fines cycles", async () => {
@@ -219,6 +246,9 @@ if (!RUN) {
         payload: {},
       });
       assert.equal(fines.statusCode, 200, fines.body);
+      await resetCompanyPortalJobs(app, companyIdNum);
+      delete process.env.TARS_PORTAL_ENABLED;
+      delete process.env.TARS_PORTAL_FINES_ENABLED;
     });
   });
 }

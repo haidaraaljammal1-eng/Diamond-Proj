@@ -7,20 +7,21 @@ import type { ApiErrorResponse, ApiResponse } from "./types";
 export async function getStaffAccessToken(): Promise<string | undefined> {
   if (typeof window === "undefined") return undefined;
   try {
-    const { getSession } = await import("next-auth/react");
-    const hydrated = await getSession();
-    if (hydrated?.accessToken) return hydrated.accessToken;
-  } catch {
-    /* fall through to /api/auth/session */
-  }
-  try {
     const response = await fetch("/api/auth/session", {
       credentials: "include",
       cache: "no-store",
     });
-    if (!response.ok) return undefined;
-    const session = (await response.json()) as { accessToken?: string } | null;
-    return session?.accessToken;
+    if (response.ok) {
+      const session = (await response.json()) as { accessToken?: string } | null;
+      if (session?.accessToken) return session.accessToken;
+    }
+  } catch {
+    /* fall through to NextAuth client cache */
+  }
+  try {
+    const { getSession } = await import("next-auth/react");
+    const hydrated = await getSession();
+    return hydrated?.accessToken;
   } catch {
     return undefined;
   }

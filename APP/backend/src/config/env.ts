@@ -34,7 +34,9 @@ const EnvSchema = z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
 
-    DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+    DATABASE_URL: z.string().optional().default(""),
+    /** True on the UAE worker container (no local Postgres). Allows empty DATABASE_URL when transport=http. */
+    TARS_WORKER_STANDALONE: envBool(false),
 
     JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 chars"),
     JWT_REFRESH_SECRET: z
@@ -395,6 +397,14 @@ const EnvSchema = z
         code: "custom",
         path: ["WHAPI_TOKEN"],
         message: "WHAPI_TOKEN still uses the example placeholder value in production",
+      });
+    }
+    const workerHttpOnly = val.TARS_WORKER_STANDALONE && val.TARS_WORKER_TRANSPORT === "http";
+    if (!workerHttpOnly && !val.DATABASE_URL?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["DATABASE_URL"],
+        message: "DATABASE_URL is required unless TARS_WORKER_STANDALONE=true with TARS_WORKER_TRANSPORT=http",
       });
     }
   });

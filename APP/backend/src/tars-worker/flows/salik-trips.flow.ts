@@ -2,13 +2,12 @@ import type { TarsPortalJob } from "@prisma/client";
 import { Readable } from "node:stream";
 import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
-import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
 import { mapSalikTripRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 import { parseSalikExcelBuffer } from "src/modules/integrations/tars-portal/fines/salik-excel.parser";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
-import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
+import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadSalikSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
 async function readDownloadBuffer(download: import("playwright").Download): Promise<Buffer> {
@@ -25,18 +24,12 @@ export async function runSalikTripsFlow(
   job: TarsPortalJob,
   ctx: PortalFlowContext,
 ): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
-  if (!ctx.app || !ctx.prisma) return { result: {}, errorCode: "NETWORK_ERROR" };
-  const accounts = createPortalAccountService(ctx.prisma);
-  const account = await accounts.getAccount(job.companyId, job.portal);
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   if (account.dryRun) return { result: { dryRun: true }, errorCode: TarsPortalErrorCode.TARS_DRY_RUN };
 
-  const company = await ctx.prisma.operatingCompany.findUniqueOrThrow({
-    where: { id: job.companyId },
-    select: { code: true },
-  });
   const payload = (job.payload ?? {}) as TarsFinesPullPayload;
-  const baseUrl = resolvePortalBaseUrl(company.code, payload.portalBaseUrl);
+  const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
   if (!baseUrl) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
 
   const selectors = loadSalikSelectors();
@@ -63,8 +56,7 @@ export async function runSalikTripsFlow(
     const observations = parsed.rows
       .map((row) => mapSalikTripRow(row))
       .filter((row): row is NonNullable<typeof row> => row != null);
-    const ingest = createTarsFinesIngestService(ctx.app);
-    const stats = await ingest.ingestObservations({
+    const stats = await ingestObservations(ctx, {
       companyId: job.companyId,
       portal: "SALIK",
       syncKind: "SALIK",

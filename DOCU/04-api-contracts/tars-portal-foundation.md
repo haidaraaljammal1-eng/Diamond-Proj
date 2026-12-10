@@ -1,49 +1,77 @@
-# TARS portal foundation (P1)
+# TARS portal foundation (browser worker)
 
-P1 adds plate parsing and secondary matching plus inactive configuration only.
-It does not implement browser automation, a provider, a worker, routes, schema,
-credentials, account persistence, or changes to contract/signing behaviour.
-See [official integration](./tars-integration.md) for current provider behavior.
+Portal automation sits beside the official `TarsProvider` HTTP adapter. Contract lifecycle stays Diamond-authoritative; portal jobs mirror `TarsOperation` rows. See [tars-integration.md](./tars-integration.md), [tars-api-scope-matrix.md](./tars-api-scope-matrix.md), [tars-worker-runbook.md](../00-system-overview/tars-worker-runbook.md).
 
-## Plate identity
+## Architecture
 
-Existing ID/exact matches keep their precedence and behavior. The secondary
-lookup parses UAE emirate aliases, formatting separators and Arabic digits.
-Code + number must identify one vehicle without contradictory known emirates.
-Number-only fallback requires uniqueness fleet-wide. Ambiguous rows remain
-unmatched. Stored plate text is retained for matched fallback fingerprints.
-Unrecognized/custom values are not used for secondary matching. Leading zeroes
-are retained. The fleet scan selects only id and plate number; no writes/migration.
-Category is not currently represented in vehicle identity; verify portal semantics
-before enabling ingestion. The existing exact-match precedence is unchanged.
+```
+Diamond API (Postgres)
+  ├─ enqueue TarsPortalJob + TarsOperation (lifecycle poller / fines poller / staff retry)
+  ├─ staff routes: renter OTP, retry, SSE, evidence read (tars.manage)
+  └─ /api/v1/tars-worker/*  (scope tars.worker, API key, optional IP allow-list)
 
-## Inactive configuration
+Worker process (Playwright)
+  ├─ transport db  → claim/complete via Prisma (colocated)
+  └─ transport http → claim/complete/session/ingest/evidence via worker API (UAE host, no DB)
+```
 
-| Variable | Default |
-|---|---|
-| TARS_PORTAL_ENABLED | false |
-| TARS_PORTAL_REQUIRE_RENTER_OTP | false |
-| TARS_PORTAL_FINES_ENABLED | false |
-| TARS_PORTAL_DRY_RUN_DEFAULT | true |
-| TARS_PORTAL_PROXY_URL | empty (secret-bearing, do not log) |
-| TARS_EGRESS_EXPECT_COUNTRY | AE |
-| TARS_WORKER_TRANSPORT | db |
-| TARS_WORKER_API_URL | empty, HTTPS when supplied |
-| TARS_WORKER_API_KEY | empty (secret) |
-| TARS_WORKER_CONCURRENCY | 1 |
-| TARS_SECRET_KEY | empty, min 32 characters when enabled |
+## Job kinds and states
 
-No account can be active in P1. Future dry run stops before final submit and
-must not record successful external execution. No actual dry-run worker exists yet.
+```
+QUEUED → RUNNING → SUCCEEDED | FAILED | WAITING_INPUT | WAITING_OTP
+                  └─ retry ──→ QUEUED (attempt++, dedupe keys unchanged)
+```
 
-## Planned integration (not implemented)
+| Kind | Portal | Hook |
+|------|--------|------|
+| `LOGIN` | TARS/SALIK | Session + staff OTP handoff |
+| `EGRESS_CHECK` | TARS | Geo probe + evidence |
+| `CREATE_RENTAL` | TARS | Two-phase: **OPEN** (shell DID) → **ATTACH_RENTER** + renter OTP |
+| `UPDATE_RENTAL` | TARS | Signed/active updates |
+| `RETURN_RENTAL` | TARS | Car-In custody |
+| `SETTLE_RENTAL` | TARS | Close/settle |
+| `CANCEL_RENTAL` | TARS | Pending request delete after CREATE succeeded |
+| `PULL_FINES` | TARS | Ticket rows → road liabilities |
+| `PULL_SALIK` | SALIK | Excel export → road liabilities |
 
-Keep `TarsProvider` swappable and company-scoped. A later state-derived poller
-will detect active rental links, open a rental and attach renter/licence details
-when available, or wait if the portal requires those details upfront. Renewal,
-return and close map to update, return and settle respectively. Cancellation
-needs a durable job before the pending-contract deletion. No TARS states are
-added to the contract lifecycle. Fines and tolls will enter the existing road
-observation ingestion and use custody attribution. The remote UAE worker will
-use a scoped TLS API; Postgres stays private. Selectors remain unknown pending
-screenshots; verify portal permission and login behavior before live use.
+Dry-run: account `dryRun` or `TARS_PORTAL_DRY_RUN_DEFAULT` stops before final submit; terminal `TARS_DRY_RUN` + `evidenceKey`.
+
+## Flags
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `TARS_PORTAL_ENABLED` | false | Kill switch |
+| `TARS_PORTAL_FINES_ENABLED` | false | Salik/fines pollers |
+| `TARS_PORTAL_DRY_RUN_DEFAULT` | true | Global dry-run unless account overrides |
+| `TARS_PORTAL_REQUIRE_RENTER_OTP` | false | Signing gate + staff-assisted OTP UX |
+| `TARS_WORKER_TRANSPORT` | db | `http` on UAE worker |
+| `TARS_WORKER_STANDALONE` | false | true + http ⇒ no `DATABASE_URL` |
+| `TARS_WORKER_API_URL` / `TARS_WORKER_API_KEY` | empty | Remote worker |
+| `TARS_WORKER_API_IP_ALLOWLIST` | empty | API-side IP guard |
+| `TARS_SECRET_KEY` | empty | Encrypt portal secrets (32+ when enabled) |
+| `TARS_PORTAL_PROXY_URL` | empty | UAE proxy egress |
+| `TARS_EGRESS_EXPECT_COUNTRY` | AE | Egress check |
+
+## Provider modes
+
+| Mode | `TarsProvider` | Portal worker |
+|------|----------------|---------------|
+| Unconfigured | `TARS_NOT_CONFIGURED` | Jobs not enqueued when account disabled |
+| Official HTTP API | Future `TarsHttpProvider` per company | Optional; same operation keys |
+| Portal (implemented) | `name=portal`, staff-assisted OTP state | Playwright jobs + fake portal tests |
+
+## Staff / public hook points
+
+- Lifecycle poller enqueues CREATE/UPDATE/RETURN/SETTLE from contract state (electronic + cash).
+- `DELETE` pending rental after CREATE success → `CANCEL_RENTAL` (no contract FK).
+- Staff `POST …/operations/:type/retry` with idempotency.
+- Renter OTP: staff verify stores encrypted OTP on job payload for ATTACH phase.
+- Fines/Salik: scheduled `PULL_*` jobs; ingest via road-liability pipeline (TARS vs RTA `sourceKey` dedupe).
+
+## Plate identity (P1)
+
+Secondary UAE plate parsing for fines matching — unchanged; see git history in this file’s P1 section in CHANGELOG.
+
+## Selectors
+
+All live selectors are **placeholders** until RTA/TARS screenshots validate `TARS_PORTAL_SELECTORS_FILE`.
