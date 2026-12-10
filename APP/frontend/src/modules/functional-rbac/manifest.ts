@@ -19,6 +19,7 @@ export const FUNCTIONAL_PAGE_ORDER: readonly FunctionalPageId[] = [
   "whatsapp",
   "users",
   "roles",
+  "tars-portal",
 ];
 
 function def(
@@ -311,6 +312,14 @@ export const FUNCTIONAL_CAPABILITY_REGISTRY: readonly FunctionalCapabilityDefini
       pageModel: "parent_child",
       parentKey: FN.roles.viewPage,
       labels: { ar: "إدارة صلاحيات الأدوار", en: "Manage Role Permissions" },
+    }),
+    def({
+      key: FN.tarsPortal.full,
+      pageId: "tars-portal",
+      kind: "page_full_control",
+      pageModel: "single_full_control",
+      parentKey: null,
+      labels: { ar: "بوابة تارس", en: "TARS Portal" },
     }),
   ];
 

@@ -13,6 +13,7 @@ const PATH_TO_PAGE: Record<string, FunctionalPageId> = {
   "/whatsapp": "whatsapp",
   "/team": "users",
   "/roles": "roles",
+  "/integrations/tars": "tars-portal",
 };
 
 export function resolveFunctionalPageIdFromPath(pathWithoutLocale: string): FunctionalPageId | null {

@@ -37,11 +37,13 @@ export function startFakeTarsPortal(): Promise<FakeTarsPortalServer> {
     const file =
       url === "/otp"
         ? "otp.html"
-        : url === "/contract"
-          ? "contract-form.html"
-          : url === "/fines"
-            ? "fines.html"
-            : "login.html";
+        : url === "/home"
+          ? "home.html"
+          : url === "/contract"
+            ? "contract-form.html"
+            : url === "/fines"
+              ? "fines.html"
+              : "login.html";
     const html = readFileSync(path.join(pagesDir, file), "utf8");
     res.writeHead(200, { "content-type": "text/html" });
     res.end(mode === "ui-changed" ? "<html><body>changed</body></html>" : html);

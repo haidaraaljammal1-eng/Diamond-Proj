@@ -142,6 +142,35 @@ export function createPortalAccountService(prisma: Db) {
     return decryptTarsPortalPayload(row.sessionStateEncrypted);
   }
 
+  async function setSessionStatus(
+    companyId: number,
+    portal: TarsPortalKind,
+    patch: {
+      sessionStatus: TarsPortalSessionStatus;
+      lastFailureCode?: string | null;
+      sessionExpiresAt?: Date | null;
+      lastLoginAt?: Date | null;
+    },
+  ): Promise<void> {
+    await prisma.tarsPortalAccount.update({
+      where: { companyId_portal: { companyId, portal } },
+      data: {
+        sessionStatus: patch.sessionStatus,
+        ...(patch.lastFailureCode !== undefined ? { lastFailureCode: patch.lastFailureCode } : {}),
+        ...(patch.sessionExpiresAt !== undefined ? { sessionExpiresAt: patch.sessionExpiresAt } : {}),
+        ...(patch.lastLoginAt !== undefined ? { lastLoginAt: patch.lastLoginAt } : {}),
+      },
+    });
+  }
+
+  async function listAccounts(companyIds?: number[]): Promise<TarsPortalAccountDto[]> {
+    const rows = await prisma.tarsPortalAccount.findMany({
+      where: companyIds?.length ? { companyId: { in: companyIds } } : undefined,
+      orderBy: [{ companyId: "asc" }, { portal: "asc" }],
+    });
+    return rows.map(toDto);
+  }
+
   return {
     getAccount,
     upsertAccount,
@@ -149,6 +178,8 @@ export function createPortalAccountService(prisma: Db) {
     getCredentials,
     saveSession,
     loadSession,
+    setSessionStatus,
+    listAccounts,
     toDto,
   };
 }

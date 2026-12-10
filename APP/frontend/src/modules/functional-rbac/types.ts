@@ -10,7 +10,8 @@ export type FunctionalPageId =
   | "contracts"
   | "whatsapp"
   | "users"
-  | "roles";
+  | "roles"
+  | "tars-portal";
 
 export type FunctionalCapabilityKind =
   | "page_full_control"

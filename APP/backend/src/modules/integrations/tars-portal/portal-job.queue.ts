@@ -159,8 +159,20 @@ export function createPortalJobQueue(prisma: PrismaClient) {
   async function heartbeat(jobId: string, workerId: string): Promise<boolean> {
     const now = new Date();
     const result = await prisma.tarsPortalJob.updateMany({
-      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+      where: {
+        id: jobId,
+        lockedBy: workerId,
+        status: { in: ["RUNNING", "WAITING_OTP"] },
+      },
       data: { heartbeatAt: now },
+    });
+    return result.count > 0;
+  }
+
+  async function markWaitingOtp(jobId: string, workerId: string): Promise<boolean> {
+    const result = await prisma.tarsPortalJob.updateMany({
+      where: { id: jobId, lockedBy: workerId, status: "RUNNING" },
+      data: { status: "WAITING_OTP" },
     });
     return result.count > 0;
   }
@@ -176,7 +188,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
-        status: "RUNNING",
+        status: { in: ["RUNNING", "WAITING_OTP"] },
         attempt: expectedAttempt,
       },
     });
@@ -205,7 +217,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
-        status: "RUNNING",
+        status: { in: ["RUNNING", "WAITING_OTP"] },
         attempt: expectedAttempt,
       },
     });
@@ -235,5 +247,5 @@ export function createPortalJobQueue(prisma: PrismaClient) {
     });
   }
 
-  return { enqueue, claimNext, heartbeat, complete, fail, releaseStaleJobs };
+  return { enqueue, claimNext, heartbeat, markWaitingOtp, complete, fail, releaseStaleJobs };
 }

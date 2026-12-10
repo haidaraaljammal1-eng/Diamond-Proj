@@ -1,13 +1,4 @@
 {
-  "Foundation": {
-    "title": "Diamond Rent Car Foundation",
-    "description": "The frontend foundation is ready for pages built against system contracts.",
-    "language": "English",
-    "architecture": "Page ← Hook ← Store ← API",
-    "checkBackend": "Check backend connection",
-    "checking": "Checking...",
-    "backend": "Backend: {status}"
-  },
   "Login": {
     "title": "Welcome to Diamond Rent Car",
     "email": "Email",
@@ -36,7 +27,47 @@
     "contracts": "Contracts",
     "chats": "WhatsApp",
     "team": "Staff",
-    "roles": "Roles & permissions"
+    "roles": "Roles & permissions",
+    "tarsPortal": "TARS portal"
+  },
+  "TarsSession": {
+    "loading": "Loading portal sessions…",
+    "error": { "load": "Could not load TARS portal sessions." },
+    "page": {
+      "title": "TARS & Salik portal accounts",
+      "enabled": "Enabled",
+      "dryRun": "Dry run",
+      "username": "Username",
+      "notSet": "Not configured",
+      "setCredentials": "Set credentials",
+      "credentialsDialog": "Portal credentials",
+      "save": "Save",
+      "loginNow": "Log in now"
+    },
+    "status": {
+      "NOT_CONFIGURED": "Not configured",
+      "LOGGED_OUT": "Logged out",
+      "LOGGING_IN": "Logging in",
+      "WAITING_OTP": "Waiting for OTP",
+      "ACTIVE": "Active",
+      "ERROR": "Error"
+    },
+    "banner": {
+      "title": "{company} · {portal}",
+      "action": "Open portal sessions",
+      "status": {
+        "WAITING_OTP": "Staff OTP is required to finish login.",
+        "ERROR": "Portal login failed — review and retry.",
+        "LOGGED_OUT": "Portal session is logged out."
+      }
+    },
+    "otp": {
+      "title": "Enter portal login OTP",
+      "inputLabel": "One-time code",
+      "submit": "Submit OTP",
+      "countdown": "Code expires in {seconds}s",
+      "error": "Could not submit the OTP. Try again."
+    }
   },
   "Shell": {
     "brand": "DIAMOND",
@@ -60,6 +91,7 @@
     "breadcrumbHome": "Home",
     "logout": "Log out",
     "logoutBusy": "Logging out...",
+    "logoutFailed": "Server session is still active",
     "onlineStatus": "Online now",
     "notificationsLabel": "Notifications",
     "notificationsMarkAllRead": "Mark all as read",

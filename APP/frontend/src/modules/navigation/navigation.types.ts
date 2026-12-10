@@ -30,7 +30,8 @@ export type NavigationTranslationKey =
   | "chats"
   | "admin"
   | "team"
-  | "roles";
+  | "roles"
+  | "tarsPortal";
 
 export type NavigationItemType = "link" | "action";
 

@@ -15,14 +15,15 @@ async function main(): Promise<void> {
   const concurrency = config.concurrency;
   let stopping = false;
 
+  const dbApp = config.transport === "http" ? null : await buildWorkerDbApp();
   const transport =
-    config.transport === "http"
-      ? createHttpWorkerTransport()
-      : createDbWorkerTransport(await buildWorkerDbApp());
+    config.transport === "http" ? createHttpWorkerTransport() : createDbWorkerTransport(dbApp!);
 
   const runner = createWorkerRunner({
     transport,
     workerId,
+    prisma: dbApp?.prisma,
+    notify: dbApp?.notify,
     log: (msg, meta) => {
       process.stdout.write(`${JSON.stringify({ msg, workerId, ...meta })}\n`);
     },

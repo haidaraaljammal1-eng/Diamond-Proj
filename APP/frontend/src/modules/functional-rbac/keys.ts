@@ -59,6 +59,9 @@ export const FN = {
     createEdit: "diamond.fn.roles.create_edit",
     managePermissions: "diamond.fn.roles.manage_permissions",
   },
+  tarsPortal: {
+    full: "diamond.fn.tars_portal.full",
+  },
 } as const;
 
 export type FunctionalCapabilityKey =
@@ -73,7 +76,8 @@ export type FunctionalCapabilityKey =
   | (typeof FN.contracts)[keyof typeof FN.contracts]
   | (typeof FN.whatsapp)[keyof typeof FN.whatsapp]
   | (typeof FN.users)[keyof typeof FN.users]
-  | (typeof FN.roles)[keyof typeof FN.roles];
+  | (typeof FN.roles)[keyof typeof FN.roles]
+  | (typeof FN.tarsPortal)[keyof typeof FN.tarsPortal];
 
 export const ALL_FUNCTIONAL_CAPABILITY_KEYS: readonly FunctionalCapabilityKey[] =
   Object.values(FN).flatMap((group) => Object.values(group)) as FunctionalCapabilityKey[];

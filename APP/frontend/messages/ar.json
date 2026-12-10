@@ -1,13 +1,4 @@
 {
-  "Foundation": {
-    "title": "أساس Diamond Rent Car",
-    "description": "بنية الواجهة جاهزة لبناء الصفحات وفق عقود النظام.",
-    "language": "العربية",
-    "architecture": "صفحة ← Hook ← Store ← API",
-    "checkBackend": "فحص اتصال Backend",
-    "checking": "جارٍ الفحص...",
-    "backend": "Backend: {status}"
-  },
   "Login": {
     "title": "أهلاً وسهلاً في مكتب Diamond",
     "email": "اسم المستخدم",
@@ -36,7 +27,47 @@
     "contracts": "العقود",
     "chats": "واتساب",
     "team": "الموظفون",
-    "roles": "الأدوار والصلاحيات"
+    "roles": "الأدوار والصلاحيات",
+    "tarsPortal": "بوابة تارس"
+  },
+  "TarsSession": {
+    "loading": "جارٍ تحميل جلسات البوابة…",
+    "error": { "load": "تعذّر تحميل جلسات بوابة تارس." },
+    "page": {
+      "title": "حسابات بوابة تارس وسالك",
+      "enabled": "مفعّل",
+      "dryRun": "تجربة بدون تنفيذ",
+      "username": "اسم المستخدم",
+      "notSet": "غير مهيأ",
+      "setCredentials": "تعيين بيانات الدخول",
+      "credentialsDialog": "بيانات دخول البوابة",
+      "save": "حفظ",
+      "loginNow": "تسجيل الدخول الآن"
+    },
+    "status": {
+      "NOT_CONFIGURED": "غير مهيأ",
+      "LOGGED_OUT": "غير مسجّل",
+      "LOGGING_IN": "جارٍ تسجيل الدخول",
+      "WAITING_OTP": "بانتظار رمز OTP",
+      "ACTIVE": "نشط",
+      "ERROR": "خطأ"
+    },
+    "banner": {
+      "title": "{company} · {portal}",
+      "action": "فتح جلسات البوابة",
+      "status": {
+        "WAITING_OTP": "يلزم إدخال رمز OTP لإكمال تسجيل الدخول.",
+        "ERROR": "فشل تسجيل الدخول — راجع الحساب وأعد المحاولة.",
+        "LOGGED_OUT": "جلسة البوابة غير مسجّلة."
+      }
+    },
+    "otp": {
+      "title": "أدخل رمز OTP لتسجيل الدخول",
+      "inputLabel": "الرمز لمرة واحدة",
+      "submit": "إرسال الرمز",
+      "countdown": "ينتهي الرمز خلال {seconds} ث",
+      "error": "تعذّر إرسال الرمز. حاول مرة أخرى."
+    }
   },
   "Shell": {
     "brand": "DIAMOND",
@@ -60,6 +91,7 @@
     "breadcrumbHome": "الرئيسية",
     "logout": "تسجيل الخروج",
     "logoutBusy": "جارٍ تسجيل الخروج...",
+    "logoutFailed": "جلسة الخادم ما زالت قائمة",
     "onlineStatus": "متصل الآن",
     "notificationsLabel": "الإشعارات",
     "notificationsMarkAllRead": "تحديد الكل كمقروء",

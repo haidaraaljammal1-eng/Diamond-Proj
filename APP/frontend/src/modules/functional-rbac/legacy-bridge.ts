@@ -27,4 +27,5 @@ export const LEGACY_PAGE_PERMISSIONS: Record<FunctionalPageId, readonly string[]
   whatsapp: WHATSAPP_PAGE_PERMISSIONS,
   users: USERS_PAGE_PERMISSIONS,
   roles: ROLES_PAGE_PERMISSIONS,
+  "tars-portal": ["tars.operate", "tars.manage"],
 };

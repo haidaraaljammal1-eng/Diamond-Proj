@@ -2,33 +2,23 @@
 
 ## Branch / constraints
 
-- `feat/tars-portal-foundation`; integration `haidara_test`; P5+ (real portal flows) not started
+- `feat/tars-portal-foundation`; integration `haidara_test`; P6+ not started; Docker smoke deferred to P8
 
-## P1–P2 (done)
+## P4 (done) — `tars-worker`
 
-Plate/match; portal persistence/queue/RBAC (`d4e5066`, audit `3f841f8`).
+Playwright worker (`809114f` + audit `38fb0ba`): db/http transports, `EGRESS_CHECK`, worker HTTP API, fake portal fixture, deploy artifacts.
 
-## P3 (done) — base `93d0af8`, audit `a080615`
+## P5 (done) — login + staff OTP handoff
 
-| Item | Detail |
+| Area | Detail |
 |------|--------|
-| Provider + cycle | `PortalTarsProvider`; `runTarsCycle` exported (scheduler optional) |
-| CREATE phases | OPEN enqueue; `promoteOpenCreateToAttach` when mapper complete |
-| Guards | dedupe job/op; renewal_not_applied; ordering; ELITE isolation |
+| Worker | `flows/login.flow.ts` (TARS/Salik selectors, session reuse, OTP poll via `StaffHandoffOtpSource`, notify `tars.login_otp_required` + Pushover) |
+| Staff API | `/integrations/tars/*` — sessions, login enqueue, OTP submit (encrypted 3m TTL, audit without code), SSE stream (2s DB poll), accounts CRUD hints-only |
+| Frontend | `modules/tars-session` — banner, OTP card, integrations page, SSE + 3s poll fallback, AR/EN |
+| Tests | `tars-worker-login.integration.test.ts` (fake portal); unit OTP/evidence; store + Playwright visual (mocked API) |
 
-Tests: lifecycle cycle 3/3; portal provider 2/2; `tars-integration` lifecycle isolation portal off.
+Selectors remain `PLACEHOLDER_PENDING_SCREENSHOTS` in repo; fake portal tests use `TARS_PORTAL_SELECTORS_FILE`.
 
-## P4 (done) — `tars-worker` base `809114f`, audit fixes after
+## Next (P6)
 
-| Item | Detail |
-|------|--------|
-| Process | `APP/backend/src/tars-worker/` — graceful shutdown, db/http transports, per-company BrowserContext, `EGRESS_CHECK` only |
-| HTTP API | `/api/v1/tars-worker/*`; `tars.worker` scope + optional IP allowlist; complete/fail gated by `attempt`; secrets/session require active lease or `RUNNING` job + `workerId` |
-| Fake portal | `tests/fixtures/fake-tars-portal/` only — no real TARS/Salik |
-| Deploy | `Dockerfile.worker` (Playwright 1.63.0), compose `mem_limit: 1536m`, `shm_size: 1gb` |
-
-Tests: unit selectors/retry/pacing/evidence; integration worker + queue; audit runs `build`, `build:worker`, ESLint, Docker dist smoke.
-
-## Next (P5)
-
-Real LOGIN and portal flows — not started.
+Portal rental flows (CREATE/UPDATE/etc.) — not started.

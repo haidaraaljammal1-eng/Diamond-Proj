@@ -1,11 +1,17 @@
-import type { Prisma, TarsPortalJob } from "@prisma/client";
+import type { Prisma, PrismaClient, TarsPortalJob } from "@prisma/client";
 import { runFlowForJob } from "src/tars-worker/flows";
+import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
 import { classifyPortalJobError } from "src/tars-worker/retry";
 import type { TarsWorkerTransport } from "src/tars-worker/transport/transport";
+import type { NotifyService } from "src/plugins/notifications";
+import type { LoginOtpSource } from "src/tars-worker/login-otp-source";
 
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
   workerId: string;
+  prisma?: PrismaClient;
+  notify?: NotifyService;
+  otpSource?: LoginOtpSource;
   log?: (msg: string, meta?: Record<string, unknown>) => void;
 }
 
@@ -20,7 +26,14 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
     }
 
     try {
-      const outcome = await runFlowForJob(job);
+      const flowCtx: PortalFlowContext = {
+        transport: opts.transport,
+        workerId: opts.workerId,
+        prisma: opts.prisma,
+        notify: opts.notify,
+        otpSource: opts.otpSource,
+      };
+      const outcome = await runFlowForJob(job, flowCtx);
       if (outcome.errorCode) {
         const retry = classifyPortalJobError(outcome.errorCode) === "retry";
         await opts.transport.fail({

@@ -1,0 +1,7 @@
+{
+  "loginUsername": "[data-testid=login-username]",
+  "loginPassword": "[data-testid=login-password]",
+  "loginSubmit": "[data-testid=login-submit]",
+  "otpInput": "[data-testid=otp-input]",
+  "otpSubmit": "[data-testid=otp-submit]"
+}

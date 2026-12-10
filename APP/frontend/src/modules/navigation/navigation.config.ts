@@ -146,6 +146,15 @@ export const navigationConfig: NavigationConfig = [
         permissions: [...ROLES_PAGE_PERMISSIONS],
         functionalPageId: "roles",
       },
+      {
+        key: "tarsPortal",
+        type: "link",
+        labelKey: "tarsPortal",
+        href: "/integrations/tars",
+        icon: "roles",
+        permissions: ["tars.operate", "tars.manage"],
+        functionalPageId: "tars-portal",
+      },
     ],
   },
 ];

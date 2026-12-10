@@ -1,0 +1,76 @@
+import { env } from "@/config/env";
+import type { TarsSessionRow } from "../types/tars-session.types";
+
+export interface TarsRealtimeHandlers {
+  onSessions: (rows: TarsSessionRow[]) => void;
+  onStatus: (status: "connected" | "polling" | "error") => void;
+}
+
+const PATH = "/integrations/tars/sessions/stream";
+
+async function accessToken(): Promise<string | undefined> {
+  if (typeof window === "undefined") return undefined;
+  const { getSession } = await import("next-auth/react");
+  return (await getSession())?.accessToken;
+}
+
+export class TarsRealtimeClient {
+  private handlers = new Set<TarsRealtimeHandlers>();
+  private abort: AbortController | null = null;
+
+  addHandler(handler: TarsRealtimeHandlers): () => void {
+    this.handlers.add(handler);
+    if (!this.abort) void this.connect();
+    return () => {
+      this.handlers.delete(handler);
+      if (this.handlers.size === 0) {
+        this.abort?.abort();
+        this.abort = null;
+      }
+    };
+  }
+
+  private async connect(): Promise<void> {
+    const token = await accessToken();
+    if (!token) return;
+    this.abort = new AbortController();
+    try {
+      const response = await fetch(`${env.apiUrl.replace(/\/$/, "")}${PATH}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+        signal: this.abort.signal,
+      });
+      if (!response.ok || !response.body) throw new Error("sse failed");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      this.emitStatus("connected");
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop() ?? "";
+        for (const chunk of parts) {
+          const dataLine = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!dataLine) continue;
+          const json = dataLine.slice(6);
+          try {
+            this.emitSessions(JSON.parse(json) as TarsSessionRow[]);
+          } catch {
+            // ignore malformed frames
+          }
+        }
+      }
+    } catch {
+      this.emitStatus("polling");
+    }
+  }
+
+  private emitSessions(rows: TarsSessionRow[]): void {
+    for (const h of this.handlers) h.onSessions(rows);
+  }
+
+  private emitStatus(status: "connected" | "polling" | "error"): void {
+    for (const h of this.handlers) h.onStatus(status);
+  }
+}
