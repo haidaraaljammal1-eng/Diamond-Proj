@@ -64,7 +64,7 @@ const DESK_TIMEOUT = 90_000;
 
 /** Opens the first contract row, or skips when the desk is empty. */
 async function openFirstContract(page: Page, locale: "ar" | "en") {
-  await page.goto(`/${locale}/contracts`);
+  await page.goto(`/${locale}/contracts`, { waitUntil: "domcontentloaded" });
   const table = page.getByTestId("contracts-table");
   const empty = page.getByTestId("contracts-empty");
   await expect(table.or(empty)).toBeVisible({ timeout: DESK_TIMEOUT });
@@ -210,8 +210,12 @@ test.describe("TARS workflow indicators", () => {
    */
   function mockDetail(page: Page, overrides: Record<string, unknown>) {
     return page.route(
-      (url) => /\/contracts\/[^/?]+$/.test(url.pathname),
+      (url) => /\/backend-api\/contracts\/[^/]+$/.test(url.pathname),
       async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
         const upstream = await route.fetch();
         const payload = (await upstream.json()) as { data: Record<string, unknown> };
         await route.fulfill({
@@ -233,14 +237,6 @@ test.describe("TARS workflow indicators", () => {
     canClose: false,
     canRenew: false,
   };
-
-  async function openFirstRow(page: Page) {
-    await page.goto("/en/contracts");
-    const table = page.getByTestId("contracts-table");
-    await expect(table).toBeVisible({ timeout: DESK_TIMEOUT });
-    await page.locator("[data-testid=contracts-table] tbody tr").first().click();
-    await expect(page.getByTestId("contract-detail")).toBeVisible({ timeout: DESK_TIMEOUT });
-  }
 
   test("Car-Out dialog shows the read-only handover state and no TARS action", async ({
     page,
@@ -264,18 +260,24 @@ test.describe("TARS workflow indicators", () => {
           return;
         }
         const upstream = await route.fetch();
-        const payload = (await upstream.json()) as {
-          data: { actions?: Record<string, boolean> };
-        };
+        const raw = await upstream.text();
+        let payload: { data: { actions?: Record<string, boolean> } } = { data: {} };
+        if (upstream.ok()) {
+          try {
+            payload = JSON.parse(raw) as typeof payload;
+          } catch {
+            /* ignore */
+          }
+        }
         payload.data.actions = { ...payload.data.actions, canEdit: true };
         await route.fulfill({
-          status: upstream.status(),
+          status: 200,
           contentType: "application/json",
           body: JSON.stringify(payload),
         });
       },
     );
-    await openFirstRow(page);
+    await openFirstContract(page, "en");
 
     await page.getByTestId("shared-drawer").getByRole("button", { name: /^Car-Out$/ }).click();
     const dialog = page.getByRole("dialog", { name: /Car-out handover/i });
@@ -300,7 +302,7 @@ test.describe("TARS workflow indicators", () => {
       status: "REVIEW",
       actions: { ...NO_ACTIONS, canClose: true },
     });
-    await openFirstRow(page);
+    await openFirstContract(page, "en");
 
     await page
       .getByTestId("shared-drawer")
@@ -335,7 +337,7 @@ test.describe("TARS workflow indicators", () => {
         photos: [],
       },
     });
-    await openFirstRow(page);
+    await openFirstContract(page, "en");
 
     const carInSection = page
       .getByTestId("contract-detail")

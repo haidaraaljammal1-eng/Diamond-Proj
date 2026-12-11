@@ -1,3 +1,17 @@
+FROM mcr.microsoft.com/playwright:v1.63.0-noble AS build
+
+WORKDIR /app
+USER root
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+COPY tsconfig.json ./
+RUN npm ci --no-audit --no-fund
+COPY src ./src
+COPY scripts/copy-assets.cjs ./scripts/copy-assets.cjs
+ENV DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+RUN npx prisma generate && npm run build
+
 FROM mcr.microsoft.com/playwright:v1.63.0-noble
 
 WORKDIR /app
@@ -7,7 +21,7 @@ COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY dist ./dist
+COPY --from=build /app/dist ./dist
 RUN mkdir -p /app/uploads/tars-evidence && chown -R diamond:diamond /app/uploads
 
 USER diamond

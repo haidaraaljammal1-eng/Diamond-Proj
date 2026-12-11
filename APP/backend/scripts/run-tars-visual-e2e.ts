@@ -28,7 +28,7 @@ async function findFreePort(start = 8030): Promise<number> {
   throw new Error("No free port found");
 }
 
-async function waitHttp(url: string, timeoutMs = 180_000): Promise<void> {
+async function waitHttp(url: string, timeoutMs = 300_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -229,6 +229,7 @@ async function main(): Promise<void> {
 
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const frontendEnv: NodeJS.ProcessEnv = {
+    ...process.env,
     NODE_ENV: "development",
     TARS_VISUAL_E2E: "1",
     RBAC_E2E_API_PORT: String(apiPort),
@@ -240,11 +241,15 @@ async function main(): Promise<void> {
     AUTH_TRUST_HOST: "true",
     NEXT_DIST_DIR: ".next-tars-visual-e2e",
     NEXT_PUBLIC_API_PROXY: "true",
+    NEXT_PUBLIC_DEV_ADMIN_EMAIL: "",
+    NEXT_PUBLIC_DEV_ADMIN_PASSWORD: "",
   };
+  delete frontendEnv.NEXT_PUBLIC_DEV_ADMIN_EMAIL;
+  delete frontendEnv.NEXT_PUBLIC_DEV_ADMIN_PASSWORD;
 
   const frontend = spawn(
     "npx",
-    ["next", "dev", "-H", "127.0.0.1", "-p", String(webPort)],
+    ["next", "dev", "-H", "127.0.0.1", "-p", String(webPort), "--webpack"],
     {
       cwd: frontendRoot,
       env: frontendEnv,

@@ -1,33 +1,22 @@
 # TARS Portal Automation — project memory
 
-## Validation of `be4d5ad` (worktree `.worktrees/validate-692ea0c`, `haidara_test`)
+## Validation (`b93c870` base + verification commit on `feat/tars-portal-foundation`)
 
-Prisma guard stayed on. Fake portal only. Docker Desktop was started; `Dockerfile.worker` image was not built.
+`haidara_test` only, Prisma guard on, fake portal, no push/deploy/live RTA.
 
-| Gate | Isolated result |
-|------|-----------------|
-| Uncertain mutation integration | **2/2** (stale intent → `UNKNOWN_OUTCOME`, no second row; fail does not requeue) |
-| Cross-source ingest | **2/2** |
-| Road liabilities | **16/16** |
-| Pending delete | **3/3** |
-| Rental-link reissue | **1/1** |
-| TARS unit (no `RUN_INTEGRATION`) | **92 pass / 1 skip / 0 fail** |
-| Frontend auth logout | **7/7** |
-| Create rental (after egress seed) | **3/3** |
-| Portal queue | **1/1** |
-| Fines ingest | **3/3** |
-| Worker login (after origin fix) | **4/4** |
-| Lifecycle / evidence / login-otp / fines cycle / tars-integration | **4/4, 1/1, 3/3, 1/1, 15/15** |
-| Frontend `tsc` | **2** errors, same `session-permissions.test.ts` baseline |
-| Backend `tsc` before plate fix | **10** = 9 baseline + `vehicle-match.service.ts` `string \| null` |
-| Targeted ESLint | clean |
-| Playwright visual | **not passed** — timeout waiting for `http://127.0.0.1:3130/ar/login` |
-| HTTP worker Docker smoke | **not run** — image not built |
+| Gate | Result |
+|------|--------|
+| Playwright visual (`test:tars-visual-e2e`) | **11/11** (`playwrightExit: 0`, webpack `127.0.0.1`, egress seed) |
+| `tars-worker.integration.test.ts` | **6/6** (`RUN_INTEGRATION`, `seedFreshPortalEgress` in `before`) |
+| Backend `tsc` | **9** baseline errors (pushover smokes + digest delivery-state); plate fix OK |
+| Frontend `tsc` | **2** baseline (`session-permissions.test.ts`) |
+| Targeted ESLint (TARS touch) | clean |
+| Docker HTTP worker smoke | **blocked** — `docker build` cannot resolve `mcr.microsoft.com` (local DNS) |
 
-Stacked files without a reset produced extra failures (road-liabilities 15/16, worker 5/6). Those passed or were not treated as product regressions when re-run alone.
+## Unchanged from prior slice
 
-Fixes kept: narrow plate number for `tsc`; trust the already-resolved portal origin; seed fresh egress in integration befores.
+Uncertain mutation **2/2**, cross-source **2/2**, road-liabilities **16/16**, TARS unit **92/1 skip**, tars-integration **15/15**, other portal integrations isolated pass.
 
 ## Next
 
-Rebuild the worker image for the Docker smoke and re-run the 11 visual tests before merge. No push.
+Re-run `node scripts/tars-worker-docker-smoke.mjs` when Docker registry DNS works; optional full `npm run build` on frontend after baseline `tsc` cleanup.

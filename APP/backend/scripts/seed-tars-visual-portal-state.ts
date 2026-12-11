@@ -70,6 +70,11 @@ async function main(): Promise<void> {
         sessionStatus: "WAITING_OTP",
         loginOtpExpiresAt: otpExpiresAt,
         lastFailureCode: null,
+        egressConfig: {
+          lastSuccessAt: new Date().toISOString(),
+          lastWorkerId: "tars-visual-e2e-seed",
+          lastErrorCode: null,
+        },
       },
     });
   } finally {

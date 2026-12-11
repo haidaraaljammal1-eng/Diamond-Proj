@@ -15,6 +15,7 @@ import { createInjectHttpWorkerTransport } from "tests/helpers/worker-http-injec
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
+import { seedFreshPortalEgress } from "tests/helpers/portal-egress-seed";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -43,6 +44,7 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true });
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
       await resetCompanyPortalJobs(app, companyIdNum);
 
       const prefix = `cxk_${randomBytes(4).toString("hex")}`;
