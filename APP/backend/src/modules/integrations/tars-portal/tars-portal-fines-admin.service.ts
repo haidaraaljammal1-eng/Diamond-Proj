@@ -62,10 +62,6 @@ export function createTarsPortalFinesAdminService(app: FastifyInstance) {
     if (!getTarsPortalConfig().finesEnabled) {
       return { enqueued: 0, message: "FINES_DISABLED" };
     }
-    const company = await prisma.operatingCompany.findUniqueOrThrow({
-      where: { id: companyId },
-      select: { code: true },
-    });
     const range = resolveDefaultFinesRange(
       (
         await prisma.tarsFineSyncState.findFirst({

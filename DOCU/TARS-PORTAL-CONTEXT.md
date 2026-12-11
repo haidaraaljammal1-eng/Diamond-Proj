@@ -1,22 +1,38 @@
 # TARS Portal Automation — project memory
 
-## Validation @ `692ea0c` (+ integration bootstrap fix)
+## Validation @ `bb2f14b`
 
-Worktree: `.worktrees/validate-692ea0c` (detached `692ea0c`), deps via `node_modules` junction; local WIP untouched.
+Branch: `feat/tars-portal-foundation` @ `bb2f14b` (includes `692ea0c` hardening + integration bootstrap). Worktree `.worktrees/validate-692ea0c` remains on `692ea0c`; stash/WIP untouched.
 
 | Gate | Result |
 |------|--------|
-| Backend `tsc` / `build` | **BASELINE FAIL** (9 errors: pushover smokes + digest delivery-state) |
-| Frontend `tsc` / `build` | **BASELINE FAIL** (`session-permissions.test.ts` refreshToken) |
-| ESLint (TARS paths) | **BASELINE FAIL** (1 unused `company` in fines-admin) |
-| TARS unit | **86 pass / 0 fail / 2 skip** |
-| Auth logout unit | **7 pass / 0 fail** |
-| Integration (16 suites, reset each) | **86 pass / 0 fail / 0 skip** |
-| Playwright visual (`TEST_DATABASE_URL`) | **11 pass / 0 fail** |
+| **Tests (recorded)** | **190 pass / 2 skip** — TARS unit 86+2 skip, auth logout 7, integration 86, Playwright visual 11 |
+| Backend `tsc` | **9 baseline errors** (identical vs `8c3a5ed` subset below) + **3 local WIP** (`scripts/tmp-pdf-debug-real.ts`, not TARS) |
+| Frontend `tsc` | **2 baseline errors** (identical vs `8c3a5ed`) |
+| ESLint TARS | **fixed** — was 1 unused `company` in `tars-portal-fines-admin.service.ts` (TARS-only; not on deploy base) |
 
-**Evidence:** B1 `rental-link-reissue` 1/1; B2 worker+queue+login; B3 `pending-rental-request-delete` 2/2; B4 lifecycle 4/4; B5 logout 7/7; S1/S2 create-rental 3/3 + fines-ingest 3/3; S3 portal unit; S6 lifecycle; S7 visual session spec.
+### Baseline `tsc` diagnostics @ `8c3a5ed` vs `bb2f14b` (shared `node_modules`, same `npm run typecheck`)
 
-**Regression fix:** `integration-bootstrap` sets `TARS_PORTAL_ENABLED` + test base URL override; fines-ingest failure test restores allowlisted dead port.
+**Backend — 9 matching lines (both trees):**
+
+1. `scripts/pushover-live-event-smoke.ts(138,13)` TS2322 `VehicleWhereInput`
+2. `scripts/pushover-live-event-smoke.ts(149,13)` TS2322 `VehicleWhereInput`
+3. `scripts/pushover-live-event-smoke.ts(160,15)` TS2551 `model` → use `modelId`
+4. `scripts/pushover-scheduler-reminders-smoke.ts(285,9)` TS2322 `VehicleWhereInput`
+5. `scripts/pushover-scheduler-reminders-smoke.ts(289,9)` TS2322 `VehicleWhereInput`
+6. `scripts/pushover-scheduler-reminders-smoke.ts(325,9)` TS2322 `VehicleWhereInput`
+7. `scripts/pushover-scheduler-reminders-smoke.ts(332,9)` TS2322 `VehicleWhereInput`
+8. `daily-operations-digest.delivery-state.ts(71,10)` TS18048 `h` possibly undefined
+9. `daily-operations-digest.delivery-state.ts(71,19)` TS18048 `m` possibly undefined
+
+**Backend — only on `8c3a5ed` (4), absent @ `bb2f14b`:** `tars.service.ts` TS2322/TS2345 (pre-portal TARS typings; not regressed by portal work).
+
+**Frontend — 2 matching lines (both trees):**
+
+1. `session-permissions.test.ts(184,7)` TS2353 `refreshToken` not in `SessionPermissionToken`
+2. `session-permissions.test.ts(196,23)` TS2339 `refreshToken` on `SessionPermissionToken`
+
+**Regression fix @ `bb2f14b`:** `integration-bootstrap` sets `TARS_PORTAL_ENABLED` + test base URL override; fines-ingest dead-port test uses allowlisted `http://127.0.0.1:9`.
 
 ## Next
 
