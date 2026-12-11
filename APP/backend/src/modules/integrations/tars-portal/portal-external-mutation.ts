@@ -1,0 +1,86 @@
+import type { Prisma, PrismaClient, TarsPortalJob } from "@prisma/client";
+import type { Tx } from "src/lib/db/transaction";
+
+export const PORTAL_UNKNOWN_OUTCOME = "UNKNOWN_OUTCOME" as const;
+
+export type PortalSubmissionIntent = {
+  phase: string;
+  recordedAt: string;
+  contractNumber?: string | null;
+};
+
+export async function findExistingPortalRentalDid(
+  db: PrismaClient | Tx,
+  contractId: string,
+): Promise<string | null> {
+  const integration = await db.tarsContractIntegration.findUnique({
+    where: { contractId },
+    select: { externalRentalDid: true },
+  });
+  return integration?.externalRentalDid?.trim() || null;
+}
+
+export async function findPortalRentalDidByContractNumber(
+  db: PrismaClient | Tx,
+  companyId: number,
+  contractNumber: string,
+): Promise<string | null> {
+  const contract = await db.contract.findFirst({
+    where: { companyId, contractNumber },
+    select: {
+      tarsIntegration: { select: { externalRentalDid: true } },
+    },
+  });
+  return contract?.tarsIntegration?.externalRentalDid?.trim() || null;
+}
+
+export async function persistPortalSubmissionIntent(
+  db: PrismaClient | Tx,
+  jobId: string,
+  intent: Omit<PortalSubmissionIntent, "recordedAt"> & { recordedAt?: string },
+): Promise<void> {
+  const job = await db.tarsPortalJob.findUnique({
+    where: { id: jobId },
+    select: { payload: true },
+  });
+  if (!job) return;
+  const payload =
+    job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
+      ? (job.payload as Record<string, unknown>)
+      : {};
+  const next: Prisma.InputJsonValue = {
+    ...payload,
+    submissionIntent: {
+      phase: intent.phase,
+      contractNumber: intent.contractNumber ?? null,
+      recordedAt: intent.recordedAt ?? new Date().toISOString(),
+    } satisfies PortalSubmissionIntent,
+  };
+  await db.tarsPortalJob.update({
+    where: { id: jobId },
+    data: { payload: next },
+  });
+}
+
+export function readPortalSubmissionIntent(
+  job: Pick<TarsPortalJob, "payload">,
+): PortalSubmissionIntent | null {
+  const payload = job.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const raw = (payload as Record<string, unknown>).submissionIntent;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const row = raw as Record<string, unknown>;
+  if (typeof row.phase !== "string" || typeof row.recordedAt !== "string") return null;
+  return {
+    phase: row.phase,
+    recordedAt: row.recordedAt,
+    contractNumber: typeof row.contractNumber === "string" ? row.contractNumber : null,
+  };
+}
+
+export function portalMutationOutcomeAfterSubmit(
+  job: Pick<TarsPortalJob, "payload">,
+): typeof PORTAL_UNKNOWN_OUTCOME | "NETWORK_ERROR" {
+  if (readPortalSubmissionIntent(job)) return PORTAL_UNKNOWN_OUTCOME;
+  return "NETWORK_ERROR";
+}

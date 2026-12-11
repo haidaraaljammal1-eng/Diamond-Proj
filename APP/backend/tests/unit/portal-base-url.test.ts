@@ -14,18 +14,28 @@ afterEach(() => {
   process.env.TARS_PORTAL_TEST_BASE_URL_ALLOWLIST = prev.list;
 });
 
-test("rejects payload portalBaseUrl in production", () => {
+test("ignores unauthorized payload portalBaseUrl in production and uses trusted URL", () => {
   process.env.NODE_ENV = "production";
-  assert.equal(resolvePortalBaseUrl("UNIQUE", "http://evil.example"), null);
+  const prevUnique = process.env.TARS_UNIQUE_BASE_URL;
+  const prevElite = process.env.TARS_ELITE_BASE_URL;
+  process.env.TARS_UNIQUE_BASE_URL = "https://unique.portal.example";
+  process.env.TARS_ELITE_BASE_URL = "https://elite.portal.example";
+  assert.equal(resolvePortalBaseUrl("UNIQUE", "http://evil.example"), "https://unique.portal.example");
+  assert.equal(resolvePortalBaseUrl("UNIQUE", undefined), "https://unique.portal.example");
+  process.env.TARS_UNIQUE_BASE_URL = prevUnique;
+  process.env.TARS_ELITE_BASE_URL = prevElite;
 });
 
 test("permits allowlisted test override in non-production", () => {
   process.env.NODE_ENV = "development";
   process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE = "true";
   process.env.TARS_PORTAL_TEST_BASE_URL_ALLOWLIST = "127.0.0.1:4242";
+  const prevUnique = process.env.TARS_UNIQUE_BASE_URL;
+  delete process.env.TARS_UNIQUE_BASE_URL;
   assert.equal(
     resolvePortalBaseUrl("UNIQUE", "http://127.0.0.1:4242/"),
     "http://127.0.0.1:4242",
   );
   assert.equal(resolvePortalBaseUrl("UNIQUE", "http://evil.example"), null);
+  process.env.TARS_UNIQUE_BASE_URL = prevUnique;
 });

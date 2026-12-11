@@ -122,7 +122,8 @@ async function cancelPendingCreatePortalJobs(tx: Tx, contractId: string): Promis
     where: {
       contractId,
       kind: "CREATE_RENTAL",
-      status: { in: ["QUEUED", "WAITING_INPUT"] },
+      status: { in: ["QUEUED", "WAITING_INPUT", "FAILED"] },
+      NOT: { errorCode: "RENTAL_REQUEST_CANCELLED" },
     },
     data: {
       status: "FAILED",
@@ -148,19 +149,9 @@ async function enqueueTarsCancelIfNeeded(
   });
   if (running) throw contractError.rentalRequestNotCancellable();
 
-  const unresolvedCreate = await tx.tarsOperation.findFirst({
-    where: {
-      contractId: contract.id,
-      operationType: "CREATE_RENTAL",
-      status: { in: ["PENDING_PROVIDER", "FAILED"] },
-    },
-    select: { id: true },
-  });
-  if (unresolvedCreate) throw contractError.rentalRequestNotCancellable();
-
+  const externalRentalDid = await resolveExternalRentalDidForCancel(tx, contract.id);
   await cancelPendingCreatePortalJobs(tx, contract.id);
 
-  const externalRentalDid = await resolveExternalRentalDidForCancel(tx, contract.id);
   const succeededCreate = await tx.tarsOperation.findFirst({
     where: { contractId: contract.id, operationType: "CREATE_RENTAL", status: "SUCCEEDED" },
     select: { id: true },

@@ -116,4 +116,10 @@ export interface TarsWorkerTransport {
   ): Promise<void>;
   runFinesCycle?(): Promise<unknown>;
   runLifecycleCycle?(): Promise<unknown>;
+  scheduleEgressChecks?(): Promise<unknown>;
+  recordSubmissionIntent?(
+    jobId: string,
+    workerId: string,
+    input: { phase: string; contractNumber?: string | null },
+  ): Promise<void>;
 }

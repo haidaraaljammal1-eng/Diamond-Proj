@@ -13,6 +13,11 @@ import {
   markJobWaitingOtp,
   pollRenterOtp,
 } from "src/tars-worker/portal-flow-runtime";
+import {
+  findExistingPortalRentalDid,
+  findPortalRentalDidByContractNumber,
+  portalMutationOutcomeAfterSubmit,
+} from "src/modules/integrations/tars-portal/portal-external-mutation";
 
 const OTP_WAIT_MS = 3 * 60_000;
 const OTP_POLL_MS = 2_000;
@@ -46,7 +51,33 @@ export async function runCreateRentalFlow(
   const integratedDid = job.contractId
     ? await loadExternalRentalDid(ctx, job.contractId)
     : null;
-  const existingDid = job.externalRentalDid ?? integratedDid ?? null;
+  const lookupDid =
+    ctx.prisma && contractId
+      ? await findExistingPortalRentalDid(ctx.prisma, contractId)
+      : null;
+  const companyLookupDid =
+    ctx.prisma && contractNumber
+      ? await findPortalRentalDidByContractNumber(ctx.prisma, job.companyId, contractNumber)
+      : null;
+  const existingDid =
+    job.externalRentalDid ?? integratedDid ?? lookupDid ?? companyLookupDid ?? null;
+
+  const recordIntent = async (phase: string) => {
+    if (ctx.prisma) {
+      const { persistPortalSubmissionIntent } = await import(
+        "src/modules/integrations/tars-portal/portal-external-mutation"
+      );
+      await persistPortalSubmissionIntent(ctx.prisma, job.id, {
+        phase,
+        contractNumber: contractNumber || null,
+      });
+    } else {
+      await ctx.transport.recordSubmissionIntent?.(job.id, ctx.workerId, {
+        phase,
+        contractNumber: contractNumber || null,
+      });
+    }
+  };
 
   try {
     const runOpen = stage === "OPEN" && !existingDid;
@@ -62,6 +93,7 @@ export async function runCreateRentalFlow(
         const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-open-dry-${job.attempt}`, ctx);
         return { result: { dryRun: true, phase: "OPEN" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
       }
+      await recordIntent("CREATE_OPEN");
       await clickSelector(page, selector(selectors, "createOpenSubmit"));
       const did = (await page.locator('[data-testid="external-rental-did"]').textContent())?.trim() ?? null;
       if (!did) return { result: {}, errorCode: "PORTAL_UI_CHANGED" };
@@ -93,6 +125,7 @@ export async function runCreateRentalFlow(
       if (!code) return { result: {}, errorCode: "PORTAL_LOGIN_OTP_TIMEOUT" };
 
       await page.locator(selector(selectors, "renterOtpInput")).fill(code);
+      await recordIntent("CREATE_ATTACH");
       await clickSelector(page, selector(selectors, "createAttachSubmit"));
       const externalReference =
         (await page.locator('[data-testid="external-reference"]').textContent())?.trim() ?? null;
@@ -107,7 +140,10 @@ export async function runCreateRentalFlow(
 
     return { result: {}, errorCode: "PORTAL_INPUT_INCOMPLETE" };
   } catch {
-    return { result: {}, errorCode: "NETWORK_ERROR" };
+    return {
+      result: {},
+      errorCode: portalMutationOutcomeAfterSubmit(job),
+    };
   } finally {
     try {
       const state = await saveContextStorage(flow.context);

@@ -6,6 +6,7 @@ import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
 import { loadSalikSelectors, loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { isTrustedPortalNavigation } from "src/modules/integrations/tars-portal/portal-trusted-origin";
 import {
   clearPortalLoginOtp,
   loadPortalAccountView,
@@ -73,6 +74,9 @@ export async function runLoginFlow(
     }
 
     await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
+    if (!isTrustedPortalNavigation(account.companyCode, page.url())) {
+      return { result: {}, errorCode: "UNTRUSTED_PORTAL_ORIGIN" };
+    }
     await page.locator(requireSelector(selectors, "loginUsername")).fill(creds.username);
     await page.locator(requireSelector(selectors, "loginPassword")).fill(creds.password);
     await humanPause();

@@ -5,6 +5,7 @@ const TERMINAL = new Set([
   "TARS_DRY_RUN",
   "EGRESS_BLOCKED",
   "PORTAL_LOGIN_OTP_TIMEOUT",
+  "UNKNOWN_OUTCOME",
 ]);
 
 export type JobFailureClass = "retry" | "terminal";

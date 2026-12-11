@@ -24,6 +24,9 @@ import { createTarsFinesIngestService } from "src/modules/integrations/tars-port
 import { recordFinesSyncError } from "src/modules/integrations/tars-portal/fines/fines.sync-state";
 import type { NormalizedRoadObservationInput } from "src/modules/road-liabilities/road-liability.types";
 import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-source";
+import { recordPortalEgressResult } from "src/modules/integrations/tars-portal/portal-egress.state";
+import { enqueuePortalEgressChecks } from "src/modules/integrations/tars-portal/portal-egress.scheduler";
+import { persistPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
 
 const idempotentComplete = new Set<string>();
 const idempotentFail = new Set<string>();
@@ -59,6 +62,16 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       );
       if (row) {
         idempotentComplete.add(key);
+        if (row.kind === "EGRESS_CHECK") {
+          const result = (input.result ?? {}) as { countryCode?: string; ok?: boolean };
+          await recordPortalEgressResult(prisma, {
+            companyId: row.companyId,
+            portal: row.portal,
+            workerId: input.workerId,
+            ok: true,
+            countryCode: result.countryCode ?? null,
+          });
+        }
         await syncPortalJobToTarsOperation(prisma, row);
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
@@ -88,6 +101,15 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       });
       if (row && row.status !== "RUNNING") {
         idempotentFail.add(key);
+        if (row.kind === "EGRESS_CHECK") {
+          await recordPortalEgressResult(prisma, {
+            companyId: row.companyId,
+            portal: row.portal,
+            workerId: input.workerId,
+            ok: false,
+            errorCode: input.errorCode,
+          });
+        }
         await syncPortalJobToTarsOperation(prisma, row);
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
@@ -96,6 +118,31 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         });
       }
       return { ok: Boolean(row) };
+    },
+    async scheduleEgressChecks() {
+      return { enqueued: await enqueuePortalEgressChecks(prisma) };
+    },
+    async recordSubmissionIntent(input: {
+      jobId: string;
+      workerId: string;
+      phase: string;
+      contractNumber?: string | null;
+    }) {
+      const job = await prisma.tarsPortalJob.findUnique({
+        where: { id: input.jobId },
+        select: { id: true, lockedBy: true, companyId: true, portal: true },
+      });
+      if (!job || job.lockedBy !== input.workerId) return { ok: false };
+      await assertWorkerAuthorizedForPortalAccount(prisma, {
+        companyId: job.companyId,
+        portal: job.portal,
+        workerId: input.workerId,
+      });
+      await persistPortalSubmissionIntent(prisma, input.jobId, {
+        phase: input.phase,
+        contractNumber: input.contractNumber ?? null,
+      });
+      return { ok: true };
     },
     async runFinesCycle() {
       const cycle = createTarsFinesCycle(app);

@@ -215,14 +215,18 @@ export default async function tarsPortalAdminRoutes(fastify: FastifyInstance) {
     write(": ping\n\n");
     let lastPayload = "";
     const poll = async () => {
-      const rows = await svc.listSessions(identity);
-      const payload = JSON.stringify(rows);
-      if (payload !== lastPayload) {
-        lastPayload = payload;
-        write(`event: tars.session\ndata: ${payload}\n\n`);
+      try {
+        const rows = await svc.listSessions(identity);
+        const payload = JSON.stringify(rows);
+        if (payload !== lastPayload) {
+          lastPayload = payload;
+          write(`event: tars.session\ndata: ${payload}\n\n`);
+        }
+      } catch {
+        cleanup();
       }
     };
-    await poll();
+    await poll().catch(() => cleanup());
     const timer = setInterval(() => void poll(), 2000);
     timer.unref?.();
     const heartbeat = setInterval(() => write(": ping\n\n"), 15_000);

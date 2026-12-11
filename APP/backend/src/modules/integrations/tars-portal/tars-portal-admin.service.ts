@@ -5,6 +5,7 @@ import { createPortalAccountService } from "src/modules/integrations/tars-portal
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { storeStaffLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { portalEgressSessionFailure } from "src/modules/integrations/tars-portal/portal-egress.state";
 import {
   accessibleCompanyIdsForTars,
   assertTarsCompanyAccess,
@@ -48,19 +49,26 @@ export function createTarsPortalAdminService(app: FastifyInstance) {
       ]),
     );
 
+    const egressByKey = new Map(
+      rawRows.map((r) => [`${r.companyId}:${r.portal}`, r.egressConfig]),
+    );
+
     return rows
       .filter((row) => allowed.has(row.companyId))
       .map((row) => {
         const company = companyById.get(row.companyId);
+        const egressBlocked = portalEgressSessionFailure(
+          egressByKey.get(`${row.companyId}:${row.portal}`),
+        );
         return {
           companyId: row.companyId,
           companyCode: company?.code ?? "",
           companyName: company?.legalNameEn ?? "",
           portal: row.portal,
-          sessionStatus: row.sessionStatus,
+          sessionStatus: egressBlocked ? "ERROR" : row.sessionStatus,
           sessionExpiresAt: row.sessionExpiresAt,
           lastLoginAt: row.lastLoginAt,
-          lastFailureCode: row.lastFailureCode,
+          lastFailureCode: egressBlocked ?? row.lastFailureCode,
           enabled: row.enabled,
           dryRun: row.dryRun,
           credentialsConfigured: row.credentialsConfigured,

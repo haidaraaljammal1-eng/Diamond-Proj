@@ -202,6 +202,38 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     };
   });
 
+  app.post("/egress-schedule", {
+    schema: {
+      summary: "Enqueue hourly portal egress probes",
+      tags: T,
+      apiScopes: ["tars.worker"],
+      response: {
+        200: dataResponse(z.object({ enqueued: z.number() })),
+        ...commonErrorResponses,
+      },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    return { data: await svc.scheduleEgressChecks() };
+  });
+
+  app.post("/submission-intent", {
+    schema: {
+      tags: T,
+      apiScopes: ["tars.worker"],
+      body: z.object({
+        jobId: z.string().uuid(),
+        workerId: z.string().min(1),
+        phase: z.string().min(1),
+        contractNumber: z.string().nullable().optional(),
+      }),
+      response: { 200: dataResponse(z.object({ ok: z.boolean() })), ...commonErrorResponses },
+    },
+  }, async (request) => {
+    requireIdempotencyKey(request);
+    return { data: await svc.recordSubmissionIntent(request.body) };
+  });
+
   app.post("/lifecycle-cycle", {
     schema: {
       summary: "Run TARS contract lifecycle poller (remote worker)",

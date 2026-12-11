@@ -30,21 +30,28 @@ function isAllowedTestOverride(urlString: string): boolean {
   }
 }
 
-/** Resolves portal base URL — payload override only in non-prod with allowlist. */
-export function resolvePortalBaseUrl(companyCode: string, payloadBase?: string): string | null {
-  const fromPayload = payloadBase?.trim();
-  if (fromPayload) {
-    if (!isAllowedTestOverride(fromPayload)) return null;
-    return fromPayload.replace(/\/+$/, "");
-  }
+function trustedCompanyPortalUrl(companyCode: string): string | null {
   const code = companyCode.trim().toUpperCase();
   if (code === "UNIQUE") {
-    const url = env.TARS_UNIQUE_BASE_URL?.trim();
-    return url || null;
+    const url =
+      env.TARS_UNIQUE_BASE_URL?.trim() || process.env.TARS_UNIQUE_BASE_URL?.trim();
+    return url ? url.replace(/\/+$/, "") : null;
   }
   if (code === "ELITE") {
-    const url = env.TARS_ELITE_BASE_URL?.trim();
-    return url || null;
+    const url =
+      env.TARS_ELITE_BASE_URL?.trim() || process.env.TARS_ELITE_BASE_URL?.trim();
+    return url ? url.replace(/\/+$/, "") : null;
   }
   return null;
+}
+
+/** Resolves portal base URL — payload override only in non-prod with allowlist; otherwise trusted company URL. */
+export function resolvePortalBaseUrl(companyCode: string, payloadBase?: string): string | null {
+  const trusted = trustedCompanyPortalUrl(companyCode);
+  const fromPayload = payloadBase?.trim();
+  if (fromPayload) {
+    if (isAllowedTestOverride(fromPayload)) return fromPayload.replace(/\/+$/, "");
+    return trusted ?? null;
+  }
+  return trusted ?? null;
 }

@@ -12,6 +12,7 @@ import {
 import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 import { isOperationInFlight } from "src/modules/integrations/tars/tars.projection";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
+import { enqueuePortalEgressChecks } from "src/modules/integrations/tars-portal/portal-egress.scheduler";
 
 const RENTAL_LINK_OUTBOX = "contract.rental_link_issued";
 const CREATE_STATUSES = ["AWAITING", "FORM", "SIGNED", "PAID", "ACTIVE"] as const;
@@ -349,6 +350,11 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     }
 
     await refreshPortalActiveCache(prisma);
+    try {
+      await enqueuePortalEgressChecks(prisma);
+    } catch {
+      /* egress scheduling must not block lifecycle */
+    }
     const accounts = await prisma.tarsPortalAccount.findMany({
       where: { enabled: true, portal: "TARS" },
       select: { company: { select: { code: true } } },

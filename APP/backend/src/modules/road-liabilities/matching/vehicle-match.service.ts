@@ -79,11 +79,16 @@ export function createVehicleMatchService(prisma: Db) {
       const parsed = parsePortalPlate(input.plateNumber);
       if (parsed.number) {
         const candidates = await loadPlateCandidates();
+        if (!parsed.code && fleetCountForPlateNumber(candidates, parsed.number) > 1) {
+          return { vehicleId: null, plateNumberNormalized, matchMethod: null, ambiguous: true };
+        }
         const matches = candidates.filter((candidate) => {
           if (!candidate.plateNumber) return false;
           const stored = parsePortalPlate(candidate.plateNumber);
           if (stored.number !== parsed.number) return false;
-          if (!parsed.code) return true; // number must be unique fleet-wide
+          if (!parsed.code) {
+            return fleetCountForPlateNumber(candidates, parsed.number) === 1;
+          }
           return plateMatchKey(candidate.plateNumber) === parsed.key &&
             !(stored.emirate && parsed.emirate && stored.emirate !== parsed.emirate);
         });

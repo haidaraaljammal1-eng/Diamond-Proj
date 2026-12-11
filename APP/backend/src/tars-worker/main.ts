@@ -55,16 +55,21 @@ async function main(): Promise<void> {
     `${JSON.stringify({ msg: "tars-worker started", workerId, concurrency, transport: config.transport })}\n`,
   );
 
-  if (dbApp) {
-    const { runPortalEgressMaintenanceIfDue } = await import(
-      "src/modules/integrations/tars-portal/portal-egress.scheduler"
-    );
-    void runPortalEgressMaintenanceIfDue(dbApp.prisma, true).catch((err) => {
-      process.stdout.write(
-        `${JSON.stringify({ msg: "tars-egress schedule failed", workerId, error: String(err) })}\n`,
+  const scheduleEgress = async () => {
+    if (dbApp) {
+      const { runPortalEgressMaintenanceIfDue } = await import(
+        "src/modules/integrations/tars-portal/portal-egress.scheduler"
       );
-    });
-  }
+      await runPortalEgressMaintenanceIfDue(dbApp.prisma, true);
+      return;
+    }
+    if (transport.scheduleEgressChecks) await transport.scheduleEgressChecks();
+  };
+  void scheduleEgress().catch((err) => {
+    process.stdout.write(
+      `${JSON.stringify({ msg: "tars-egress schedule failed", workerId, error: String(err) })}\n`,
+    );
+  });
 
   while (!stopping) {
     if (config.finesEnabled && Date.now() - lastFinesPollAt >= finesPollMs) {
@@ -107,12 +112,9 @@ async function main(): Promise<void> {
           lifecycleInFlight = false;
         });
     }
-    if (dbApp && Date.now() - lastEgressScheduleAt >= 60 * 60 * 1000) {
+    if (Date.now() - lastEgressScheduleAt >= 60 * 60 * 1000) {
       lastEgressScheduleAt = Date.now();
-      const { runPortalEgressMaintenanceIfDue } = await import(
-        "src/modules/integrations/tars-portal/portal-egress.scheduler"
-      );
-      void runPortalEgressMaintenanceIfDue(dbApp.prisma, true).catch(() => undefined);
+      void scheduleEgress().catch(() => undefined);
     }
     const workers = Array.from({ length: concurrency }, () => runner.runOnce());
     const results = await Promise.all(workers);

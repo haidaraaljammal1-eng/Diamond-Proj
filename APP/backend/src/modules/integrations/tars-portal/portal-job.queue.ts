@@ -18,6 +18,7 @@ import {
   portalJobBackoffMs,
 } from "src/modules/integrations/tars-portal/portal-job.constants";
 import { isPortalClaimEnvironmentReady } from "src/modules/integrations/tars-portal/portal-claim.policy";
+import { isPortalEgressVerified } from "src/modules/integrations/tars-portal/portal-egress.state";
 
 export interface EnqueuePortalJobInput {
   companyId: number;
@@ -136,6 +137,19 @@ export function createPortalJobQueue(prisma: PrismaClient) {
               WHERE a."companyId" = q."companyId"
                 AND a.portal = q.portal
                 AND a.enabled = true
+            )
+            AND (
+              q.kind = 'EGRESS_CHECK'::"TarsPortalJobKind"
+              OR EXISTS (
+                SELECT 1 FROM tars_portal_accounts a3
+                WHERE a3."companyId" = q."companyId"
+                  AND a3.portal = q.portal
+                  AND a3.enabled = true
+                  AND a3."egressConfig" IS NOT NULL
+                  AND (a3."egressConfig"->>'lastSuccessAt') IS NOT NULL
+                  AND (a3."egressConfig"->>'lastSuccessAt')::timestamptz
+                    > (${now}::timestamptz - interval '2 hours')
+              )
             )
           ORDER BY q."availableAt" ASC, q."createdAt" ASC
           LIMIT 1

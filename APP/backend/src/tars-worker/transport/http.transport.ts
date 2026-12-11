@@ -120,6 +120,20 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         idempotencyKey: `lifecycle-cycle:${Date.now()}`,
       });
     },
+    scheduleEgressChecks: async () => {
+      await fetchJson("/egress-schedule", {
+        method: "POST",
+        body: JSON.stringify({}),
+        idempotencyKey: `egress-schedule:${Date.now()}`,
+      });
+    },
+    recordSubmissionIntent: async (jobId, workerId, input) => {
+      await fetchJson("/submission-intent", {
+        method: "POST",
+        body: JSON.stringify({ jobId, workerId, ...input }),
+        idempotencyKey: `submission-intent:${jobId}:${input.phase}`,
+      });
+    },
     uploadEvidence: async (input) => {
       await fetchJson("/evidence", {
         method: "POST",

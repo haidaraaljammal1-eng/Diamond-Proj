@@ -42,5 +42,7 @@ describe("portal plates", () => {
     assert.equal(plateMatchKey("12345", "A"), "A|12345");
     assert.equal(parsePortalPlate({ code: "A", number: "12345" }).key, "A|12345");
     assert.equal(parsePortalPlate({ emirate: "SHJ", code: "B", number: "99" }).emirate, "SHARJAH");
+    assert.notEqual(parsePortalPlate("A 12345").key, parsePortalPlate("B 12345").key);
+    assert.equal(parsePortalPlate("12345").key, null);
   });
 });

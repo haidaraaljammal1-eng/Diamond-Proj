@@ -9,6 +9,8 @@ import { notifyTarsLoginOtpRequired } from "src/modules/integrations/tars-portal
 import { clearLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
 import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-source";
 import type { TarsWorkerTransport } from "src/tars-worker/transport/transport";
+import { recordPortalEgressResult } from "src/modules/integrations/tars-portal/portal-egress.state";
+import { persistPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
 
 export async function buildWorkerDbApp(): Promise<FastifyInstance> {
   process.env.SCHEDULER_ENABLED = "false";
@@ -33,6 +35,16 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
         { evidenceKey: input.evidenceKey },
       );
       if (row) {
+        if (row.kind === "EGRESS_CHECK") {
+          const result = (input.result ?? {}) as { countryCode?: string };
+          await recordPortalEgressResult(prisma, {
+            companyId: row.companyId,
+            portal: row.portal,
+            workerId: input.workerId,
+            ok: true,
+            countryCode: result.countryCode ?? null,
+          });
+        }
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
           portal: row.portal,
@@ -48,6 +60,15 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
         evidenceKey: input.evidenceKey,
       });
       if (row && row.status !== "RUNNING") {
+        if (row.kind === "EGRESS_CHECK") {
+          await recordPortalEgressResult(prisma, {
+            companyId: row.companyId,
+            portal: row.portal,
+            workerId: input.workerId,
+            ok: false,
+            errorCode: input.errorCode,
+          });
+        }
         await releasePortalAccountLease(prisma, {
           companyId: row.companyId,
           portal: row.portal,
@@ -161,5 +182,13 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
     },
     recordFinesSyncError: (companyId, kind, errorCode) =>
       recordFinesSyncError(prisma, companyId, kind, errorCode),
+    recordSubmissionIntent: async (jobId, workerId, input) => {
+      const job = await prisma.tarsPortalJob.findUnique({
+        where: { id: jobId },
+        select: { lockedBy: true },
+      });
+      if (!job || job.lockedBy !== workerId) return;
+      await persistPortalSubmissionIntent(prisma, jobId, input);
+    },
   };
 }

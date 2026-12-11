@@ -13,6 +13,7 @@ import {
 } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 import { pauseJobWaitingInput, recordFlowFinesSyncError } from "src/tars-worker/portal-flow-runtime";
 import { assertPortalEnabledBeforeMutation } from "src/modules/integrations/tars-portal/portal-claim.policy";
+import { isPortalEgressVerified } from "src/modules/integrations/tars-portal/portal-egress.state";
 
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
@@ -39,6 +40,22 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
           retry: false,
         });
         return;
+      }
+      if (job.kind !== "EGRESS_CHECK") {
+        const account = await opts.prisma.tarsPortalAccount.findUnique({
+          where: { companyId_portal: { companyId: job.companyId, portal: job.portal } },
+          select: { egressConfig: true },
+        });
+        if (!isPortalEgressVerified(account?.egressConfig)) {
+          await opts.transport.fail({
+            jobId: job.id,
+            workerId: opts.workerId,
+            attempt: job.attempt,
+            errorCode: "EGRESS_BLOCKED",
+            retry: true,
+          });
+          return;
+        }
       }
     }
 
