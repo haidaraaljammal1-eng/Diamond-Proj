@@ -18,7 +18,7 @@ import {
   portalJobBackoffMs,
 } from "src/modules/integrations/tars-portal/portal-job.constants";
 import { isPortalClaimEnvironmentReady } from "src/modules/integrations/tars-portal/portal-claim.policy";
-import { isPortalEgressVerified } from "src/modules/integrations/tars-portal/portal-egress.state";
+import { readPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
 
 export interface EnqueuePortalJobInput {
   companyId: number;
@@ -78,17 +78,18 @@ export function createPortalJobQueue(prisma: PrismaClient) {
           { heartbeatAt: null, lockedAt: { lt: staleBefore } },
         ],
       },
-      select: { id: true, attempt: true, maxAttempts: true },
+      select: { id: true, attempt: true, maxAttempts: true, payload: true, kind: true },
     });
     let released = 0;
     for (const job of stale) {
-      const terminal = job.attempt + 1 >= job.maxAttempts;
+      const uncertain = Boolean(readPortalSubmissionIntent(job));
+      const terminal = uncertain || job.attempt + 1 >= job.maxAttempts;
       await tx.tarsPortalJob.update({
         where: { id: job.id },
         data: terminal
           ? {
               status: "FAILED",
-              errorCode: "STALE_LOCK",
+              errorCode: uncertain ? "UNKNOWN_OUTCOME" : "STALE_LOCK",
               lockedBy: null,
               lockedAt: null,
               heartbeatAt: null,
@@ -147,8 +148,8 @@ export function createPortalJobQueue(prisma: PrismaClient) {
                   AND a3.enabled = true
                   AND a3."egressConfig" IS NOT NULL
                   AND (a3."egressConfig"->>'lastSuccessAt') IS NOT NULL
-                  AND (a3."egressConfig"->>'lastSuccessAt')::timestamptz
-                    > (${now}::timestamptz - interval '2 hours')
+                  AND (EXTRACT(EPOCH FROM (a3."egressConfig"->>'lastSuccessAt')::timestamptz) * 1000)
+                    > ${now.getTime() - 2 * 60 * 60 * 1000}
               )
             )
           ORDER BY q."availableAt" ASC, q."createdAt" ASC

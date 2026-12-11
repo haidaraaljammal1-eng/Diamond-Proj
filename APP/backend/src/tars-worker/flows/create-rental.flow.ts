@@ -14,6 +14,7 @@ import {
   pollRenterOtp,
 } from "src/tars-worker/portal-flow-runtime";
 import {
+  armExternalMutation,
   findExistingPortalRentalDid,
   findPortalRentalDidByContractNumber,
   portalMutationOutcomeAfterSubmit,
@@ -62,23 +63,6 @@ export async function runCreateRentalFlow(
   const existingDid =
     job.externalRentalDid ?? integratedDid ?? lookupDid ?? companyLookupDid ?? null;
 
-  const recordIntent = async (phase: string) => {
-    if (ctx.prisma) {
-      const { persistPortalSubmissionIntent } = await import(
-        "src/modules/integrations/tars-portal/portal-external-mutation"
-      );
-      await persistPortalSubmissionIntent(ctx.prisma, job.id, {
-        phase,
-        contractNumber: contractNumber || null,
-      });
-    } else {
-      await ctx.transport.recordSubmissionIntent?.(job.id, ctx.workerId, {
-        phase,
-        contractNumber: contractNumber || null,
-      });
-    }
-  };
-
   try {
     const runOpen = stage === "OPEN" && !existingDid;
     const runAttach = stage === "ATTACH_RENTER" || Boolean(existingDid);
@@ -93,7 +77,8 @@ export async function runCreateRentalFlow(
         const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-open-dry-${job.attempt}`, ctx);
         return { result: { dryRun: true, phase: "OPEN" }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
       }
-      await recordIntent("CREATE_OPEN");
+      const openArmed = await armExternalMutation(ctx, job, "CREATE_OPEN", contractNumber || null);
+      if (openArmed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: openArmed };
       await clickSelector(page, selector(selectors, "createOpenSubmit"));
       const did = (await page.locator('[data-testid="external-rental-did"]').textContent())?.trim() ?? null;
       if (!did) return { result: {}, errorCode: "PORTAL_UI_CHANGED" };
@@ -125,7 +110,8 @@ export async function runCreateRentalFlow(
       if (!code) return { result: {}, errorCode: "PORTAL_LOGIN_OTP_TIMEOUT" };
 
       await page.locator(selector(selectors, "renterOtpInput")).fill(code);
-      await recordIntent("CREATE_ATTACH");
+      const attachArmed = await armExternalMutation(ctx, job, "CREATE_ATTACH", contractNumber || null);
+      if (attachArmed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: attachArmed };
       await clickSelector(page, selector(selectors, "createAttachSubmit"));
       const externalReference =
         (await page.locator('[data-testid="external-reference"]').textContent())?.trim() ?? null;

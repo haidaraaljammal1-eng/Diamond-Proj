@@ -223,7 +223,7 @@ export default async function tarsPortalAdminRoutes(fastify: FastifyInstance) {
           write(`event: tars.session\ndata: ${payload}\n\n`);
         }
       } catch {
-        cleanup();
+        /* transient read failure: keep the timer and retry on the next tick */
       }
     };
     await poll().catch(() => cleanup());

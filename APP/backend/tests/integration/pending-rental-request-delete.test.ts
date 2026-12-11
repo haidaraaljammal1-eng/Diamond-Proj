@@ -208,5 +208,134 @@ if (!RUN) {
       await prisma.customer.delete({ where: { id: customer.id } });
       await prisma.vehicle.delete({ where: { id: vehicle.id } });
     });
+
+    async function signedContract(label: string) {
+      const companyId = await testCompanyId(prisma);
+      const vehicle = await prisma.vehicle.create({
+        data: {
+          companyId,
+          vehicleName: `PRD-${label}-${run}`,
+          plateNumber: `${label}${run}`.slice(0, 20),
+          dailyRate: 300,
+          operationalStatus: "AVAILABLE",
+        },
+      });
+      const customer = await prisma.customer.create({
+        data: { name: `PRD ${label} ${run}`, mobile: `+9715${run.slice(-5)}${label.length}` },
+      });
+      const contract = await prisma.contract.create({
+        data: {
+          companyId,
+          contractNumber: `PRD-${label}-${run}`,
+          status: "SIGNED",
+          vehicleId: vehicle.id,
+          customerId: customer.id,
+          createdByUserId: adminUserId,
+          priceType: "DAILY",
+          rentalDays: 1,
+          durationValue: 1,
+          durationUnit: "DAY",
+          agreedAmount: 300,
+          collectionMode: "ELECTRONIC",
+        },
+      });
+      return { companyId, vehicle, customer, contract };
+    }
+
+    test("QUEUED, WAITING_INPUT, dry-run FAILED and running claim", async () => {
+      const pendingDelete = createPendingRentalRequestDeleteService(prisma);
+
+      const queued = await signedContract("Q");
+      await prisma.tarsPortalJob.create({
+        data: {
+          companyId: queued.companyId,
+          portal: "TARS",
+          kind: "CREATE_RENTAL",
+          status: "QUEUED",
+          contractId: queued.contract.id,
+          contractNumber: queued.contract.contractNumber,
+          dedupeKey: `CREATE:${queued.contract.id}`,
+          payload: {},
+        },
+      });
+      await pendingDelete.deletePendingRentalRequest(queued.contract.id, {
+        expectedVehicleId: queued.vehicle.id,
+      });
+      const queuedJob = await prisma.tarsPortalJob.findFirst({
+        where: { contractNumber: queued.contract.contractNumber, kind: "CREATE_RENTAL" },
+      });
+      assert.equal(queuedJob?.status, "FAILED");
+      assert.equal(queuedJob?.errorCode, "RENTAL_REQUEST_CANCELLED");
+      assert.equal(
+        await prisma.tarsPortalJob.count({
+          where: { kind: "CANCEL_RENTAL", contractNumber: queued.contract.contractNumber },
+        }),
+        0,
+      );
+
+      const waiting = await signedContract("W");
+      await prisma.tarsPortalJob.create({
+        data: {
+          companyId: waiting.companyId,
+          portal: "TARS",
+          kind: "CREATE_RENTAL",
+          status: "WAITING_INPUT",
+          contractId: waiting.contract.id,
+          contractNumber: waiting.contract.contractNumber,
+          externalRentalDid: `did-wait-${run}`,
+          dedupeKey: `CREATE:${waiting.contract.id}`,
+          payload: {},
+        },
+      });
+      await pendingDelete.deletePendingRentalRequest(waiting.contract.id, {
+        expectedVehicleId: waiting.vehicle.id,
+      });
+      assert.equal(
+        await prisma.tarsPortalJob.count({
+          where: { kind: "CANCEL_RENTAL", contractNumber: waiting.contract.contractNumber },
+        }),
+        1,
+      );
+
+      const dry = await signedContract("D");
+      await prisma.tarsPortalJob.create({
+        data: {
+          companyId: dry.companyId,
+          portal: "TARS",
+          kind: "CREATE_RENTAL",
+          status: "FAILED",
+          errorCode: "TARS_DRY_RUN",
+          contractId: dry.contract.id,
+          contractNumber: dry.contract.contractNumber,
+          dedupeKey: `CREATE:${dry.contract.id}`,
+          payload: {},
+        },
+      });
+      await pendingDelete.deletePendingRentalRequest(dry.contract.id, {
+        expectedVehicleId: dry.vehicle.id,
+      });
+      assert.equal(await prisma.contract.count({ where: { id: dry.contract.id } }), 0);
+
+      const running = await signedContract("R");
+      await prisma.tarsPortalJob.create({
+        data: {
+          companyId: running.companyId,
+          portal: "TARS",
+          kind: "CREATE_RENTAL",
+          status: "RUNNING",
+          lockedBy: "worker-claim",
+          contractId: running.contract.id,
+          contractNumber: running.contract.contractNumber,
+          dedupeKey: `CREATE:${running.contract.id}`,
+          payload: {},
+        },
+      });
+      await assert.rejects(() =>
+        pendingDelete.deletePendingRentalRequest(running.contract.id, {
+          expectedVehicleId: running.vehicle.id,
+        }),
+      );
+      assert.equal(await prisma.contract.count({ where: { id: running.contract.id } }), 1);
+    });
   });
 }

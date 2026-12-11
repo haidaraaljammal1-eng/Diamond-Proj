@@ -16,12 +16,10 @@ describe("voluntary logout revokes once", () => {
     );
     const callSites = logoutSource.match(/revokeBackendSession/g) ?? [];
     assert.equal(callSites.length, 2);
-    const gate =
-      /if \(options\?\.requireBackendRevoke\) \{[\s\S]*?\(deps\.revoke \?\? revokeBackendSession\)/;
-    assert.match(logoutSource, gate);
+    assert.match(logoutSource, /logoutInFlight/);
     assert.match(
       logoutSource,
-      /await \(deps\.revoke \?\? revokeBackendSession\)\(deps\.accessToken\)/,
+      /await \(deps\.revoke \?\? revokeBackendSession\)\(deps\.accessToken\)\.catch/,
     );
     assert.match(logoutSource, /await deps\.signOut\(\)/);
   });

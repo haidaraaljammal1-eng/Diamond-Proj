@@ -32,12 +32,25 @@ async function readAccessToken(): Promise<string | undefined> {
   }
 }
 
+let logoutInFlight: Promise<void> | null = null;
+
 export async function forceStaffLogout(
   locale: "ar" | "en",
-  options?: { requireBackendRevoke?: boolean },
+  _options?: { requireBackendRevoke?: boolean },
   partialDeps?: Partial<StaffLogoutDeps>,
 ): Promise<void> {
   if (typeof window === "undefined") return;
+  if (logoutInFlight) return logoutInFlight;
+  logoutInFlight = runStaffLogout(locale, partialDeps).finally(() => {
+    logoutInFlight = null;
+  });
+  return logoutInFlight;
+}
+
+async function runStaffLogout(
+  locale: "ar" | "en",
+  partialDeps?: Partial<StaffLogoutDeps>,
+): Promise<void> {
   const target = staffLoginRedirectPath(locale);
   const deps: StaffLogoutDeps = {
     accessToken: partialDeps?.accessToken,
@@ -54,14 +67,12 @@ export async function forceStaffLogout(
     if (!deps.accessToken) {
       deps.accessToken = await readAccessToken();
     }
-    if (options?.requireBackendRevoke) {
-      if (deps.accessToken) {
-        await (deps.revoke ?? revokeBackendSession)(deps.accessToken);
-      }
+    if (deps.accessToken) {
+      await (deps.revoke ?? revokeBackendSession)(deps.accessToken).catch(() => undefined);
     }
     await deps.signOut();
   } catch {
-    /* still leave the protected shell */
+    /* frontend session still clears below */
   }
   window.location.replace(target);
 }

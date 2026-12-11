@@ -1,23 +1,21 @@
 # TARS Portal Automation — project memory
 
-## Branch @ hardening slice (post-`aa02dd1`)
+## Verification after `0626103` (haidara_test)
 
-Eight-item remediation: pending cancel, production portal URL, egress gate, logout (unchanged path), SSE poll hardening, CREATE idempotency hooks, plate-match safety, worker secrets (existing HTTP boundary).
-
-### Schema (no new migration)
-
-`TarsPortalAccount.egressConfig` JSON documents per-account/worker egress: `lastCheckedAt`, `lastSuccessAt`, `lastWorkerId`, `lastCountryCode`, `lastErrorCode`. `TarsPortalJob.payload.submissionIntent` records pre-submit phases for `UNKNOWN_OUTCOME` handling.
-
-### Verification (local)
+Bootstrap: `npm run test:integration:prepare` with `TEST_DATABASE_URL` → `haidara_test`. Prisma guard stayed on. Fake portal only.
 
 | Gate | Result |
 |------|--------|
-| Targeted unit (portal URL, egress state, vehicle-match plate, retry) | **7/7 pass** |
-| Full integration + visual | **Not re-run** — requires `TEST_DATABASE_URL` → `haidara_test` + bootstrap (guard blocked ad-hoc `haidara`) |
-| Baseline `tsc` | Unchanged documented 9+2 (+ local WIP) |
+| Pending delete integration | **3/3** (QUEUED, WAITING_INPUT+DID, dry-run FAILED, RUNNING claim blocked, succeeded CREATE) |
+| TARS worker integration | **6/6** including HTTP egress schedule, stale block, recovery, worker id |
+| Backend unit (intent, custody windows, egress, plate, retry, secrets, SSE poll) | **9/9** |
+| Frontend logout | **7/7** — every `forceStaffLogout` path revokes once; revoke failure still `signOut`s |
+| Targeted ESLint | clean after unused-import removal |
+| Full visual 11 + repo typecheck/build | **not re-run this pass** |
+| Baseline tsc | still the documented 9 backend + 2 frontend lines |
 
-Prior recorded: **190 pass / 2 skip** @ `bb2f14b`.
+`egressConfig.lastSuccessAt` gates non-egress claims (2h). Stale RUNNING jobs with `submissionIntent` fail as `UNKNOWN_OUTCOME` (no requeue). HTTP worker startup rejects `DATABASE_URL` and drops `TARS_SECRET_KEY` / `AUTH_SECRET`.
 
 ## Next
 
-Review commit on `feat/tars-portal-foundation`; run full `test:integration` + 11 visual in disposable worktree before merge. No push until approved.
+Re-run typecheck, builds, and the 11 visual tests before merge. No push.

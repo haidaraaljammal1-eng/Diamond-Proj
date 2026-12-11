@@ -123,7 +123,6 @@ async function cancelPendingCreatePortalJobs(tx: Tx, contractId: string): Promis
       contractId,
       kind: "CREATE_RENTAL",
       status: { in: ["QUEUED", "WAITING_INPUT", "FAILED"] },
-      NOT: { errorCode: "RENTAL_REQUEST_CANCELLED" },
     },
     data: {
       status: "FAILED",

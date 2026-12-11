@@ -8,6 +8,10 @@ import {
   resolveTarsFlowContext,
   selector,
 } from "src/tars-worker/flows/portal-flow.util";
+import {
+  armExternalMutation,
+  portalMutationOutcomeAfterSubmit,
+} from "src/modules/integrations/tars-portal/portal-external-mutation";
 
 export async function runSettleRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
   const flow = await resolveTarsFlowContext(job, ctx);
@@ -27,10 +31,12 @@ export async function runSettleRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
       const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-settle-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };
     }
+    const armed = await armExternalMutation(ctx, job, "SETTLE", job.contractNumber);
+    if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "settleRentalSubmit"));
     return { result: { externalRentalDid: rentalDid, settled: true } };
   } catch {
-    return { result: {}, errorCode: "NETWORK_ERROR" };
+    return { result: {}, errorCode: portalMutationOutcomeAfterSubmit(job) };
   } finally {
     try {
       const state = await saveContextStorage(flow.context);

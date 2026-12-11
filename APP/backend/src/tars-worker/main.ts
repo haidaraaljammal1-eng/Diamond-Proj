@@ -13,6 +13,13 @@ import { createHttpWorkerTransport } from "src/tars-worker/transport/http.transp
 async function main(): Promise<void> {
   process.env.SCHEDULER_ENABLED = "false";
   const config = getTarsPortalConfig();
+  if (config.transport === "http") {
+    if (process.env.DATABASE_URL?.trim()) {
+      throw new Error("HTTP TARS worker must not receive DATABASE_URL");
+    }
+    delete process.env.TARS_SECRET_KEY;
+    delete process.env.AUTH_SECRET;
+  }
   const workerId = createWorkerId();
   const concurrency = config.concurrency;
   let stopping = false;

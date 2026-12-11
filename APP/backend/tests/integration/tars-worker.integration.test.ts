@@ -250,6 +250,91 @@ if (!RUN) {
       delete process.env.TARS_PORTAL_ENABLED;
       delete process.env.TARS_PORTAL_FINES_ENABLED;
     });
+
+    test("http egress schedule, stale block, recovery and worker identity", async () => {
+      process.env.TARS_PORTAL_ENABLED = "true";
+      process.env.TARS_ELITE_BASE_URL = fake.baseUrl;
+      await resetCompanyPortalJobs(app, companyIdNum);
+      const scheduled = await app.inject({
+        method: "POST",
+        url: "/api/v1/tars-worker/egress-schedule",
+        headers: {
+          authorization: `Bearer ${workerKey}`,
+          "idempotency-key": `egress-schedule-${Date.now()}`,
+          "content-type": "application/json",
+        },
+        payload: {},
+      });
+      assert.equal(scheduled.statusCode, 200, scheduled.body);
+      const body = JSON.parse(scheduled.body) as { data: { enqueued: number } };
+      assert.ok(body.data.enqueued >= 1);
+
+      const queue = createPortalJobQueue(app.prisma);
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: { egressConfig: { lastErrorCode: "EGRESS_BLOCKED", lastSuccessAt: null } },
+      });
+      await app.prisma.tarsPortalJob.updateMany({
+        where: { companyId: companyIdNum, kind: "EGRESS_CHECK", status: "QUEUED" },
+        data: { status: "FAILED", errorCode: "EGRESS_BLOCKED" },
+      });
+      const login = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: `LOGIN-BLOCK:${Date.now()}`,
+        payload: {},
+      });
+      const blocked = await queue.claimNext(`${workerId}-no-egress`);
+      assert.equal(blocked, null);
+      const stillQueued = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: login.id } });
+      assert.equal(stillQueued.status, "QUEUED");
+
+      await app.prisma.tarsPortalJob.updateMany({
+        where: { companyId: companyIdNum, kind: "EGRESS_CHECK", errorCode: "EGRESS_BLOCKED" },
+        data: { status: "QUEUED", errorCode: null, availableAt: new Date() },
+      });
+      const egress = await app.prisma.tarsPortalJob.findFirst({
+        where: { companyId: companyIdNum, kind: "EGRESS_CHECK", status: "QUEUED" },
+      });
+      assert.ok(egress);
+      const runner = createWorkerRunner({
+        transport: createInjectHttpWorkerTransport(app, workerKey),
+        workerId: `${workerId}-egress-id`,
+      });
+      assert.equal(await runner.runOnce(), true);
+      const account = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+      });
+      const cfg = account.egressConfig as { lastWorkerId?: string; lastSuccessAt?: string };
+      assert.equal(cfg.lastWorkerId, `${workerId}-egress-id`);
+      assert.ok(cfg.lastSuccessAt);
+
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: {
+          egressConfig: {
+            lastSuccessAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+            lastWorkerId: "other-worker",
+          },
+        },
+      });
+      const staleClaim = await queue.claimNext(`${workerId}-stale`);
+      assert.equal(staleClaim?.kind ?? null, staleClaim?.kind === "EGRESS_CHECK" ? "EGRESS_CHECK" : null);
+
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: {
+          egressConfig: {
+            lastSuccessAt: new Date().toISOString(),
+            lastWorkerId: `${workerId}-egress-id`,
+          },
+        },
+      });
+      const recovered = await queue.claimNext(`${workerId}-recovered`);
+      assert.equal(recovered?.id, login.id);
+      await resetCompanyPortalJobs(app, companyIdNum);
+    });
   });
 }
 

@@ -78,6 +78,58 @@ export function readPortalSubmissionIntent(
   };
 }
 
+const MUTATION_PHASES = new Set([
+  "CREATE_OPEN",
+  "CREATE_ATTACH",
+  "UPDATE",
+  "RETURN",
+  "SETTLE",
+  "CANCEL",
+]);
+
+export async function armExternalMutation(
+  ctx: {
+    prisma?: PrismaClient;
+    workerId: string;
+    transport: {
+      recordSubmissionIntent?(
+        jobId: string,
+        workerId: string,
+        input: { phase: string; contractNumber?: string | null },
+      ): Promise<void>;
+    };
+  },
+  job: TarsPortalJob,
+  phase: string,
+  contractNumber: string | null,
+): Promise<typeof PORTAL_UNKNOWN_OUTCOME | "ARMED"> {
+  if (!MUTATION_PHASES.has(phase)) {
+    throw new Error(`unsupported mutation phase ${phase}`);
+  }
+  if (readPortalSubmissionIntent(job)) return PORTAL_UNKNOWN_OUTCOME;
+  if (ctx.prisma) {
+    await persistPortalSubmissionIntent(ctx.prisma, job.id, { phase, contractNumber });
+  } else {
+    await ctx.transport.recordSubmissionIntent?.(job.id, ctx.workerId, {
+      phase,
+      contractNumber,
+    });
+  }
+  const prior =
+    job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
+      ? (job.payload as Record<string, unknown>)
+      : {};
+  job.payload = {
+    ...prior,
+    submissionIntent: {
+      phase,
+      contractNumber,
+      recordedAt: new Date().toISOString(),
+    },
+  } as TarsPortalJob["payload"];
+  return "ARMED";
+}
+
 export function portalMutationOutcomeAfterSubmit(
   job: Pick<TarsPortalJob, "payload">,
 ): typeof PORTAL_UNKNOWN_OUTCOME | "NETWORK_ERROR" {
