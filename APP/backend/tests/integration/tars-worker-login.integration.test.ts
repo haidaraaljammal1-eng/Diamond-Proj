@@ -39,6 +39,8 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
+      const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
       await accounts.setCredentials(companyIdNum, "TARS", { username: "portal-user", password: "portal-pass" });
       await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, portal: "TARS" } });
       await app.prisma.tarsPortalAccount.updateMany({

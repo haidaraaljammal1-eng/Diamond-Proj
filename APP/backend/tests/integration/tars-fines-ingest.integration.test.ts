@@ -45,6 +45,8 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "SALIK", { enabled: true, dryRun: false });
+      const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "SALIK");
       await accounts.setSessionStatus(companyIdNum, "SALIK", { sessionStatus: "ACTIVE" });
       await accounts.saveSession(companyIdNum, "SALIK", JSON.stringify({ cookies: [], origins: [] }));
 

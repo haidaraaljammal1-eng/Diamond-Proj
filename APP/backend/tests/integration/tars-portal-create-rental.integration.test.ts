@@ -10,6 +10,7 @@ import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
+import { seedFreshPortalEgress } from "tests/helpers/portal-egress-seed";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -38,6 +39,7 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
       await accounts.saveSession(companyIdNum, "TARS", JSON.stringify({ cookies: [], origins: [] }));
       await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, kind: "CREATE_RENTAL" } });
     });
@@ -83,6 +85,7 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
       const queue = createPortalJobQueue(app.prisma);
       const job = await queue.enqueue({
         companyId: companyIdNum,
@@ -118,6 +121,7 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
       const queue = createPortalJobQueue(app.prisma);
       const job = await queue.enqueue({
         companyId: companyIdNum,

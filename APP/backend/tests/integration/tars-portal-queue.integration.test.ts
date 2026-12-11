@@ -27,6 +27,9 @@ if (!RUN) {
         .createPortalAccountService(prisma);
       await accounts.upsertAccount(uniqueCompanyId, "TARS", { enabled: true });
       await accounts.upsertAccount(eliteCompanyId, "TARS", { enabled: true });
+      const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
+      await seedFreshPortalEgress(app.prisma, uniqueCompanyId, "TARS");
+      await seedFreshPortalEgress(app.prisma, eliteCompanyId, "TARS");
       await prisma.tarsPortalJob.deleteMany({
         where: { companyId: { in: [uniqueCompanyId, eliteCompanyId] }, portal: "TARS" },
       });

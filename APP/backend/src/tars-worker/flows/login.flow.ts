@@ -74,7 +74,7 @@ export async function runLoginFlow(
     }
 
     await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
-    if (!isTrustedPortalNavigation(account.companyCode, page.url())) {
+    if (!isTrustedPortalNavigation(baseUrl, page.url())) {
       return { result: {}, errorCode: "UNTRUSTED_PORTAL_ORIGIN" };
     }
     await page.locator(requireSelector(selectors, "loginUsername")).fill(creds.username);
