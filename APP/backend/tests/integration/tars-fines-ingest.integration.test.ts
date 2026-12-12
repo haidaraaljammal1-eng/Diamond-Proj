@@ -46,11 +46,13 @@ if (!RUN) {
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "SALIK", { enabled: true, dryRun: false });
       const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
-      await seedFreshPortalEgress(app.prisma, companyIdNum, "SALIK");
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "SALIK", workerId);
       await accounts.setSessionStatus(companyIdNum, "SALIK", { sessionStatus: "ACTIVE" });
       await accounts.saveSession(companyIdNum, "SALIK", JSON.stringify({ cookies: [], origins: [] }));
 
-      const user = await app.prisma.user.findFirstOrThrow({ where: { status: "ACTIVE" } });
+      const user = await app.prisma.user.create({
+        data: { email: `p6-fines-${Date.now()}@example.test`, status: "ACTIVE" },
+      });
       const customer = await app.prisma.customer.create({
         data: { name: "P6 Fines Customer", mobile: `+9715${Date.now()}` },
       });
@@ -186,17 +188,19 @@ if (!RUN) {
         kind: "PULL_SALIK",
         dedupeKey: `P6-FAIL:${Date.now()}`,
         payload: { portalBaseUrl: "http://127.0.0.1:9" },
+        maxAttempts: 1,
         availableAt: new Date(0),
       });
       const runner = createWorkerRunner({
         transport: createDbWorkerTransport(app),
-        workerId: `${workerId}-salik-fail`,
+        workerId,
         prisma: app.prisma,
         app,
         notify: app.notify,
       });
       const failedRow = await runUntilJobSettled(runner, failJob.id);
-      assert.ok(failedRow && failedRow.status !== "SUCCEEDED");
+      assert.equal(failedRow?.status, "FAILED");
+      assert.equal(failedRow.errorCode, "NETWORK_ERROR");
       const state = await app.prisma.tarsFineSyncState.findUniqueOrThrow({
         where: { companyId_kind: { companyId: companyIdNum, kind: "SALIK" } },
       });
@@ -220,7 +224,7 @@ if (!RUN) {
       });
       const runner = createWorkerRunner({
         transport: createDbWorkerTransport(app),
-        workerId: `${workerId}-salik`,
+        workerId,
         prisma: app.prisma,
         app,
         notify: app.notify,

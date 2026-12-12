@@ -40,7 +40,8 @@ if (!RUN) {
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
       const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
-      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
+      // All cases use the worker whose egress is verified for this account.
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", workerId);
       await accounts.setCredentials(companyIdNum, "TARS", { username: "portal-user", password: "portal-pass" });
       await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, portal: "TARS" } });
       await app.prisma.tarsPortalAccount.updateMany({
@@ -79,7 +80,7 @@ if (!RUN) {
       };
       const runner = createWorkerRunner({
         transport,
-        workerId: `${workerId}-login`,
+        workerId,
         prisma: app.prisma,
         app,
         notify: app.notify,
@@ -132,7 +133,7 @@ if (!RUN) {
       };
       const runner = createWorkerRunner({
         transport,
-        workerId: `${workerId}-login-reuse`,
+        workerId,
         prisma: app.prisma,
         notify: app.notify,
         otpSource,
@@ -166,7 +167,7 @@ if (!RUN) {
       const transport = createDbWorkerTransport(app);
       const runner = createWorkerRunner({
         transport,
-        workerId: `${workerId}-login-bad`,
+        workerId,
         prisma: app.prisma,
         app,
         notify: app.notify,
@@ -209,7 +210,7 @@ if (!RUN) {
       const transport = createDbWorkerTransport(app);
       const runner = createWorkerRunner({
         transport,
-        workerId: `${workerId}-login-timeout`,
+        workerId,
         prisma: app.prisma,
         app,
         notify: app.notify,
