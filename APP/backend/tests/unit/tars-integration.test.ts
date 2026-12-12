@@ -45,6 +45,10 @@ function contractRow(overrides: Partial<TarsContractRow> = {}): TarsContractRow 
     startAt: new Date("2026-03-03T00:00:00.000Z"),
     endAt: new Date("2026-03-06T00:00:00.000Z"),
     closedAt: CLOSED_AT,
+    activatedAt: CAR_OUT_AT,
+    officialReviewDraft: { plateCode: "A" },
+    passportExtractions: [],
+    drivingLicenseExtractions: [],
     company: {
       id: 1,
       code: "UNIQUE",
@@ -85,6 +89,7 @@ function contractRow(overrides: Partial<TarsContractRow> = {}): TarsContractRow 
       mileageOut: 12000,
       fuelOut: "F",
       notes: "clean",
+      performedBy: { id: 1, tarsEmployeeName: "Omar Staff", name: "Omar Test" },
       photos: photos("out"),
     },
     carIn: {

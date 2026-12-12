@@ -43,11 +43,13 @@
     ".next-rbac-closure-e2e/types/**/*.ts",
     ".next-rbac-closure-e2e/dev/types/**/*.ts",
     ".next-rbac-browser-cert/types/**/*.ts",
-    ".next-rbac-browser-cert/dev/types/**/*.ts",
-    ".next-tars-visual-e2e/types/**/*.ts",
-    ".next-tars-visual-e2e/dev/types/**/*.ts"
+    ".next-rbac-browser-cert/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    // Isolated TARS visual-e2e Next dir: the e2e runner builds/runs it with
+    // its own NEXT_DIST_DIR; keep its generated types out of the main build.
+    ".next-tars-visual-e2e/types/**/*.ts",
+    ".next-tars-visual-e2e/dev/types/**/*.ts"
   ]
 }

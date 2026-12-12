@@ -20,7 +20,8 @@ export type ValidationMessageKey =
   | "wholeAed"
   | "positiveAmount"
   | "invalidRentalDays"
-  | "invalidDurationValue";
+  | "invalidDurationValue"
+  | "invalidDate";
 
 interface FormErrorProps {
   id?: string;

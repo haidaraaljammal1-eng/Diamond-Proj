@@ -90,4 +90,89 @@ describe("resolveRenterReviewDefaults", () => {
     assert.notEqual(values.name, "OCR PASSPORT NAME");
     assert.notEqual(values.nationality, "OCR NAT");
   });
+
+  it("prefills the TARS fields from OCR with the customer row as fallback", () => {
+    const values = resolveRenterReviewDefaults(
+      baseContext({
+        identity: {
+          identityReady: true,
+          licenseStatus: "LICENSE_VALID",
+          passport: {
+            status: "READY",
+            previewAvailable: true,
+            activeDocumentId: "00000000-0000-4000-8000-000000000002",
+            fields: {
+              passportNumber: "ZC3EJ7T2H",
+              fullName: "OCR PASSPORT NAME",
+              nationality: "SYR",
+              dateOfBirth: "1990-01-15",
+              sex: "M",
+              passportIssueDate: "2020-03-01",
+              passportExpiryDate: "2030-03-01",
+              issuingCountry: "SYR",
+            },
+          },
+        },
+        drivingLicenseExtraction: {
+          status: "READY",
+          engineDocumentStatus: "ACCEPT",
+          fields: {
+            licenseNumber: { value: "5128524" },
+            holderNameEn: { value: null },
+            nationality: { value: "Syrian" },
+            dateOfBirth: { value: null },
+            issueDate: { value: "2019-05-01" },
+            expiryDate: { value: "2028-01-30" },
+            placeOfIssue: { value: "Dubai" },
+          },
+        },
+      }),
+    );
+    assert.equal(values.gender, "MALE");
+    assert.equal(values.dateOfBirth, "1990-01-15");
+    // Free-text nationality maps onto the portal country list.
+    assert.equal(values.country, "Syria");
+    assert.equal(values.passportIssuingCountry, "Syria");
+    assert.equal(values.passportIssueDate, "2020-03-01");
+    assert.equal(values.passportExpiryDate, "2030-03-01");
+    assert.equal(values.drivingLicenseIssueDate, "2019-05-01");
+    assert.equal(values.drivingLicensePlaceOfIssue, "Dubai");
+  });
+
+  it("falls back to stored customer values when OCR has nothing", () => {
+    const values = resolveRenterReviewDefaults(
+      baseContext({
+        customer: {
+          name: "Khaled Mohammad",
+          mobile: "0501234567",
+          email: null,
+          nationality: "Syrian",
+          address: "Dubai - Al Quoz",
+          identityNumber: "784-1990-1234567-1",
+          passportNumber: null,
+          drivingLicenseNumber: null,
+          drivingLicenseExpiry: null,
+          dateOfBirth: "1990-01-15",
+          drivingLicenseIssueDate: "2019-05-01",
+          drivingLicensePlaceOfIssue: "Dubai",
+          gender: "FEMALE",
+          passportIssueDate: "2020-03-01",
+          passportExpiryDate: "2030-03-01",
+          passportIssuingCountry: "Syria",
+          city: "Dubai",
+          region: "Dubai",
+          country: "Syria",
+          renterCategory: "RESIDENT",
+        },
+      }),
+    );
+    assert.equal(values.gender, "FEMALE");
+    assert.equal(values.identityNumber, "784-1990-1234567-1");
+    assert.equal(values.city, "Dubai");
+    assert.equal(values.region, "Dubai");
+    assert.equal(values.country, "Syria");
+    assert.equal(values.passportIssuingCountry, "Syria");
+    assert.equal(values.passportIssueDate, "2020-03-01");
+    assert.equal(values.passportExpiryDate, "2030-03-01");
+  });
 });

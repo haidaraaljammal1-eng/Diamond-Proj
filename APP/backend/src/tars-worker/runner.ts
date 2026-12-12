@@ -46,7 +46,7 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
           where: { companyId_portal: { companyId: job.companyId, portal: job.portal } },
           select: { egressConfig: true },
         });
-        if (!isPortalEgressVerified(account?.egressConfig)) {
+        if (!isPortalEgressVerified(account?.egressConfig, Date.now(), opts.workerId)) {
           await opts.transport.fail({
             jobId: job.id,
             workerId: opts.workerId,

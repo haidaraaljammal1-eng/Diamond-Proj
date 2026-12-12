@@ -48,6 +48,16 @@ describe("toPublicRentalFormPayload", () => {
     passportNumber: "P998877",
     licenseDocumentId: "00000000-0000-4000-8000-000000000001",
     passportDocumentId: "00000000-0000-4000-8000-000000000002",
+    dateOfBirth: "1992-04-01",
+    gender: "FEMALE",
+    identityNumber: "",
+    city: "",
+    country: "United Arab Emirates",
+    passportIssuingCountry: "United Arab Emirates",
+    passportIssueDate: "2020-01-01",
+    passportExpiryDate: "2030-01-01",
+    drivingLicenseIssueDate: "",
+    drivingLicensePlaceOfIssue: "",
   };
 
   it("sends final reviewed identity values from the renter review form", () => {

@@ -52,9 +52,24 @@ model Customer {
   drivingLicenseExpiry       DateTime?
   /// Person identity — confirmed on public rental form submit, not from OCR alone.
   dateOfBirth                DateTime?
+  /// Gender as confirmed on the public rental form (MALE/FEMALE), TARS wizard field.
+  gender                     String?
   /// Licence metadata — confirmed on form submit.
   drivingLicenseIssueDate    DateTime?
   drivingLicensePlaceOfIssue String?
+  /// Passport metadata — confirmed on form submit (OCR rows stay authoritative
+  /// per document; these columns are the customer-level fallback).
+  passportIssueDate          DateTime?
+  passportExpiryDate         DateTime?
+  passportIssuingCountry     String?
+  /// Structured address parts for the TARS create wizard (address stays free text).
+  city                       String?
+  /// Region/emirate — one of the seven UAE emirate names the portal uses.
+  region                     String?
+  country                    String?
+  /// TARS renter category: derived at public form submit, staff-overridable via
+  /// the customers update API. Null => derive on demand (legacy rows).
+  renterCategory             String?
   address                    String?
   /// One Stripe Customer per Diamond customer for the current Stripe account (UNIQUE/ELITE share one account).
   stripeCustomerId     String?   @unique

@@ -17,7 +17,6 @@ import {
 } from "src/modules/integrations/tars-portal/portal-job-operation.sync";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
-import { consumeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
 import { clearLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
 import { notifyTarsLoginOtpRequired } from "src/modules/integrations/tars-portal/portal-login-notify";
 import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
@@ -267,14 +266,6 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         if (updated) await syncPortalJobToTarsOperation(prisma, updated);
       }
       return { ok: paused };
-    },
-    async consumeRenterOtp(jobId: string, workerId: string) {
-      const job = await prisma.tarsPortalJob.findFirst({
-        where: { id: jobId, lockedBy: workerId },
-        select: { id: true },
-      });
-      if (!job) return { code: null };
-      return { code: await consumeJobRenterOtp(prisma, jobId) };
     },
     async contractIntegration(contractId: string, workerId: string) {
       const job = await prisma.tarsPortalJob.findFirst({

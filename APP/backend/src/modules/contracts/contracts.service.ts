@@ -62,6 +62,7 @@ import {
 } from "src/lib/http/public-frontend-url";
 import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 import { tarsError } from "src/modules/integrations/tars/tars.errors";
+import { deriveRenterCategory } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { applyCanonicalPublicFormIdentity } from "src/modules/contracts/canonical-public-form-identity";
 import { evaluateDrivingLicenseOcr } from "src/modules/contracts/driving-license-policy";
 import {
@@ -1001,6 +1002,13 @@ export function createContractsService(fastify: FastifyInstance) {
   }
 
   async function carOut(contractId: string, actorUserId: number, idempotencyKey?: string) {
+    // Fire-and-forget TARS single-job create: enqueueing the typed
+    // CREATE_RENTAL job must never block or fail Car-Out. Duplicates are
+    // deduped downstream (operation + job dedupe keys).
+    const after = <T>(value: T): T => {
+      void tars.enqueueCreateRentalAfterCarOut(contractId).catch(() => undefined);
+      return value;
+    };
     const run = async () =>
       withTransaction(prisma, async (tx) => {
         const contract = await tx.contract.findUnique({
@@ -1100,7 +1108,7 @@ export function createContractsService(fastify: FastifyInstance) {
         );
       });
 
-    if (!idempotencyKey) return run();
+    if (!idempotencyKey) return after(await run());
     const outcome = await runIdempotent(
       prisma,
       {
@@ -1111,7 +1119,7 @@ export function createContractsService(fastify: FastifyInstance) {
       run,
     );
     if (outcome.deduped) return get(contractId);
-    return outcome.result!;
+    return after(outcome.result!);
   }
 
   async function markPublicRenterDataEdited(token: string) {
@@ -1142,8 +1150,23 @@ export function createContractsService(fastify: FastifyInstance) {
     input: z.infer<typeof PublicFormSchema>,
     locale: PublicFrontendLocale = "en",
   ) {
-    if (!input.identityNumber && !input.passportNumber) {
-      throw contractError.publicFormIncomplete();
+    // Required-fields policy per renter category, mirroring the CREATE_RENTAL
+    // payload builder: passport details for tourists, Emirates ID for residents.
+    const renterCategory = deriveRenterCategory({
+      emiratesId: input.identityNumber ?? null,
+      nationality: input.nationality,
+    });
+    const categoryMissing: string[] = [];
+    if (renterCategory === "TOURIST") {
+      if (!input.passportNumber?.trim()) categoryMissing.push("passportNumber");
+      if (!input.passportExpiryDate?.trim()) categoryMissing.push("passportExpiryDate");
+      if (!input.passportIssuingCountry?.trim()) categoryMissing.push("passportIssuingCountry");
+    }
+    if (renterCategory === "RESIDENT" && !input.identityNumber?.trim()) {
+      categoryMissing.push("identityNumber");
+    }
+    if (categoryMissing.length > 0) {
+      throw contractError.publicFormCategoryFieldsMissing(categoryMissing);
     }
     return withTransaction(
       prisma,
@@ -1198,8 +1221,16 @@ export function createContractsService(fastify: FastifyInstance) {
         drivingLicenseExpiry: canonical.drivingLicenseExpiry,
         address: input.address ?? null,
         dateOfBirth: canonical.dateOfBirth,
+        gender: input.gender ?? null,
         drivingLicenseIssueDate: canonical.drivingLicenseIssueDate,
         drivingLicensePlaceOfIssue: canonical.drivingLicensePlaceOfIssue,
+        passportIssueDate: canonical.passportIssueDate,
+        passportExpiryDate: canonical.passportExpiryDate,
+        passportIssuingCountry: canonical.passportIssuingCountry,
+        city: input.city ?? null,
+        region: input.region ?? null,
+        country: input.country ?? null,
+        renterCategory,
       };
 
       const customerId = await resolvePublicFormCustomerId(

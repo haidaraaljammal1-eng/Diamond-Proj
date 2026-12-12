@@ -4,7 +4,6 @@ import { env } from "src/config/env";
 const proxyUrl = env.TARS_PORTAL_PROXY_URL || null;
 const config = {
   enabled: env.TARS_PORTAL_ENABLED,
-  requireRenterOtp: env.TARS_PORTAL_REQUIRE_RENTER_OTP,
   finesEnabled: env.TARS_PORTAL_FINES_ENABLED,
   dryRunDefault: env.TARS_PORTAL_DRY_RUN_DEFAULT,
   expectCountry: env.TARS_EGRESS_EXPECT_COUNTRY,

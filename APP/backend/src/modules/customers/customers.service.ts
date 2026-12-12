@@ -250,6 +250,7 @@ export function createCustomersService(fastify: FastifyInstance) {
     if (input.drivingLicenseExpiry !== undefined)
       data.drivingLicenseExpiry = input.drivingLicenseExpiry;
     if (input.address !== undefined) data.address = input.address;
+    if (input.renterCategory !== undefined) data.renterCategory = input.renterCategory;
     try {
       return await prisma.customer.update({ where: { id }, data });
     } catch (err) {

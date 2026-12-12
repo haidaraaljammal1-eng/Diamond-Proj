@@ -309,7 +309,8 @@
     "wholeAed": "يجب إدخال المبلغ كرقم صحيح بالدرهم.",
     "positiveAmount": "يجب أن يكون المبلغ أكبر من صفر.",
     "invalidRentalDays": "أدخل عدد أيام إيجار صالحاً (يوماً كاملاً، 1 على الأقل).",
-    "invalidDurationValue": "أدخل مدة إيجار صالحة (1 على الأقل)."
+    "invalidDurationValue": "أدخل مدة إيجار صالحة (1 على الأقل).",
+    "invalidDate": "أدخل تاريخًا صالحًا (YYYY-MM-DD)"
   },
   "FunctionalRbac": {
     "rolesSubtitle": "تحديد صلاحيات كل دور",
@@ -1161,18 +1162,11 @@
         "settleRental": "TARS · التسوية"
       },
       "waitingFor": {
-        "RENTER_OTP": "بانتظار موظف المكتب لإدخال OTP المستأجر",
         "OPEN": "بانتظار بيانات المستأجر",
         "PORTAL_OTP": "بانتظار OTP البوابة"
       },
       "retry": "إعادة مزامنة TARS",
-      "renterOtpTitle": "إدخال OTP المستأجر",
-      "renterOtpHint": "أدخل الرمز الذي استلمه المستأجر من RTA/TARS فقط. Diamond لا يولّد هذا الرمز.",
       "evidenceLink": "عرض الدليل",
-      "renterOtpInputLabel": "رمز OTP للمستأجر",
-      "renterOtpSubmit": "إرسال الرمز",
-      "renterOtpCancel": "إلغاء",
-      "renterOtpError": "تعذّر إرسال الرمز. تحقق منه وحاول مرة أخرى.",
       "attempt": "المحاولة {count}",
       "lastError": "خطأ: {code}"
     },
@@ -1812,7 +1806,8 @@
       "passportExpiryDate": "تاريخ انتهاء الجواز",
       "issuingCountry": "بلد الإصدار",
       "licenseHolderName": "اسم صاحب الرخصة",
-      "licenseNationality": "جنسية الرخصة"
+      "licenseNationality": "جنسية الرخصة",
+      "tarsDetailsTitle": "بيانات تسجيل الإيجار"
     },
     "passport": {
       "title": "جواز السفر",
@@ -1878,7 +1873,17 @@
         "drivingLicenseExpiry": "تاريخ انتهاء الرخصة (YYYY-MM-DD)",
         "dateOfBirth": "تاريخ الميلاد (YYYY-MM-DD)",
         "drivingLicenseIssueDate": "تاريخ إصدار الرخصة (YYYY-MM-DD)",
-        "drivingLicensePlaceOfIssue": "مكان الإصدار"
+        "drivingLicensePlaceOfIssue": "مكان الإصدار",
+        "gender": "الجنس",
+        "genderMale": "ذكر",
+        "genderFemale": "أنثى",
+        "emiratesId": "الهوية الإماراتية",
+        "city": "المدينة",
+        "region": "الإمارة",
+        "country": "الدولة",
+        "passportIssuingCountry": "جهة إصدار الجواز (الدولة)",
+        "passportIssueDate": "تاريخ إصدار الجواز (YYYY-MM-DD)",
+        "passportExpiryDate": "تاريخ انتهاء الجواز (YYYY-MM-DD)"
       },
       "save": "حفظ البيانات",
       "saving": "جارٍ الحفظ...",

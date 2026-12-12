@@ -16,6 +16,7 @@ import {
   resolveRenterReviewDefaults,
 } from "../../utils/resolve-renter-review-defaults";
 import { RENTER_REVIEW_SEVEN_FIELD_NAMES } from "../../utils/renter-review-seven-fields";
+import { RENTER_TARS_FIELD_NAMES } from "../../utils/renter-tars-fields";
 import {
   isOriginalRenterFormEditable,
   isReviewBlockEditable,
@@ -84,7 +85,10 @@ export function RenterDetailsStep({
   };
 
   const saveReviewChanges = async () => {
-    const valid = await methods.trigger([...RENTER_REVIEW_SEVEN_FIELD_NAMES]);
+    const valid = await methods.trigger([
+      ...RENTER_REVIEW_SEVEN_FIELD_NAMES,
+      ...RENTER_TARS_FIELD_NAMES,
+    ]);
     if (!valid) return;
     setReviewEditMode(false);
   };
@@ -92,7 +96,11 @@ export function RenterDetailsStep({
   const confirmAndSubmit = async () => {
     if (!hasEnteredReview || reviewEditMode) return;
     const valid = await methods.trigger();
-    if (!valid) return;
+    if (!valid) {
+      // Surface the failing fields instead of failing silently behind the summary.
+      setReviewEditMode(true);
+      return;
+    }
     await onSubmitForm(methods.getValues());
   };
 

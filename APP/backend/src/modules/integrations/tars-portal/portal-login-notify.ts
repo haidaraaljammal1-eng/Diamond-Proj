@@ -5,7 +5,7 @@ import type { NotifyService } from "src/plugins/notifications";
 
 const EVENT_KEY = "tars.login_otp_required";
 
-async function tarsOperateUserIds(prisma: PrismaClient): Promise<number[]> {
+export async function tarsOperateUserIds(prisma: PrismaClient): Promise<number[]> {
   const users = await prisma.user.findMany({
     where: {
       status: "ACTIVE",

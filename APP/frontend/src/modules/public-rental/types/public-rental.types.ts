@@ -196,6 +196,14 @@ export interface PublicRentalContext {
     dateOfBirth?: string | null;
     drivingLicenseIssueDate?: string | null;
     drivingLicensePlaceOfIssue?: string | null;
+    gender?: string | null;
+    passportIssueDate?: string | null;
+    passportExpiryDate?: string | null;
+    passportIssuingCountry?: string | null;
+    city?: string | null;
+    region?: string | null;
+    country?: string | null;
+    renterCategory?: string | null;
   } | null;
   drivingLicenseExtraction: PublicDrivingLicenseExtraction | null;
   licenseVerification: {
@@ -289,6 +297,10 @@ export interface PublicRentalFormPayload {
   identityNumber?: string;
   passportNumber?: string;
   address?: string;
+  gender?: string;
+  city?: string;
+  region?: string;
+  country?: string;
   dateOfBirth?: string;
   drivingLicenseIssueDate?: string;
   drivingLicensePlaceOfIssue?: string;

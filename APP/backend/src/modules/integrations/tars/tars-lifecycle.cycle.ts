@@ -5,17 +5,10 @@ import {
   portalGloballyEnabled,
   refreshPortalActiveCache,
 } from "src/modules/integrations/tars-portal/portal-active.cache";
-import {
-  isCreateRentalMappingComplete,
-  TARS_CONTRACT_INCLUDE,
-} from "src/modules/integrations/tars/tars.mapper";
 import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 import { isOperationInFlight } from "src/modules/integrations/tars/tars.projection";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
 import { enqueuePortalEgressChecks } from "src/modules/integrations/tars-portal/portal-egress.scheduler";
-
-const RENTAL_LINK_OUTBOX = "contract.rental_link_issued";
-const CREATE_STATUSES = ["AWAITING", "FORM", "SIGNED", "PAID", "ACTIVE"] as const;
 
 function isIgnorableTarsError(err: unknown): boolean {
   if (!(err instanceof AppError)) return false;
@@ -87,133 +80,6 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
       }
     }
     return refreshed;
-  }
-
-  /** When renter data appears, advance the same portal job from OPEN → ATTACH_RENTER. */
-  async function promoteOpenCreateToAttach(activeCodes: string[]): Promise<number> {
-    if (activeCodes.length === 0) return 0;
-    const pending = await prisma.tarsOperation.findMany({
-      where: {
-        operationType: "CREATE_RENTAL",
-        status: "PENDING_PROVIDER",
-        providerRequestId: { not: null },
-        contract: { company: { code: { in: activeCodes } } },
-      },
-      select: { contractId: true, providerRequestId: true },
-      take: 40,
-    });
-    let promoted = 0;
-    for (const op of pending) {
-      const row = await prisma.contract.findUnique({
-        where: { id: op.contractId },
-        include: TARS_CONTRACT_INCLUDE,
-      });
-      if (!row || !isCreateRentalMappingComplete(row)) continue;
-      const job = await prisma.tarsPortalJob.findUnique({
-        where: { id: op.providerRequestId! },
-        select: { id: true, stage: true, status: true, payload: true },
-      });
-      if (!job) continue;
-      if (job.stage === "ATTACH_RENTER") continue;
-      if (job.stage !== "OPEN" && job.stage !== null) continue;
-
-      const base =
-        job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
-          ? (job.payload as Record<string, unknown>)
-          : {};
-      const nextPayload = {
-        ...base,
-        companyId: row.company.id,
-        contractId: row.id,
-        vehicleId: row.vehicle.id,
-        customerId: row.customer!.id,
-        stage: "ATTACH_RENTER",
-      };
-      await prisma.tarsPortalJob.update({
-        where: { id: job.id },
-        data: {
-          stage: "ATTACH_RENTER",
-          payload: nextPayload,
-          ...(job.status === "WAITING_INPUT" ? { status: "QUEUED" } : {}),
-        },
-      });
-      promoted += 1;
-    }
-    return promoted;
-  }
-
-  async function consumeRentalLinkNudges(limit = 30): Promise<Set<string>> {
-    const nudged = new Set<string>();
-    const now = new Date();
-    const rows = await prisma.domainOutboxEvent.findMany({
-      where: {
-        eventType: RENTAL_LINK_OUTBOX,
-        status: "PENDING",
-        availableAt: { lte: now },
-      },
-      orderBy: { id: "asc" },
-      take: limit,
-    });
-    for (const row of rows) {
-      const payload = row.payload as Record<string, unknown>;
-      const contractId = String(payload.contractId ?? row.aggregateId);
-      nudged.add(contractId);
-      await prisma.domainOutboxEvent.update({
-        where: { id: row.id },
-        data: { status: "PROCESSED", processedAt: now },
-      });
-    }
-    return nudged;
-  }
-
-  async function listCreateCandidateContractIds(activeCodes: string[]): Promise<string[]> {
-    const rows = await prisma.contract.findMany({
-      where: {
-        status: { in: [...CREATE_STATUSES] },
-        company: { code: { in: activeCodes } },
-        links: { some: { type: "RENTAL" } },
-      },
-      select: { id: true },
-    });
-    const ids: string[] = [];
-    for (const row of rows) {
-      const deletedIntent = await prisma.domainOutboxEvent.findFirst({
-        where: { eventType: "contract.rental_request_deleted", aggregateId: row.id },
-        select: { id: true },
-      });
-      if (deletedIntent) continue;
-      ids.push(row.id);
-    }
-    return ids;
-  }
-
-  async function runCreateCandidates(activeCodes: string[]): Promise<number> {
-    if (activeCodes.length === 0) return 0;
-    const contractIds = await listCreateCandidateContractIds(activeCodes);
-    let started = 0;
-    for (const contractId of contractIds) {
-      if (await hasSuccessfulOperation(prisma, contractId, "CREATE_RENTAL")) continue;
-      if (await hasInFlightOperation(prisma, contractId, "CREATE_RENTAL")) continue;
-
-      const row = await prisma.contract.findUnique({
-        where: { id: contractId },
-        include: TARS_CONTRACT_INCLUDE,
-      });
-      if (!row) continue;
-
-      try {
-        const openOnly = !isCreateRentalMappingComplete(row);
-        await orchestrator.executeOperation(contractId, "CREATE_RENTAL", {
-          createRentalOpen: openOnly,
-        });
-        started += 1;
-      } catch (err) {
-        if (!isIgnorableTarsError(err)) {
-          app.log.warn({ err, contractId }, "tars-lifecycle: CREATE failed");
-        }
-      }
-    }
-    return started;
   }
 
   async function runUpdateCandidates(activeCodes: string[]): Promise<number> {
@@ -318,31 +184,21 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return started;
   }
 
-  let cycleInFlight: Promise<{
+  interface TarsCycleStats {
     activeCompanies: number;
     refreshed: number;
-    attachPromoted: number;
-    createStarted: number;
     updateStarted: number;
     returnStarted: number;
     settleStarted: number;
-  }> | null = null;
+  }
 
-  async function runTarsCycleInner(): Promise<{
-    activeCompanies: number;
-    refreshed: number;
-    attachPromoted: number;
-    createStarted: number;
-    updateStarted: number;
-    returnStarted: number;
-    settleStarted: number;
-  }> {
+  let cycleInFlight: Promise<TarsCycleStats> | null = null;
+
+  async function runTarsCycleInner(): Promise<TarsCycleStats> {
     if (!portalGloballyEnabled()) {
       return {
         activeCompanies: 0,
         refreshed: 0,
-        attachPromoted: 0,
-        createStarted: 0,
         updateStarted: 0,
         returnStarted: 0,
         settleStarted: 0,
@@ -363,12 +219,13 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
       .map((row) => row.company.code)
       .filter((code) => code.trim().length > 0);
 
-    await consumeRentalLinkNudges();
     const refreshed = await refreshPendingForActiveCompanies(activeCodes);
-    const attachPromoted = await promoteOpenCreateToAttach(activeCodes);
 
-    const [createStarted, updateStarted, returnStarted, settleStarted] = await Promise.all([
-      runCreateCandidates(activeCodes),
+    // CREATE_RENTAL is intentionally absent here: exactly one typed job is
+    // enqueued from the Car-Out completion path (see orchestrator
+    // enqueueCreateRentalAfterCarOut). Nothing TARS-related triggers at
+    // sign/pay/rental-link time.
+    const [updateStarted, returnStarted, settleStarted] = await Promise.all([
       runUpdateCandidates(activeCodes),
       runReturnCandidates(activeCodes),
       runSettleCandidates(activeCodes),
@@ -377,23 +234,13 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return {
       activeCompanies: activeCodes.length,
       refreshed,
-      attachPromoted,
-      createStarted,
       updateStarted,
       returnStarted,
       settleStarted,
     };
   }
 
-  async function runTarsCycle(): Promise<{
-    activeCompanies: number;
-    refreshed: number;
-    attachPromoted: number;
-    createStarted: number;
-    updateStarted: number;
-    returnStarted: number;
-    settleStarted: number;
-  }> {
+  async function runTarsCycle(): Promise<TarsCycleStats> {
     if (cycleInFlight) return cycleInFlight;
     cycleInFlight = runTarsCycleInner().finally(() => {
       cycleInFlight = null;

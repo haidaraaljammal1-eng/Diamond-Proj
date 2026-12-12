@@ -1,25 +1,277 @@
 <!DOCTYPE html>
 <html>
-  <head><title>Fake TARS Contract</title></head>
+  <head>
+    <title>Fake TARS Contract</title>
+    <style>
+      body { font-family: sans-serif; margin: 24px; color: #1a1a1a; }
+      .wizard-step { border: 1px solid #ccc; border-radius: 8px; padding: 16px; margin: 12px 0; }
+      .wizard-step[hidden] { display: none; }
+      .customer-type-cards { display: flex; gap: 12px; margin: 12px 0; }
+      .customer-type-card {
+        border: 2px solid #999; border-radius: 8px; padding: 16px 24px; cursor: pointer;
+      }
+      .customer-type-card.selected { border-color: #0b5fff; background: #eef4ff; }
+      .or-separator { text-align: center; color: #666; margin: 8px 0; }
+      .split-inputs { display: flex; gap: 8px; }
+      .upload-zone {
+        border: 2px dashed #999; border-radius: 8px; padding: 16px; margin: 8px 0;
+      }
+      .upload-zone.drag-over { border-color: #0b5fff; background: #f0f6ff; }
+      .upload-btn { margin-top: 8px; }
+      .spinner {
+        display: inline-block; width: 14px; height: 14px; margin-left: 8px;
+        border: 2px solid #ccc; border-top-color: #0b5fff; border-radius: 50%;
+        animation: spin 0.8s linear infinite; vertical-align: middle;
+      }
+      .spinner[hidden] { display: none; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .chips { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: #eef4ff; border: 1px solid #b9ccf0; border-radius: 12px; padding: 2px 10px;
+      }
+      .chip-delete { border: 0; background: none; cursor: pointer; color: #a00; }
+      .phone-composite { display: inline-flex; align-items: center; gap: 4px; }
+      .drivers-table { border-collapse: collapse; margin: 8px 0; }
+      .drivers-table th, .drivers-table td { border: 1px solid #999; padding: 6px 12px; }
+      /* UNVERIFIED: a dark, unreadable modal was observed between steps 4 and 5 on the
+         real portal (Dec 2026 client recording). Its text and purpose could not be read,
+         so this fake renders a placeholder dark confirm dialog. */
+      .modal-backdrop {
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .modal-backdrop[hidden] { display: none; }
+      .modal-dark { background: #111; color: #333; padding: 32px; border-radius: 8px; }
+      .modal-dark button { color: #eee; }
+      label { display: block; margin: 6px 0; }
+    </style>
+  </head>
   <body>
     <input data-testid="contract-number" type="hidden" />
     <input data-testid="login-username" type="hidden" />
     <section id="panel">
       <h1 data-testid="contract-title">Contract</h1>
       <label>Contract # <input data-testid="contractNumber" /></label>
-      <label>Renter mobile <input data-testid="renterMobile" /></label>
-      <label>License <input data-testid="renterLicense" /></label>
+
+      <!-- ============================================================
+           Single-job create wizard (flow=create): 5 steps, structured
+           to match the real TARS portal as observed in the client's
+           Dec 2026 screen recording.
+           ============================================================ -->
+      <div id="create-wizard" hidden>
+        <!-- STEP 1: vehicle -->
+        <section class="wizard-step" data-step="1" data-testid="createStep1">
+          <h2>Enter vehicle details</h2>
+          <label>Plate # <input data-testid="createPlateNumber" /></label>
+          <label>Plate code <input data-testid="createPlateCode" /></label>
+          <label>Odometer out <input data-testid="createMileageOut" /></label>
+          <button type="button" data-testid="createStepNext1">Next</button>
+        </section>
+
+        <!-- STEP 2: customer -->
+        <section class="wizard-step" data-step="2" data-testid="createStep2" hidden>
+          <h2>Enter customer details</h2>
+
+          <!-- Existing customer: searchable select (search by EID / mobile) -->
+          <label>Existing customer
+            <input
+              data-testid="createExistingCustomerSearch"
+              list="existing-customers"
+              placeholder="Search by EID or mobile"
+            />
+          </label>
+          <datalist id="existing-customers">
+            <option value="784-1990-1234567-1 - Existing Renter One"></option>
+            <option value="+971500000999 - Existing Renter Two"></option>
+          </datalist>
+          <div class="or-separator">Or</div>
+
+          <!-- Customer type cards -->
+          <div class="customer-type-cards">
+            <div class="customer-type-card" role="button" tabindex="0" data-testid="createCustomerType-TOURIST">TOURIST</div>
+            <div class="customer-type-card" role="button" tabindex="0" data-testid="createCustomerType-RESIDENT">RESIDENT</div>
+            <div class="customer-type-card" role="button" tabindex="0" data-testid="createCustomerType-GCC">GCC National</div>
+          </div>
+
+          <label>First name <input data-testid="createFirstName" /></label>
+          <label>Last name <input data-testid="createLastName" /></label>
+          <label>Gender <input data-testid="createGender" /></label>
+          <!-- Date fields accept typed text directly (observed on the real portal). -->
+          <label>Date of birth <input data-testid="createDateOfBirth" placeholder="YYYY-MM-DD" /></label>
+          <label>Nationality <input data-testid="createNationality" /></label>
+
+          <!-- Passport number: TWO adjacent inputs (observed split on the real portal). -->
+          <label>Passport number</label>
+          <div class="split-inputs">
+            <input data-testid="createPassportNumberPart1" />
+            <input data-testid="createPassportNumberPart2" />
+          </div>
+          <label>Passport issue <input data-testid="createPassportIssueDate" placeholder="YYYY-MM-DD" /></label>
+          <label>Passport expiry <input data-testid="createPassportExpiryDate" placeholder="YYYY-MM-DD" /></label>
+          <label>Passport Issued By <input data-testid="createPassportIssuer" /></label>
+          <label>Emirates ID <input data-testid="createEmiratesId" /></label>
+
+          <!-- Driving licence number: TWO adjacent inputs (observed split on the real portal). -->
+          <label>Driving licence number</label>
+          <div class="split-inputs">
+            <input data-testid="createLicenseNumberPart1" />
+            <input data-testid="createLicenseNumberPart2" />
+          </div>
+          <label>License issue <input data-testid="createLicenseIssueDate" placeholder="YYYY-MM-DD" /></label>
+          <label>License expiry <input data-testid="createLicenseExpiryDate" placeholder="YYYY-MM-DD" /></label>
+          <label>License place <input data-testid="createLicensePlaceOfIssue" /></label>
+          <label>International Driving License <input data-testid="createInternationalDrivingLicense" /></label>
+          <label>International Driving License Issued By <input data-testid="createInternationalDrivingLicenseIssuedBy" /></label>
+          <label>Visit Expiry <input data-testid="createVisitExpiry" placeholder="YYYY-MM-DD" /></label>
+
+          <h3>Contact</h3>
+          <label>Address <input data-testid="createAddress" /></label>
+          <label>City <input data-testid="createCity" /></label>
+          <label>Postal Code (optional) <input data-testid="createPostalCode" /></label>
+          <label>Emirate
+            <select data-testid="createEmirate">
+              <option value=""></option>
+              <option>Abu Dhabi</option>
+              <option>Dubai</option>
+              <option>Sharjah</option>
+              <option>Ajman</option>
+              <option>Umm Al Quwain</option>
+              <option>Ras Al Khaimah</option>
+              <option>Fujairah</option>
+            </select>
+          </label>
+          <!-- Country: searchable dropdown with full country names. -->
+          <label>Country
+            <input data-testid="createCountry" list="country-list" placeholder="Search country" />
+          </label>
+          <datalist id="country-list"></datalist>
+          <!-- Phone: composite flag + +971 prefix + number. -->
+          <label>Phone</label>
+          <div class="phone-composite">
+            <span class="phone-flag" data-testid="createPhoneFlag">🇦🇪</span>
+            <span class="phone-prefix" data-testid="createPhonePrefix">+971</span>
+            <input data-testid="createPhoneNumber" />
+          </div>
+          <label>Email (optional) <input data-testid="createEmail" /></label>
+
+          <!-- Customer document uploads (passport / licence) -->
+          <div class="upload-zone" data-testid="createCustomerUploadZone">
+            <p>Drag and drop your files anywhere to upload</p>
+            <button type="button" class="upload-btn" data-testid="createCustomerUploadButton">Upload File</button>
+            <span class="spinner" data-testid="createCustomerUploadSpinner" hidden></span>
+            <div class="chips" data-testid="createCustomerUploadChips"></div>
+          </div>
+
+          <button type="button" data-testid="createStepNext2">Next</button>
+        </section>
+
+        <!-- STEP 3: contract -->
+        <section class="wizard-step" data-step="3" data-testid="createStep3" hidden>
+          <h2>Enter contract details</h2>
+          <label>Agreement Number <input data-testid="createAgreementNumber" /></label>
+          <label>Agreement Start Date <input data-testid="createAgreementStartDate" placeholder="YYYY-MM-DD" /></label>
+          <!-- Custom time picker; typed text is accepted directly (observed). -->
+          <label>Agreement Start Time
+            <input data-testid="createAgreementStartTime" list="time-options" placeholder="HH:MM" />
+          </label>
+          <datalist id="time-options"></datalist>
+          <label>Expected Return Date <input data-testid="createExpectedReturnDate" placeholder="YYYY-MM-DD" /></label>
+          <label>Expected Return Time
+            <input data-testid="createExpectedReturnTime" list="time-options" placeholder="HH:MM" />
+          </label>
+          <label>Select Employee
+            <select data-testid="createEmployeeName">
+              <option value=""></option>
+              <option>Omar Staff</option>
+              <option>Fatima Noor</option>
+              <option>Ahmed Ali</option>
+              <option>Sara Khan</option>
+            </select>
+          </label>
+          <!-- Fuel / Battery Charge Level slider, 1/8 .. 8/8 (observed). -->
+          <label>Fuel / Battery Charge Level
+            <input type="range" min="1" max="8" step="1" value="8" data-testid="createFuelEighths" />
+            <span data-testid="createFuelEighthsValue">8/8</span>
+          </label>
+
+          <!-- Signed contract upload -->
+          <div class="upload-zone" data-testid="createRentalUploadZone">
+            <p>Drag and drop your files anywhere to upload</p>
+            <!-- Signed-contract file ref: stands in for the real portal's file picker. -->
+            <input type="text" data-testid="createContractPdfRef" placeholder="signed contract file" />
+            <button type="button" class="upload-btn" data-testid="createRentalUploadButton">Upload File</button>
+            <span class="spinner" data-testid="createRentalUploadSpinner" hidden></span>
+            <div class="chips" data-testid="createRentalUploadChips"></div>
+          </div>
+
+          <button type="button" data-testid="createStepNext3">Next</button>
+        </section>
+
+        <!-- STEP 4: additional details (drivers) -->
+        <section class="wizard-step" data-step="4" data-testid="createStep4" hidden>
+          <h2>Additional details</h2>
+          <table class="drivers-table" data-testid="driversTable">
+            <thead>
+              <tr><th>NAME</th><th>LICENSE</th><th>NATIONALITY</th></tr>
+            </thead>
+            <tbody data-testid="driversTableBody"></tbody>
+          </table>
+          <button type="button" data-testid="createAddNewDriver">ADD NEW DRIVER</button>
+
+          <!-- Driver document uploads -->
+          <div class="upload-zone" data-testid="createDriverUploadZone">
+            <p>Drag and drop your files anywhere to upload</p>
+            <button type="button" class="upload-btn" data-testid="createDriverUploadButton">Upload File</button>
+            <span class="spinner" data-testid="createDriverUploadSpinner" hidden></span>
+            <div class="chips" data-testid="createDriverUploadChips"></div>
+          </div>
+
+          <button type="button" data-testid="createStepNext4">Next</button>
+        </section>
+
+        <!-- STEP 5: summary -->
+        <section class="wizard-step" data-step="5" data-testid="createStep5" hidden>
+          <h2>Summary</h2>
+          <dl data-testid="summaryFields">
+            <dt>Customer</dt><dd data-testid="summaryCustomerName"></dd>
+            <dt>Plate</dt><dd data-testid="summaryPlate"></dd>
+            <dt>Agreement</dt><dd data-testid="summaryAgreement"></dd>
+            <dt>Employee</dt><dd data-testid="summaryEmployee"></dd>
+            <dt>Fuel</dt><dd data-testid="summaryFuel"></dd>
+          </dl>
+          <div data-testid="summaryAttachmentCounters">
+            <span data-testid="summaryCustomerAttachments">Customer (0)</span>
+            <span data-testid="summaryDriverAttachments">Driver (0)</span>
+            <span data-testid="summaryRentalAttachments">Rental (0)</span>
+          </div>
+          <label>
+            <input type="checkbox" data-testid="createDeclarationToggle" />
+            I hereby declare that I have provided the accurate information...
+          </label>
+          <button type="button" data-testid="createRentalSubmit">Submit</button>
+          <p data-testid="create-error" hidden></p>
+        </section>
+      </div>
+
+      <!-- UNVERIFIED: dark, unreadable modal observed between steps 4 and 5 on the
+           real portal (Dec 2026 client recording). Its on-screen text could not be
+           read, so the fake portal renders a placeholder confirm dialog. -->
+      <div class="modal-backdrop" data-testid="createStep4ConfirmModal" hidden>
+        <div class="modal-dark">
+          <p>■■■■■■■■■■■■ ■■■■■■■ ■■■■■■■■■■</p>
+          <button type="button" data-testid="createStep4Confirm">Confirm</button>
+        </div>
+      </div>
+
+      <!-- Update / return / settle / cancel flows (unchanged single-form section) -->
       <label>End date <input data-testid="rentalEndDate" /></label>
       <label>Amount <input data-testid="rentalAmount" /></label>
       <label>Odometer <input data-testid="returnOdometer" /></label>
       <label>Fuel <input data-testid="returnFuel" /></label>
       <label>Settlement total <input data-testid="settleTotal" /></label>
-      <label>OTP <input data-testid="renterOtpInput" /></label>
       <p data-testid="external-rental-did" hidden></p>
       <p data-testid="external-reference" hidden></p>
-      <button type="button" data-testid="createOpenSubmit">Open rental</button>
-      <button type="button" data-testid="renterOtpRequest">Request renter OTP</button>
-      <button type="button" data-testid="createAttachSubmit">Attach renter</button>
       <button type="button" data-testid="updateRentalSubmit">Update rental</button>
       <button type="button" data-testid="returnRentalSubmit">Return rental</button>
       <button type="button" data-testid="settleRentalSubmit">Settle rental</button>
@@ -27,19 +279,197 @@
     </section>
     <script>
       const params = new URLSearchParams(location.search);
-      const flow = params.get("flow") || "create-open";
+      const flow = params.get("flow") || "create";
       const contractNumber = params.get("contractNumber") || "";
       const externalRentalDid =
         params.get("externalRentalDid") || "did-fake-" + (contractNumber || "x");
+      const el = (id) => document.querySelector('[data-testid="' + id + '"]');
+      const val = (id) => {
+        const node = el(id);
+        return node ? node.value.trim() : "";
+      };
       document.querySelector('[data-testid="contractNumber"]').value = contractNumber;
       document.querySelector('[data-testid="contract-title"]').textContent = flow;
       document.querySelector('[data-testid="external-rental-did"]').textContent = externalRentalDid;
-      document.querySelector('[data-testid="createOpenSubmit"]').onclick = () => {
-        document.querySelector('[data-testid="external-rental-did"]').hidden = false;
+
+      // Full country names for the searchable Country dropdown.
+      const COUNTRIES = [
+        "Afghanistan", "Albania", "Algeria", "Argentina", "Armenia", "Australia", "Austria",
+        "Azerbaijan", "Bahrain", "Bangladesh", "Belarus", "Belgium", "Brazil", "Bulgaria",
+        "Canada", "China", "Egypt", "France", "Georgia", "Germany", "Greece", "India",
+        "Indonesia", "Iran", "Iraq", "Ireland", "Italy", "Japan", "Jordan", "Kazakhstan",
+        "Kenya", "Kuwait", "Lebanon", "Malaysia", "Morocco", "Nepal", "Netherlands",
+        "Nigeria", "Oman", "Pakistan", "Palestine", "Philippines", "Qatar", "Russia",
+        "Saudi Arabia", "Singapore", "South Africa", "Spain", "Sri Lanka", "Sudan", "Syria",
+        "Thailand", "Tunisia", "Turkey", "Ukraine", "United Arab Emirates",
+        "United Kingdom", "United States", "Yemen",
+      ];
+      document.getElementById("country-list").innerHTML = COUNTRIES.map(
+        (c) => "<option value='" + c + "'></option>",
+      ).join("");
+      // Custom time picker options (typed text also accepted).
+      const times = [];
+      for (let h = 0; h < 24; h++) {
+        for (const m of [0, 30]) {
+          times.push(String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"));
+        }
+      }
+      document.getElementById("time-options").innerHTML = times
+        .map((t) => "<option value='" + t + "'></option>")
+        .join("");
+
+      // ---------------- Wizard step navigation ----------------
+      let selectedCustomerType = null;
+      const wizard = document.getElementById("create-wizard");
+      if (flow === "create") wizard.hidden = false;
+
+      function showStep(n) {
+        document.querySelectorAll(".wizard-step").forEach((s) => {
+          s.hidden = s.dataset.step !== String(n);
+        });
+        if (n === 4) populateDefaultDriver();
+        if (n === 5) renderSummary();
+      }
+      document.querySelectorAll(".customer-type-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          document.querySelectorAll(".customer-type-card").forEach((c) => c.classList.remove("selected"));
+          card.classList.add("selected");
+          selectedCustomerType = card.dataset.testid.replace("createCustomerType-", "");
+        });
+      });
+      el("createStepNext1").onclick = () => showStep(2);
+      el("createStepNext2").onclick = () => showStep(3);
+      el("createStepNext3").onclick = () => showStep(4);
+      // UNVERIFIED: step 4 -> 5 passes through a dark confirm modal on the real portal.
+      el("createStepNext4").onclick = () => {
+        el("createStep4ConfirmModal").hidden = false;
       };
-      document.querySelector('[data-testid="createAttachSubmit"]').onclick = () => {
+      el("createStep4Confirm").onclick = () => {
+        el("createStep4ConfirmModal").hidden = true;
+        showStep(5);
+      };
+
+      // ---------------- Drivers table ----------------
+      function addDriverRow(driver) {
+        const tbody = el("driversTableBody");
+        const tr = document.createElement("tr");
+        tr.dataset.testid = "driver-row";
+        tr.innerHTML =
+          '<td data-testid="driver-name"></td><td data-testid="driver-license"></td><td data-testid="driver-nationality"></td>';
+        tr.querySelector('[data-testid="driver-name"]').textContent = driver.name;
+        tr.querySelector('[data-testid="driver-license"]').textContent = driver.license;
+        tr.querySelector('[data-testid="driver-nationality"]').textContent = driver.nationality;
+        tbody.appendChild(tr);
+      }
+      function populateDefaultDriver() {
+        // The customer is auto-added as the default driver row (observed).
+        const tbody = el("driversTableBody");
+        tbody.innerHTML = "";
+        addDriverRow({
+          name: (val("createFirstName") + " " + val("createLastName")).trim(),
+          license: (val("createLicenseNumberPart1") + val("createLicenseNumberPart2")).trim(),
+          nationality: val("createNationality"),
+        });
+      }
+      el("createAddNewDriver").onclick = () => addDriverRow({ name: "", license: "", nationality: "" });
+
+      // ---------------- Upload widgets ----------------
+      function guid() {
+        return crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+              const r = (Math.random() * 16) | 0;
+              return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+            });
+      }
+      function wireUpload(zoneTestId, buttonTestId, spinnerTestId, chipsTestId, refTestId) {
+        const zone = el(zoneTestId);
+        const button = el(buttonTestId);
+        const spinner = el(spinnerTestId);
+        const chips = el(chipsTestId);
+        function upload(sourceName) {
+          const ref = refTestId ? val(refTestId) : "";
+          const original = ref || sourceName || "document.pdf";
+          const ext = original.includes(".") ? original.slice(original.lastIndexOf(".")) : ".pdf";
+          spinner.hidden = false;
+          button.disabled = true;
+          setTimeout(() => {
+            spinner.hidden = true;
+            button.disabled = false;
+            const chip = document.createElement("span");
+            chip.className = "chip";
+            chip.dataset.testid = chipsTestId.replace("Chips", "Chip");
+            const name = document.createElement("span");
+            // Uploaded files are renamed to a GUID on the real portal (observed).
+            name.textContent = guid() + ext;
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "chip-delete";
+            del.textContent = "✕";
+            del.onclick = () => chip.remove();
+            chip.appendChild(name);
+            chip.appendChild(del);
+            chips.appendChild(chip);
+          }, 300);
+        }
+        button.onclick = () => upload(null);
+        zone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          zone.classList.add("drag-over");
+        });
+        zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
+        zone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          zone.classList.remove("drag-over");
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          upload(file ? file.name : null);
+        });
+      }
+      wireUpload("createCustomerUploadZone", "createCustomerUploadButton", "createCustomerUploadSpinner", "createCustomerUploadChips", null);
+      wireUpload("createDriverUploadZone", "createDriverUploadButton", "createDriverUploadSpinner", "createDriverUploadChips", null);
+      wireUpload("createRentalUploadZone", "createRentalUploadButton", "createRentalUploadSpinner", "createRentalUploadChips", "createContractPdfRef");
+
+      // Fuel / Battery Charge Level slider readout (x/8).
+      el("createFuelEighths").addEventListener("input", (e) => {
+        el("createFuelEighthsValue").textContent = e.target.value + "/8";
+      });
+
+      // ---------------- Summary + submit ----------------
+      function chipCount(chipsTestId) {
+        return el(chipsTestId).childElementCount;
+      }
+      function renderSummary() {
+        el("summaryCustomerName").textContent = (val("createFirstName") + " " + val("createLastName")).trim();
+        el("summaryPlate").textContent = val("createPlateNumber");
+        el("summaryAgreement").textContent =
+          val("createAgreementNumber") + " " + val("createAgreementStartDate") + " " + val("createAgreementStartTime");
+        el("summaryEmployee").textContent = val("createEmployeeName");
+        el("summaryFuel").textContent = val("createFuelEighths") + "/8";
+        el("summaryCustomerAttachments").textContent = "Customer (" + chipCount("createCustomerUploadChips") + ")";
+        el("summaryDriverAttachments").textContent = "Driver (" + chipCount("createDriverUploadChips") + ")";
+        el("summaryRentalAttachments").textContent = "Rental (" + chipCount("createRentalUploadChips") + ")";
+      }
+      document.querySelector('[data-testid="createRentalSubmit"]').onclick = () => {
+        const required = [
+          "createFirstName", "createLastName", "createGender", "createDateOfBirth",
+          "createPhoneNumber", "createLicenseNumberPart1", "createLicenseExpiryDate",
+          "createPlateNumber", "createAgreementStartDate", "createFuelEighths",
+        ];
+        if (selectedCustomerType === "TOURIST") {
+          required.push("createPassportNumberPart1", "createPassportExpiryDate", "createPassportIssuer");
+        }
+        const missing = required.filter((id) => !val(id));
+        if (!el("createDeclarationToggle").checked) missing.push("createDeclarationToggle");
+        if (missing.length > 0) {
+          const err = document.querySelector('[data-testid="create-error"]');
+          err.textContent = "missing: " + missing.join(",");
+          err.hidden = false;
+          return;
+        }
+        document.querySelector('[data-testid="create-error"]').hidden = true;
+        document.querySelector('[data-testid="external-rental-did"]').hidden = false;
         document.querySelector('[data-testid="external-reference"]').textContent =
-          "ref-" + externalRentalDid.slice(-6);
+          "receipt-" + externalRentalDid;
         document.querySelector('[data-testid="external-reference"]').hidden = false;
       };
     </script>

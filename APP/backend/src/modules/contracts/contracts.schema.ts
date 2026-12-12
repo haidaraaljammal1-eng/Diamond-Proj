@@ -442,6 +442,22 @@ const PublicFormIsoDateSchema = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "invalid_date");
 
+/** Gender as the TARS create wizard models it. */
+const PublicFormGenderSchema = z.enum(["MALE", "FEMALE"]);
+
+/** The seven emirates exactly as the TARS portal's Emirate select lists them. */
+export const PUBLIC_FORM_REGIONS = [
+  "Abu Dhabi",
+  "Dubai",
+  "Sharjah",
+  "Ajman",
+  "Umm Al Quwain",
+  "Ras Al Khaimah",
+  "Fujairah",
+] as const;
+
+const PublicFormRegionSchema = z.enum(PUBLIC_FORM_REGIONS);
+
 export const PublicFormSchema = z.object({
   name: z.string().trim().min(1).max(200),
   mobile: z.string().trim().min(3).max(30),
@@ -450,6 +466,10 @@ export const PublicFormSchema = z.object({
   identityNumber: z.string().trim().min(3).max(50).optional(),
   passportNumber: z.string().trim().min(3).max(50).optional(),
   address: z.string().trim().max(400).optional(),
+  gender: PublicFormGenderSchema.optional(),
+  city: z.string().trim().max(120).optional(),
+  region: PublicFormRegionSchema.optional(),
+  country: z.string().trim().max(80).optional(),
   dateOfBirth: PublicFormIsoDateSchema.optional(),
   drivingLicenseIssueDate: PublicFormIsoDateSchema.optional(),
   drivingLicensePlaceOfIssue: z.string().trim().max(120).optional(),
@@ -946,8 +966,16 @@ export const PublicRentalContextSchema = z.object({
       drivingLicenseNumber: z.string().nullable(),
       drivingLicenseExpiry: z.string().nullable(),
       dateOfBirth: z.string().nullable().optional(),
+      gender: z.string().nullable().optional(),
       drivingLicenseIssueDate: z.string().nullable().optional(),
       drivingLicensePlaceOfIssue: z.string().nullable().optional(),
+      passportIssueDate: z.string().nullable().optional(),
+      passportExpiryDate: z.string().nullable().optional(),
+      passportIssuingCountry: z.string().nullable().optional(),
+      city: z.string().nullable().optional(),
+      region: z.string().nullable().optional(),
+      country: z.string().nullable().optional(),
+      renterCategory: z.string().nullable().optional(),
     })
     .nullable(),
   licenseVerification: PublicLicenseVerificationSchema,

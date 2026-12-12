@@ -13,6 +13,7 @@ export interface SessionPermissionToken {
   roles?: string[];
   permissions?: string[];
   accessToken?: string;
+  refreshToken?: string;
   error?: string;
   permissionsSyncedAt?: number;
   /** Last successful GET /auth/me (backend session still live). */

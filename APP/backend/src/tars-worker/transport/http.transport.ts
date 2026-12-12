@@ -128,11 +128,20 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       });
     },
     recordSubmissionIntent: async (jobId, workerId, input) => {
-      await fetchJson("/submission-intent", {
+      const res = await fetchJson("/submission-intent", {
         method: "POST",
         body: JSON.stringify({ jobId, workerId, ...input }),
         idempotencyKey: `submission-intent:${jobId}:${input.phase}`,
       });
+      // Fail closed: without a durable, acknowledged intent the external
+      // mutation must not proceed (a lost submit would be unrecoverable).
+      const acked =
+        res.ok && (res.body as { data?: { ok?: boolean } } | null)?.data?.ok === true;
+      if (!acked) {
+        throw new Error(
+          `submission intent not acknowledged (status ${res.status}); blocking external mutation`,
+        );
+      }
     },
     uploadEvidence: async (input) => {
       await fetchJson("/evidence", {
@@ -171,11 +180,6 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         idempotencyKey: `pause:${jobId}`,
       });
       return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
-    },
-    consumeRenterOtp: async (jobId, workerId) => {
-      const q = new URLSearchParams({ jobId, workerId });
-      const res = await fetchJson(`/jobs/renter-otp/consume?${q.toString()}`, { method: "GET" });
-      return (res.body as { data?: { code?: string | null } })?.data?.code ?? null;
     },
     getContractIntegration: async (contractId, workerId) => {
       const q = new URLSearchParams({ contractId, workerId });

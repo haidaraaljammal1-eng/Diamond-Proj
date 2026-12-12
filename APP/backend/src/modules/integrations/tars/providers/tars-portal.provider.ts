@@ -1,5 +1,6 @@
-import type { PrismaClient, TarsPortalJobKind } from "@prisma/client";
+import type { Prisma, PrismaClient, TarsPortalJobKind } from "@prisma/client";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
+import { CREATE_RENTAL_STAGE } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import type {
   TarsAsyncStatusResult,
@@ -37,13 +38,6 @@ function safeErrorCode(code: string | null | undefined): string {
     .replace(/[^A-Z0-9_]/g, "_")
     .slice(0, 64);
   return normalized || TARS_ERROR_REASONS.PROVIDER_ERROR;
-}
-
-function createRentalStage(input: TarsCreateRentalInput): "OPEN" | "ATTACH_RENTER" {
-  const hasCustomer = input.customer.customerId > 0;
-  const hasLicense = Boolean(input.license.number?.trim());
-  if (hasCustomer && hasLicense) return "ATTACH_RENTER";
-  return "OPEN";
 }
 
 function idsPayload(
@@ -110,7 +104,7 @@ export class PortalTarsProvider implements TarsProvider {
       stage?: string | null;
       externalRentalDid?: string | null;
     },
-    payload: Record<string, string | number | string>,
+    payload: Prisma.InputJsonValue,
   ): Promise<TarsProviderResult> {
     const correlation = input.correlationSubject ?? "v1";
     const dedupeKey = `${operationType}:${input.contract.contractId}:${correlation}`;
@@ -128,12 +122,23 @@ export class PortalTarsProvider implements TarsProvider {
     return { accepted: true, providerRequestId: job.id };
   }
 
+  /**
+   * Single-job create: the payload is the typed, server-hydrated
+   * TarsCreateRentalPayload built at Car-Out time (including its `missing`
+   * list). No OPEN/ATTACH staging, no bare IDs.
+   */
   async createRental(input: TarsCreateRentalInput): Promise<TarsProviderResult> {
-    const stage = createRentalStage(input);
     return this.enqueueOfficial(
       "CREATE_RENTAL",
-      { ...input, stage },
-      idsPayload(input, { stage }),
+      {
+        company: input.company,
+        contract: {
+          contractId: input.contract.contractId,
+          contractNumber: input.contract.contractNumber,
+        },
+        stage: CREATE_RENTAL_STAGE,
+      },
+      input as unknown as Prisma.InputJsonValue,
     );
   }
 

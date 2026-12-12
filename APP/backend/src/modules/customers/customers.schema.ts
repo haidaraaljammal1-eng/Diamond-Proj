@@ -22,6 +22,7 @@ export const CustomerPublicSchema = z.object({
   drivingLicenseNumber: z.string().nullable(),
   drivingLicenseExpiry: z.date().nullable(),
   address: z.string().nullable(),
+  renterCategory: z.string().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -98,6 +99,9 @@ export const CreateCustomerSchema = z.object({
   address: z.string().trim().max(400).optional(),
 });
 
+/** TARS renter category — staff override of the derived value (null clears back to derive-on-demand). */
+export const RenterCategorySchema = z.enum(["TOURIST", "RESIDENT", "GCC"]);
+
 export const UpdateCustomerSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
@@ -115,6 +119,7 @@ export const UpdateCustomerSchema = z
     drivingLicenseNumber: z.string().trim().min(3).max(50).nullable(),
     drivingLicenseExpiry: z.coerce.date().nullable(),
     address: z.string().trim().max(400).nullable(),
+    renterCategory: RenterCategorySchema.nullable(),
   })
   .partial();
 

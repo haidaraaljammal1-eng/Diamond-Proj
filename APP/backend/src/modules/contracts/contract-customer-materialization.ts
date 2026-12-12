@@ -21,6 +21,14 @@ type MaterializableCustomer = {
   dateOfBirth: Date | null;
   drivingLicenseIssueDate: Date | null;
   drivingLicensePlaceOfIssue: string | null;
+  gender: string | null;
+  passportIssueDate: Date | null;
+  passportExpiryDate: Date | null;
+  passportIssuingCountry: string | null;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  renterCategory: string | null;
 };
 
 type StrongIdentity = {
@@ -185,6 +193,14 @@ function customerCreateData(materialized: MaterializableCustomer): Prisma.Custom
     dateOfBirth: materialized.dateOfBirth,
     drivingLicenseIssueDate: materialized.drivingLicenseIssueDate,
     drivingLicensePlaceOfIssue: materialized.drivingLicensePlaceOfIssue,
+    gender: materialized.gender,
+    passportIssueDate: materialized.passportIssueDate,
+    passportExpiryDate: materialized.passportExpiryDate,
+    passportIssuingCountry: materialized.passportIssuingCountry,
+    city: materialized.city,
+    region: materialized.region,
+    country: materialized.country,
+    renterCategory: materialized.renterCategory,
   };
 }
 
@@ -206,6 +222,16 @@ function customerEnrichData(materialized: MaterializableCustomer): Prisma.Custom
   if (materialized.drivingLicensePlaceOfIssue) {
     data.drivingLicensePlaceOfIssue = materialized.drivingLicensePlaceOfIssue;
   }
+  if (materialized.gender) data.gender = materialized.gender;
+  if (materialized.passportIssueDate) data.passportIssueDate = materialized.passportIssueDate;
+  if (materialized.passportExpiryDate) data.passportExpiryDate = materialized.passportExpiryDate;
+  if (materialized.passportIssuingCountry) {
+    data.passportIssuingCountry = materialized.passportIssuingCountry;
+  }
+  if (materialized.city) data.city = materialized.city;
+  if (materialized.region) data.region = materialized.region;
+  if (materialized.country) data.country = materialized.country;
+  if (materialized.renterCategory) data.renterCategory = materialized.renterCategory;
   return data;
 }
 
@@ -227,6 +253,14 @@ function materializedFromSnapshot(snapshot: unknown): MaterializableCustomer | n
     dateOfBirth: null,
     drivingLicenseIssueDate: null,
     drivingLicensePlaceOfIssue: null,
+    gender: null,
+    passportIssueDate: null,
+    passportExpiryDate: null,
+    passportIssuingCountry: null,
+    city: null,
+    region: null,
+    country: null,
+    renterCategory: null,
   };
 }
 

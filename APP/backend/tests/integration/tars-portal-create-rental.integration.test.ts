@@ -10,6 +10,11 @@ import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
+import {
+  CREATE_RENTAL_PAYLOAD_SCHEMA,
+  CREATE_RENTAL_STAGE,
+  type TarsCreateRentalPayload,
+} from "src/modules/integrations/tars/tars-create-rental.payload";
 import { seedFreshPortalEgress } from "tests/helpers/portal-egress-seed";
 
 const RUN =
@@ -26,11 +31,90 @@ if (!RUN) {
   );
   process.env.FILE_STORAGE_DIR = mkdtempSync(path.join(os.tmpdir(), "tars-create-rental-evidence-"));
 
-  describe("tars portal create rental flow", { concurrency: false }, () => {
+  function typedPayload(overrides: Partial<TarsCreateRentalPayload> = {}): TarsCreateRentalPayload {
+    const payload: TarsCreateRentalPayload = {
+      schema: CREATE_RENTAL_PAYLOAD_SCHEMA,
+      company: { companyId: 0, companyCode: "ELITE" },
+      contract: { contractId: "p8-contract", contractNumber: "P8-TEST" },
+      customer: {
+        firstName: "Aisha",
+        lastName: "Al Mansoori",
+        gender: "FEMALE",
+        dateOfBirth: "1998-04-12",
+        nationality: "IN",
+        category: "TOURIST",
+        mobile: "+971500000001",
+        address: "123 Palm St",
+        city: null,
+        region: null,
+        country: null,
+        passportNumber: "P1234567",
+        passportIssueDate: "2020-01-01",
+        passportExpiryDate: "2030-01-01",
+        passportIssuer: "IN",
+        emiratesId: null,
+        licenseNumber: "DL-9001",
+        licenseIssueDate: "2019-05-01",
+        licenseExpiryDate: "2029-05-01",
+        licensePlaceOfIssue: "Mumbai",
+      },
+      vehicle: { plateNumber: "DUBAI A 12345", plateCode: "A" },
+      agreement: {
+        startAt: new Date("2026-12-12T09:00:00.000Z").toISOString(),
+        endAt: new Date("2026-12-14T09:00:00.000Z").toISOString(),
+      },
+      fuelOutEighths: 8,
+      mileageOut: 15420,
+      contractPdf: { path: "/contracts/p8-contract/pdf", contractNumber: "P8-TEST" },
+      employeeTarsName: null,
+      missing: [],
+      ...overrides,
+    };
+    return payload;
+  }
+
+  describe("tars portal create rental flow (single job)", { concurrency: false }, () => {
     let app: Awaited<ReturnType<typeof buildWorkerDbApp>>;
     let fake: Awaited<ReturnType<typeof startFakeTarsPortal>>;
     let companyIdNum = 0;
     const workerId = createWorkerId();
+
+    async function enqueueCreate(
+      queue: ReturnType<typeof createPortalJobQueue>,
+      payload: TarsCreateRentalPayload,
+      extra: { dedupeKey: string; externalRentalDid?: string | null },
+    ) {
+      return queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "CREATE_RENTAL",
+        stage: CREATE_RENTAL_STAGE,
+        dedupeKey: extra.dedupeKey,
+        contractId: payload.contract.contractId,
+        contractNumber: payload.contract.contractNumber,
+        externalRentalDid: extra.externalRentalDid ?? null,
+        payload: {
+          ...(payload as unknown as Record<string, unknown>),
+          companyId: companyIdNum,
+          portalBaseUrl: fake.baseUrl,
+        },
+        availableAt: new Date(0),
+      });
+    }
+
+    // One worker identity for the file: egress gating is worker-scoped, so the
+    // seed in before()/dry-run must name the claiming worker.
+    const createWorker = `${workerId}-create`;
+
+    function runner() {
+      return createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId: createWorker,
+        prisma: app.prisma,
+        app,
+        notify: app.notify,
+      });
+    }
 
     before(async () => {
       fake = await startFakeTarsPortal();
@@ -39,7 +123,7 @@ if (!RUN) {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
-      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", createWorker);
       await accounts.saveSession(companyIdNum, "TARS", JSON.stringify({ cookies: [], origins: [] }));
       await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, kind: "CREATE_RENTAL" } });
     });
@@ -50,107 +134,124 @@ if (!RUN) {
       await app.close();
     });
 
-    test("OPEN phase pauses with external rental DID", async () => {
+    test("single-submit wizard captures rental DID and receipt", async () => {
       const queue = createPortalJobQueue(app.prisma);
-      const job = await queue.enqueue({
-        companyId: companyIdNum,
-        portal: "TARS",
-        kind: "CREATE_RENTAL",
-        stage: "OPEN",
-        dedupeKey: `P7-OPEN:${Date.now()}`,
-        contractNumber: "P7-TEST",
-        payload: {
-          portalBaseUrl: fake.baseUrl,
-          contractId: "p7-contract",
-          contractNumber: "P7-TEST",
-          stage: "OPEN",
-        },
-        availableAt: new Date(0),
+      const job = await enqueueCreate(queue, typedPayload(), {
+        dedupeKey: `P8-CREATE:${Date.now()}`,
       });
-      const runner = createWorkerRunner({
-        transport: createDbWorkerTransport(app),
-        workerId,
-        prisma: app.prisma,
-        app,
-        notify: app.notify,
-      });
-      assert.equal(await runner.runOnce(), true);
+      assert.equal(await runner().runOnce(), true);
       const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
-      assert.equal(row.status, "WAITING_INPUT");
-      assert.equal(row.stage, "OPEN");
-      assert.ok(row.externalRentalDid);
+      assert.equal(row.status, "SUCCEEDED");
+      const result = row.result as { externalRentalDid?: string; externalReference?: string };
+      assert.equal(result.externalRentalDid, "did-fake-P8-TEST");
+      assert.equal(result.externalReference, "receipt-did-fake-P8-TEST");
     });
 
-    test("dry-run stops before OPEN submit with masked evidence", async () => {
+    test("create wizard structure matches the real portal (Dec 2026 recording)", async () => {
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(`${fake.baseUrl}/contract?flow=create&contractNumber=P8-STRUCT`);
+        // Observed labels, exact wording.
+        await page.locator("text=Enter vehicle details").waitFor();
+        await page.locator('[data-testid="createStepNext1"]').click();
+        await page.locator("text=Enter customer details").waitFor();
+        await page.locator('[data-testid="createExistingCustomerSearch"]').waitFor();
+        await page.locator("text=Or").waitFor();
+        await page.locator("text=GCC National").waitFor();
+        await page.locator("text=Passport Issued By").waitFor();
+        // Split passport / licence inputs.
+        await page.locator('[data-testid="createPassportNumberPart1"]').fill("P7654321");
+        await page.locator('[data-testid="createLicenseNumberPart1"]').fill("DL-1");
+        await page.locator('[data-testid="createStepNext2"]').click();
+        await page.locator("text=Enter contract details").waitFor();
+        await page.locator("text=Fuel / Battery Charge Level").waitFor();
+        await page.locator("text=Select Employee").waitFor();
+        // Signed-contract upload: drop zone wording, spinner, GUID chip.
+        await page.locator("text=Drag and drop your files anywhere to upload").first().waitFor();
+        await page.locator('[data-testid="createContractPdfRef"]').fill("/contracts/p8/pdf");
+        await page.locator('[data-testid="createRentalUploadButton"]').click();
+        const chip = page.locator('[data-testid="createRentalUploadChip"]');
+        await chip.waitFor();
+        assert.match((await chip.textContent()) ?? "", /[0-9a-f-]{36}\.pdf/);
+        await page.locator('[data-testid="createStepNext3"]').click();
+        // Step 4: drivers table with the customer as the default row.
+        await page.locator("text=NAME").waitFor();
+        await page.locator("text=LICENSE").waitFor();
+        await page.locator("text=NATIONALITY").waitFor();
+        await page.locator("text=ADD NEW DRIVER").waitFor();
+        await page.locator('[data-testid="createStepNext4"]').click();
+        // UNVERIFIED dark modal between steps 4 and 5.
+        await page.locator('[data-testid="createStep4ConfirmModal"]').waitFor();
+        await page.locator('[data-testid="createStep4Confirm"]').click();
+        // Step 5: summary with attachment counters + declaration toggle.
+        await page.locator('[data-testid="summaryCustomerAttachments"]').waitFor();
+        assert.equal(await page.locator('[data-testid="summaryRentalAttachments"]').textContent(), "Rental (1)");
+        await page.locator("text=I hereby declare that I have provided the accurate information").waitFor();
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test("missing required fields park the job on WAITING_INPUT with the precise list", async () => {
+      const queue = createPortalJobQueue(app.prisma);
+      const payload = typedPayload({
+        contract: { contractId: "p8-missing", contractNumber: "P8-MISS" },
+      });
+      payload.customer.firstName = null;
+      payload.customer.passportNumber = null;
+      payload.missing = ["customer.firstName", "customer.passportNumber"];
+      const job = await enqueueCreate(queue, payload, {
+        dedupeKey: `P8-MISSING:${Date.now()}`,
+      });
+      assert.equal(await runner().runOnce(), true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "WAITING_INPUT");
+      assert.equal(row.stage, "MISSING_INPUT");
+      assert.deepEqual((row.result as { missing?: string[] }).missing, [
+        "customer.firstName",
+        "customer.passportNumber",
+      ]);
+      assert.equal(row.externalRentalDid, null);
+    });
+
+    test("resume guard: an existing rental DID completes without another submit", async () => {
+      const queue = createPortalJobQueue(app.prisma);
+      const payload = typedPayload({
+        contract: { contractId: "p8-resume", contractNumber: "P8-RESUME" },
+      });
+      const job = await enqueueCreate(queue, payload, {
+        dedupeKey: `P8-RESUME:${Date.now()}`,
+        externalRentalDid: "did-already-created",
+      });
+      assert.equal(await runner().runOnce(), true);
+      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+      assert.equal(row.status, "SUCCEEDED");
+      const result = row.result as { externalRentalDid?: string; resumed?: boolean };
+      assert.equal(result.externalRentalDid, "did-already-created");
+      assert.equal(result.resumed, true);
+    });
+
+    test("dry-run stops before the single submit with masked evidence", async () => {
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
         .createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
-      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", createWorker);
       const queue = createPortalJobQueue(app.prisma);
-      const job = await queue.enqueue({
-        companyId: companyIdNum,
-        portal: "TARS",
-        kind: "CREATE_RENTAL",
-        stage: "OPEN",
-        dedupeKey: `P7-DRY-OPEN:${Date.now()}`,
-        contractNumber: "P7-DRY",
-        payload: {
-          portalBaseUrl: fake.baseUrl,
-          contractId: "p7-dry",
-          contractNumber: "P7-DRY",
-          stage: "OPEN",
-        },
-        availableAt: new Date(0),
+      const payload = typedPayload({
+        contract: { contractId: "p8-dry", contractNumber: "P8-DRY" },
       });
-      const runner = createWorkerRunner({
-        transport: createDbWorkerTransport(app),
-        workerId: `${workerId}-dry-open`,
-        prisma: app.prisma,
-        app,
-        notify: app.notify,
+      const job = await enqueueCreate(queue, payload, {
+        dedupeKey: `P8-DRY:${Date.now()}`,
       });
-      assert.equal(await runner.runOnce(), true);
+      assert.equal(await runner().runOnce(), true);
       const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
       assert.equal(row.status, "FAILED");
       assert.equal(row.errorCode, "TARS_DRY_RUN");
       assert.ok(row.evidenceKey);
       assert.equal(row.externalRentalDid, null);
-    });
-
-    test("dry-run stops before renter OTP request (no portal mutation)", async () => {
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(app.prisma);
-      await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
-      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS");
-      const queue = createPortalJobQueue(app.prisma);
-      const job = await queue.enqueue({
-        companyId: companyIdNum,
-        portal: "TARS",
-        kind: "CREATE_RENTAL",
-        stage: "ATTACH_RENTER",
-        dedupeKey: `P7-DRY-ATTACH:${Date.now()}`,
-        contractNumber: "P7-DRY-A",
-        externalRentalDid: "did-dry-attach",
-        payload: {
-          portalBaseUrl: fake.baseUrl,
-          contractId: "p7-dry-a",
-          contractNumber: "P7-DRY-A",
-          stage: "ATTACH_RENTER",
-        },
-        availableAt: new Date(0),
-      });
-      const runner = createWorkerRunner({
-        transport: createDbWorkerTransport(app),
-        workerId: `${workerId}-dry-attach`,
-        prisma: app.prisma,
-        app,
-        notify: app.notify,
-      });
-      assert.equal(await runner.runOnce(), true);
-      const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
-      assert.equal(row.status, "FAILED");
-      assert.equal(row.errorCode, "TARS_DRY_RUN");
-      assert.ok(row.evidenceKey);
+      await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
     });
   });
 }

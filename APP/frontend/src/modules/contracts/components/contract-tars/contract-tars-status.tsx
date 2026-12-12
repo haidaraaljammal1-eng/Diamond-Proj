@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Chip } from "@/shared/components/ui/chip";
 import { Button } from "@/shared/components/ui/button";
@@ -18,7 +18,6 @@ import {
 } from "../../api/tars.api";
 import { isRetryablePortalDetail } from "../../utils/tars-operation-api";
 import type { TarsOfficialOperationKey } from "../../types/tars.types";
-import { ContractTarsRenterOtpDialog } from "./contract-tars-renter-otp-dialog";
 import styles from "./contract-tars-status.module.css";
 
 export interface ContractTarsStatusProps {
@@ -33,15 +32,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
   const canManage = hasPermission("tars.manage");
   const { tars, status, refresh } = useContractTars(contractId);
   const view = getTarsSectionView(status, tars);
-  const [otpOpen, setOtpOpen] = useState(false);
   const [retryBusy, setRetryBusy] = useState<string | null>(null);
-
-  const renterOtpWaiting = useMemo(
-    () =>
-      tars?.operationDetails?.createRental?.waitingFor === "RENTER_OTP" &&
-      tars.operationDetails.createRental.status === "WAITING_OTP",
-    [tars],
-  );
 
   async function onRetry(key: TarsOfficialOperationKey) {
     setRetryBusy(key);
@@ -72,11 +63,6 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
             <Chip tone={view.summary.connection.tone} dot>
               {t(view.summary.connection.translationKey)}
             </Chip>
-          ) : null}
-          {renterOtpWaiting && canOperate ? (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setOtpOpen(true)}>
-              {t("renterOtpTitle")}
-            </Button>
           ) : null}
         </div>
       </div>
@@ -127,7 +113,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
               const detail = tars?.operationDetails?.[key];
               const hint =
                 detail?.waitingFor != null
-                  ? t(`waitingFor.${detail.waitingFor as "RENTER_OTP" | "OPEN" | "PORTAL_OTP"}`)
+                  ? t(`waitingFor.${detail.waitingFor as "OPEN" | "PORTAL_OTP"}`)
                   : null;
               const meta = [
                 detail && detail.attempt > 0 ? t("attempt", { count: detail.attempt }) : null,
@@ -178,13 +164,6 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           </div>
         </>
       ) : null}
-
-      <ContractTarsRenterOtpDialog
-        contractId={contractId}
-        open={otpOpen}
-        onClose={() => setOtpOpen(false)}
-        onVerified={() => void refresh()}
-      />
     </section>
   );
 }

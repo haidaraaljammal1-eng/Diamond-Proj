@@ -17,6 +17,12 @@ export class LogoutBackendError extends Error {
   }
 }
 
+/**
+ * Bounded wait for the backend revoke. Logout (including forced staff logout)
+ * is best-effort: a hung backend must not wedge the local sign-out.
+ */
+const REVOKE_TIMEOUT_MS = 5_000;
+
 export async function revokeBackendSession(
   accessToken: string,
   fetchImpl: typeof fetch = fetch,
@@ -31,6 +37,7 @@ export async function revokeBackendSession(
         Authorization: `Bearer ${accessToken}`,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
     });
   } catch {
     throw new LogoutBackendError("LOGOUT_BACKEND_FAILED", 0);

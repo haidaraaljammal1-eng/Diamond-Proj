@@ -9,7 +9,6 @@ import {
 } from "src/modules/integrations/tars-portal/portal-active.cache";
 import { createBackgroundRunner } from "src/worker/background-runner";
 import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
-import { seedReadyIdentity } from "tests/helpers/public-identity";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -33,26 +32,6 @@ if (!RUN) {
     const PERMS = ["vehicles.read", "vehicles.manage", "contracts.read", "contracts.manage"];
 
     const auth = () => ({ authorization: `Bearer ${token}` });
-
-    async function succeedPortalJobs() {
-      const jobs = await prisma.tarsPortalJob.findMany({
-        where: {
-          status: { in: ["QUEUED", "RUNNING", "WAITING_INPUT", "WAITING_OTP"] },
-        },
-      });
-      for (const job of jobs) {
-        await prisma.tarsPortalJob.update({
-          where: { id: job.id },
-          data: {
-            status: "SUCCEEDED",
-            result: {
-              externalRentalDid: `did-${job.kind}`,
-              externalReference: `ref-${job.id.slice(0, 8)}`,
-            },
-          },
-        });
-      }
-    }
 
     async function createVehicle(companyId: number, label: string) {
       const res = await app.inject({
@@ -155,69 +134,23 @@ if (!RUN) {
       await app.close();
     });
 
-    test("CREATE after rental link (ELECTRONIC + CASH), dedupe on re-issue, company isolation", async () => {
-      for (const mode of ["ELECTRONIC", "CASH"] as const) {
-        const vehicleId = await createVehicle(uniqueId, mode);
-        const contractId = await createOffer(vehicleId, mode);
-        await app.inject({
-          method: "POST",
-          url: `/contracts/${contractId}/rental-link`,
-          headers: auth(),
-        });
-        const before = await prisma.tarsOperation.count({ where: { contractId } });
-        await runTarsCycle();
-        const afterCreate = await prisma.tarsOperation.count({
-          where: { contractId, operationType: "CREATE_RENTAL" },
-        });
-        assert.equal(afterCreate, before + 1);
-
-        await app.inject({
-          method: "POST",
-          url: `/contracts/${contractId}/rental-link`,
-          headers: auth(),
-        });
-        await runTarsCycle();
-        const afterReissue = await prisma.tarsOperation.count({
-          where: { contractId, operationType: "CREATE_RENTAL" },
-        });
-        assert.equal(afterReissue, afterCreate);
-        assert.equal(
-          await prisma.tarsPortalJob.count({
-            where: { contractId, kind: "CREATE_RENTAL" },
-          }),
-          1,
-        );
-
-        await succeedPortalJobs();
-        await runTarsCycle();
-        const succeeded = await prisma.tarsOperation.findFirst({
-          where: { contractId, operationType: "CREATE_RENTAL", status: "SUCCEEDED" },
-        });
-        assert.ok(succeeded);
-      }
-
-      const eliteVehicle = await createVehicle(eliteId, "ISO");
-      const eliteContract = await createOffer(eliteVehicle);
-      await prisma.tarsPortalAccount.update({
-        where: { companyId_portal: { companyId: eliteId, portal: "TARS" } },
-        data: { enabled: false },
-      });
-      await refreshPortalActiveCache(prisma);
+    test("rental link does NOT trigger CREATE_RENTAL anymore (Car-Out owns create)", async () => {
+      const vehicleId = await createVehicle(uniqueId, "NOLINK");
+      const contractId = await createOffer(vehicleId);
       await app.inject({
         method: "POST",
-        url: `/contracts/${eliteContract}/rental-link`,
+        url: `/contracts/${contractId}/rental-link`,
         headers: auth(),
       });
       await runTarsCycle();
       assert.equal(
-        await prisma.tarsOperation.count({ where: { contractId: eliteContract } }),
+        await prisma.tarsOperation.count({ where: { contractId, operationType: "CREATE_RENTAL" } }),
         0,
       );
-      await prisma.tarsPortalAccount.update({
-        where: { companyId_portal: { companyId: eliteId, portal: "TARS" } },
-        data: { enabled: true },
-      });
-      await refreshPortalActiveCache(prisma);
+      assert.equal(
+        await prisma.tarsPortalJob.count({ where: { contractId, kind: "CREATE_RENTAL" } }),
+        0,
+      );
     });
 
     test("no UPDATE before CREATE; renewal_not_applied skipped", async () => {
@@ -273,58 +206,31 @@ if (!RUN) {
       );
     });
 
-    test("OPEN promote to ATTACH_RENTER after identity, concurrent cycle idempotency, refresh + portal off", async () => {
-      const vehicleId = await createVehicle(uniqueId, "ATT");
+    test("concurrent cycle idempotency, refresh + portal off", async () => {
+      const vehicleId = await createVehicle(uniqueId, "CYC");
       const contractId = await createOffer(vehicleId);
-      const link = await app.inject({
-        method: "POST",
-        url: `/contracts/${contractId}/rental-link`,
-        headers: auth(),
+      const integration = await prisma.tarsContractIntegration.create({
+        data: { contractId },
       });
-      const rentalToken = link.json().data.link.token as string;
-      await runTarsCycle();
-      const job = await prisma.tarsPortalJob.findFirstOrThrow({
-        where: { contractId, kind: "CREATE_RENTAL" },
-      });
-      assert.equal(job.stage, "OPEN");
-
-      await seedReadyIdentity(app, rentalToken, { licenseNumber: "DL-ATT-1", expiryDate: "2030-01-01" });
-      await app.inject({
-        method: "POST",
-        url: `/contracts/rental/${rentalToken}/form`,
-        payload: {
-          name: "Attach Renter",
-          mobile: "+971500000099",
-          nationality: "AE",
-          passportNumber: "P-ATT",
-        },
-      });
-
-      const stats = (await runTarsCycle()) as { attachPromoted: number };
-      assert.ok(stats.attachPromoted >= 1);
-      const promoted = await prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
-      assert.equal(promoted.stage, "ATTACH_RENTER");
-      assert.equal((promoted.payload as { customerId?: number }).customerId! > 0, true);
-
-      await Promise.all([runTarsCycle(), runTarsCycle()]);
-      assert.equal(await prisma.tarsOperation.count({ where: { contractId } }), 1);
-
-      await prisma.tarsPortalJob.update({
-        where: { id: job.id },
+      await prisma.tarsOperation.create({
         data: {
-          status: "SUCCEEDED",
-          result: { externalRentalDid: "did-attach-1", externalReference: "ref-attach" },
+          contractId,
+          integrationId: integration.id,
+          operationType: "CREATE_RENTAL",
+          status: "PENDING_PROVIDER",
+          providerRequestId: null,
+          attemptNumber: 1,
         },
       });
-      await runTarsCycle();
-      const integration = await prisma.tarsContractIntegration.findUnique({
-        where: { contractId },
-      });
-      assert.equal(integration?.externalRentalDid, "did-attach-1");
+      await Promise.all([runTarsCycle(), runTarsCycle()]);
+      assert.equal(
+        await prisma.tarsOperation.count({ where: { contractId, operationType: "CREATE_RENTAL" } }),
+        1,
+      );
 
       process.env.TARS_PORTAL_ENABLED = "false";
-      const off = (await runTarsCycle()) as { createStarted: number };
-      assert.equal(off.createStarted, 0);
+      const off = (await runTarsCycle()) as { updateStarted: number };
+      assert.equal(off.updateStarted, 0);
       process.env.TARS_PORTAL_ENABLED = "true";
       await refreshPortalActiveCache(prisma);
     });

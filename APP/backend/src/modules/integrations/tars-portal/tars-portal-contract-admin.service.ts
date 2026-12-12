@@ -4,8 +4,11 @@ import type { TarsOperationTypeKey } from "src/modules/integrations/tars/tars.co
 import { AppError } from "src/lib/errors/app-error";
 import { ErrorCode } from "src/constants/error-codes";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
-import { storeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
 import { createTarsIntegrationService } from "src/modules/integrations/tars/tars.service";
+import {
+  TARS_CONTRACT_INCLUDE,
+  mapCreateRentalInput,
+} from "src/modules/integrations/tars/tars.mapper";
 import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 import { TARS_OFFICIAL_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
 
@@ -92,48 +95,6 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
     return { ...base, operationDetails };
   }
 
-  async function requestRenterOtp(contractId: string) {
-    const contract = await loadContractCompany(contractId);
-    const job = await prisma.tarsPortalJob.findFirst({
-      where: {
-        contractId,
-        kind: "CREATE_RENTAL",
-        status: "WAITING_OTP",
-        stage: "RENTER_OTP",
-      },
-      orderBy: { updatedAt: "desc" },
-    });
-    if (!job) {
-      throw new AppError({
-        code: ErrorCode.VALIDATION_ERROR,
-        message: "No portal job is waiting for renter OTP",
-        statusCode: 409,
-      });
-    }
-    return { jobId: job.id, contractId: contract.id };
-  }
-
-  async function verifyRenterOtp(contractId: string, code: string) {
-    const job = await prisma.tarsPortalJob.findFirst({
-      where: {
-        contractId,
-        kind: "CREATE_RENTAL",
-        status: "WAITING_OTP",
-        stage: "RENTER_OTP",
-      },
-      orderBy: { updatedAt: "desc" },
-    });
-    if (!job) {
-      throw new AppError({
-        code: ErrorCode.VALIDATION_ERROR,
-        message: "No portal job is waiting for renter OTP",
-        statusCode: 409,
-      });
-    }
-    const expiresAt = await storeJobRenterOtp(prisma, job.id, code);
-    return { jobId: job.id, expiresAt };
-  }
-
   async function retryOperation(
     contractId: string,
     operationType: string,
@@ -159,9 +120,20 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
       });
     }
     if (job.status === "WAITING_OTP" || job.status === "WAITING_INPUT") {
+      // Server-owned hydration: the worker never refetches Diamond state, so a
+      // retried CREATE_RENTAL job gets its typed payload rebuilt from current
+      // data (staff may have fixed whatever was missing) before requeueing.
+      let payloadPatch: Record<string, never> | { payload: object } = {};
+      if (kind === "CREATE_RENTAL") {
+        const row = await prisma.contract.findUnique({
+          where: { id: contractId },
+          include: TARS_CONTRACT_INCLUDE,
+        });
+        if (row) payloadPatch = { payload: mapCreateRentalInput(row) as unknown as object };
+      }
       await prisma.tarsPortalJob.update({
         where: { id: job.id },
-        data: { status: "QUEUED", availableAt: new Date(), errorCode: null },
+        data: { status: "QUEUED", availableAt: new Date(), errorCode: null, ...payloadPatch },
       });
       return { portalJobId: job.id, queued: true };
     }
@@ -172,8 +144,6 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
 
   return {
     getIntegrationState,
-    requestRenterOtp,
-    verifyRenterOtp,
     retryOperation,
     queue,
   };

@@ -6,9 +6,9 @@ import { applyFunctionalGrantToggle } from "./checkbox-transitions.ts";
 import { normalizeFunctionalGrants } from "./policy-engine.ts";
 
 describe("functional RBAC checkbox transitions", () => {
-  it("exposes 12 page groups and 33 capabilities", () => {
-    assert.equal(FUNCTIONAL_PAGES.length, 12);
-    assert.equal(FUNCTIONAL_CAPABILITY_REGISTRY.length, 33);
+  it("exposes 13 page groups and 34 capabilities", () => {
+    assert.equal(FUNCTIONAL_PAGES.length, 13);
+    assert.equal(FUNCTIONAL_CAPABILITY_REGISTRY.length, 34);
   });
 
   it("checking a child adds parent automatically", () => {

@@ -150,7 +150,6 @@ const EnvSchema = z
     // Empty values keep runtime fail-closed until a real adapter exists.
     TARS_ENABLED: envBool(false),
     TARS_PORTAL_ENABLED: envBool(false),
-    TARS_PORTAL_REQUIRE_RENTER_OTP: envBool(false),
     TARS_PORTAL_FINES_ENABLED: envBool(false),
     TARS_FINES_PULL_INTERVAL_HOURS: z.coerce.number().int().positive().default(6),
     TARS_LIFECYCLE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000),
@@ -303,7 +302,10 @@ const EnvSchema = z
     FUNCTIONAL_RBAC_V2_ENABLED: envBool(false),
   })
   .superRefine((val, ctx) => {
-    if ((val.TARS_PORTAL_ENABLED || val.TARS_SECRET_KEY) && val.TARS_SECRET_KEY.trim().length < 32) {
+    // Secret-free HTTP worker (deploy/tars-worker.env.example): a standalone
+    // worker on http transport has no DATABASE_URL and needs no TARS_SECRET_KEY.
+    const workerHttpOnly = val.TARS_WORKER_STANDALONE && val.TARS_WORKER_TRANSPORT === "http";
+    if (!workerHttpOnly && (val.TARS_PORTAL_ENABLED || val.TARS_SECRET_KEY) && val.TARS_SECRET_KEY.trim().length < 32) {
       ctx.addIssue({ code: "custom", path: ["TARS_SECRET_KEY"], message: "TARS_SECRET_KEY must be at least 32 characters when supplied or portal enabled" });
     }
     if (val.NODE_ENV === "production" && val.TARS_SECRET_KEY.includes("replace-with")) {
@@ -312,8 +314,25 @@ const EnvSchema = z
     if (val.TARS_PORTAL_PROXY_URL && !/^(https?|socks5):\/\//i.test(val.TARS_PORTAL_PROXY_URL)) {
       ctx.addIssue({ code: "custom", path: ["TARS_PORTAL_PROXY_URL"], message: "Unsupported proxy protocol" });
     }
-    if (val.TARS_WORKER_API_URL && !val.TARS_WORKER_API_URL.startsWith("https://")) {
-      ctx.addIssue({ code: "custom", path: ["TARS_WORKER_API_URL"], message: "Worker API URL must use HTTPS" });
+    if (val.TARS_WORKER_API_URL) {
+      let workerApi: URL | null = null;
+      try {
+        workerApi = new URL(val.TARS_WORKER_API_URL);
+      } catch {
+        workerApi = null;
+      }
+      // Scheme check: HTTPS everywhere; plain HTTP only to loopback hosts and
+      // never in production (local dev / colocated worker).
+      const workerApiHost = workerApi?.hostname ?? "";
+      const workerApiLoopback =
+        workerApiHost === "localhost" || workerApiHost === "127.0.0.1" || workerApiHost === "[::1]";
+      const workerApiSchemeOk =
+        workerApi !== null &&
+        (workerApi.protocol === "https:" ||
+          (workerApi.protocol === "http:" && workerApiLoopback && val.NODE_ENV !== "production"));
+      if (!workerApiSchemeOk) {
+        ctx.addIssue({ code: "custom", path: ["TARS_WORKER_API_URL"], message: "Worker API URL must use HTTPS (plain HTTP only to loopback outside production)" });
+      }
     }
     if (val.EMAIL_ENABLED && !val.SMTP_HOST) {
       ctx.addIssue({
@@ -403,7 +422,6 @@ const EnvSchema = z
         message: "WHAPI_TOKEN still uses the example placeholder value in production",
       });
     }
-    const workerHttpOnly = val.TARS_WORKER_STANDALONE && val.TARS_WORKER_TRANSPORT === "http";
     if (!workerHttpOnly && !val.DATABASE_URL?.trim()) {
       ctx.addIssue({
         code: "custom",

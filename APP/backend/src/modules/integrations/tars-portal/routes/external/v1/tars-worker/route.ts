@@ -242,7 +242,6 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       response: {
         200: dataResponse(
           z.object({
-            createStarted: z.number(),
             updateStarted: z.number(),
             returnStarted: z.number(),
             settleStarted: z.number(),
@@ -256,7 +255,6 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     const result = await svc.runLifecycleCycle();
     return {
       data: {
-        createStarted: result.createStarted ?? 0,
         updateStarted: result.updateStarted ?? 0,
         returnStarted: result.returnStarted ?? 0,
         settleStarted: result.settleStarted ?? 0,
@@ -374,17 +372,6 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       }),
     };
   });
-
-  app.get("/jobs/renter-otp/consume", {
-    schema: {
-      tags: T,
-      apiScopes: ["tars.worker"],
-      querystring: z.object({ jobId: z.string().uuid(), workerId: z.string().min(1) }),
-      response: { 200: dataResponse(z.object({ code: z.string().nullable() })), ...commonErrorResponses },
-    },
-  }, async (request) => ({
-    data: await svc.consumeRenterOtp(request.query.jobId, request.query.workerId),
-  }));
 
   app.get("/contract-integration", {
     schema: {

@@ -79,8 +79,7 @@ export function readPortalSubmissionIntent(
 }
 
 const MUTATION_PHASES = new Set([
-  "CREATE_OPEN",
-  "CREATE_ATTACH",
+  "CREATE",
   "UPDATE",
   "RETURN",
   "SETTLE",
@@ -106,7 +105,11 @@ export async function armExternalMutation(
   if (!MUTATION_PHASES.has(phase)) {
     throw new Error(`unsupported mutation phase ${phase}`);
   }
-  if (readPortalSubmissionIntent(job)) return PORTAL_UNKNOWN_OUTCOME;
+  // Submission intent is phase-scoped: a prior intent only blocks re-arming
+  // the same mutation phase, so a job whose submit response was lost fails
+  // closed (UNKNOWN_OUTCOME) instead of double-submitting to the portal.
+  const priorIntent = readPortalSubmissionIntent(job);
+  if (priorIntent && priorIntent.phase === phase) return PORTAL_UNKNOWN_OUTCOME;
   if (ctx.prisma) {
     await persistPortalSubmissionIntent(ctx.prisma, job.id, { phase, contractNumber });
   } else {

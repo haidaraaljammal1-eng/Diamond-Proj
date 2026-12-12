@@ -244,7 +244,6 @@ describe("TARS translations", () => {
         inline: Record<string, string>;
         retry: string;
         evidenceLink: string;
-        renterOtpTitle: string;
         rentalDid: string;
       };
 
@@ -267,7 +266,7 @@ describe("TARS translations", () => {
         assert.ok(tars.status[status], `${locale}: missing status.${status}`);
       for (const key of ["createRental", "updateRental", "returnRental", "settleRental"] as const)
         assert.ok(tars.inline[key], `${locale}: missing inline.${key}`);
-      for (const key of ["retry", "evidenceLink", "renterOtpTitle", "rentalDid"] as const)
+      for (const key of ["retry", "evidenceLink", "rentalDid"] as const)
         assert.ok(tars[key], `${locale}: missing ${key}`);
     });
   }
@@ -330,13 +329,13 @@ describe("TARS UI staff surface (P7)", () => {
     assert.ok(!/onClick/.test(inline));
   });
 
-  it("exposes staff retry / OTP / evidence only through the contracts API module", () => {
+  it("exposes staff retry / evidence only through the contracts API module", () => {
     const api = readFileSync(
       path.join(import.meta.dirname, "../api/tars.api.ts"),
       "utf8",
     );
     assert.ok(api.includes("retryContractTarsOperation"));
-    assert.ok(api.includes("verifyContractTarsRenterOtp"));
+    assert.ok(!api.includes("verifyContractTarsRenterOtp"));
     assert.ok(api.includes("openContractTarsStream"));
   });
 });

@@ -162,6 +162,13 @@ export const contractError = {
       "Public rental form is incomplete",
       "PUBLIC_RENTAL_FORM_INCOMPLETE",
     ),
+  publicFormCategoryFieldsMissing: (missing: string[]) =>
+    err(
+      ErrorCode.VALIDATION_ERROR,
+      "Public rental form is missing fields required for the renter category",
+      "PUBLIC_RENTAL_FORM_INCOMPLETE",
+      { missing },
+    ),
   notReadyForAcceptance: () =>
     err(
       ErrorCode.CONFLICT,

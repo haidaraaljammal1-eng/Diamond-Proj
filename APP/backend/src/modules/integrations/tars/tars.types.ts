@@ -85,14 +85,14 @@ export interface TarsAttachmentRef {
   streamPath: string;
 }
 
-export interface TarsCreateRentalInput {
-  company: TarsCompanyRef;
-  contract: TarsContractRef;
-  customer: TarsCustomerData;
-  vehicle: TarsVehicleData;
-  rental: TarsRentalData;
-  license: TarsDrivingLicenseData;
-}
+import type { TarsCreateRentalPayload } from "src/modules/integrations/tars/tars-create-rental.payload";
+
+/**
+ * CREATE_RENTAL is the typed, server-hydrated single-job payload built at
+ * Car-Out completion (see tars-create-rental.payload.ts). The provider enqueues
+ * it verbatim; the worker consumes it without any Diamond ID lookups.
+ */
+export type TarsCreateRentalInput = TarsCreateRentalPayload;
 
 export interface TarsUpdateRentalInput {
   company: TarsCompanyRef;

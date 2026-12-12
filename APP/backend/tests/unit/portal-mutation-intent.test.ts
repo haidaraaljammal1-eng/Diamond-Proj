@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  armExternalMutation,
   portalMutationOutcomeAfterSubmit,
   readPortalSubmissionIntent,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
@@ -20,6 +21,36 @@ test("submission intent makes a lost response UNKNOWN_OUTCOME and non-retryable"
   assert.equal(readPortalSubmissionIntent(job as never)?.phase, "CANCEL");
   assert.equal(portalMutationOutcomeAfterSubmit(job as never), "UNKNOWN_OUTCOME");
   assert.equal(classifyPortalJobError("UNKNOWN_OUTCOME"), "terminal");
+});
+
+test("phase-scoped intent: a different phase arms, the same phase fails closed", async () => {
+  const recorded: Array<{ jobId: string; phase: string }> = [];
+  const ctx = {
+    workerId: "worker-1",
+    transport: {
+      recordSubmissionIntent: async (jobId: string, _workerId: string, input: { phase: string }) => {
+        recorded.push({ jobId, phase: input.phase });
+      },
+    },
+  };
+  const job = { id: "job-phase-scope", payload: {} } as never;
+
+  assert.equal(await armExternalMutation(ctx, job, "CREATE", "C-100"), "ARMED");
+  assert.equal(readPortalSubmissionIntent(job as { payload: unknown })?.phase, "CREATE");
+
+  // Same phase must fail closed (lost submit response => no double submit).
+  assert.equal(await armExternalMutation(ctx, job, "CREATE", "C-100"), "UNKNOWN_OUTCOME");
+
+  // A distinct phase of the same job still arms normally.
+  assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "ARMED");
+  assert.equal(readPortalSubmissionIntent(job as { payload: unknown })?.phase, "UPDATE");
+  assert.deepEqual(
+    recorded.map((r) => r.phase),
+    ["CREATE", "UPDATE"],
+  );
+
+  // And the new phase is itself protected against double-submit.
+  assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "UNKNOWN_OUTCOME");
 });
 
 test("historical and overlapping custody windows", () => {

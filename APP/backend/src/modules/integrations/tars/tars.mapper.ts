@@ -3,6 +3,15 @@ import { COMPANY_REF_SELECT } from "src/modules/operating-companies/company-ref"
 import { vehicleDisplayName } from "src/modules/vehicles/vehicles.mapper";
 import type { TarsOperationTypeKey } from "src/modules/integrations/tars/tars.constants";
 import { tarsError } from "src/modules/integrations/tars/tars.errors";
+import {
+  CREATE_RENTAL_PAYLOAD_SCHEMA,
+  createRentalMissingFields,
+  deriveRenterCategory,
+  fuelLevelToEighths,
+  normalizeGender,
+  parseRenterCategory,
+  type TarsCreateRentalPayload,
+} from "src/modules/integrations/tars/tars-create-rental.payload";
 import type {
   TarsAttachmentRef,
   TarsCompanyRef,
@@ -45,11 +54,23 @@ const CONTRACT_INCLUDE = {
   acceptance: true,
   carOut: {
     include: {
+      performedBy: { select: { id: true, tarsEmployeeName: true, name: true } },
       photos: {
         orderBy: { sortOrder: "asc" as const },
         include: { attachment: { select: { mimeType: true } } },
       },
     },
+  },
+  officialReviewDraft: { select: { plateCode: true } },
+  passportExtractions: {
+    where: { document: { supersededAt: null } },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+  },
+  drivingLicenseExtractions: {
+    where: { document: { supersededAt: null } },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
   },
   carIn: {
     include: {
@@ -186,55 +207,107 @@ function assertComplete(operationType: TarsOperationTypeKey, missing: string[]):
   if (missing.length > 0) throw tarsError.mappingIncomplete(operationType, missing);
 }
 
-export function createRentalMappingMissing(row: TarsContractRow): string[] {
-  const missing: string[] = [];
-  if (!row.customer) missing.push("contract.customer");
-  if (!licenseData(row)) missing.push("contract.drivingLicense");
-  return missing;
+function splitPersonName(fullName: string | null | undefined): {
+  firstName: string | null;
+  lastName: string | null;
+} {
+  const trimmed = (fullName ?? "").trim().replace(/\s+/g, " ");
+  if (!trimmed) return { firstName: null, lastName: null };
+  const parts = trimmed.split(" ");
+  if (parts.length === 1) return { firstName: parts[0]!, lastName: null };
+  return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") };
 }
 
-export function isCreateRentalMappingComplete(row: TarsContractRow): boolean {
-  return createRentalMappingMissing(row).length === 0;
-}
-
-/** OPEN-stage CREATE payload — renter identity may still be absent on the Contract. */
-export function mapCreateRentalOpenInput(row: TarsContractRow): TarsCreateRentalInput {
-  const license = licenseData(row);
-  return {
-    company: companyRef(row),
-    contract: contractRef(row),
-    customer: row.customer
-      ? customerData(row.customer)
-      : {
-          customerId: 0,
-          name: "",
-          type: "INDIVIDUAL",
-          mobile: null,
-          email: null,
-          nationality: null,
-          identityNumber: null,
-          passportNumber: null,
-          address: null,
-        },
-    vehicle: vehicleData(row),
-    rental: rentalData(row),
-    license: license ?? { number: "", expiryDate: null },
-  };
-}
-
+/**
+ * THE typed CREATE_RENTAL payload, hydrated server-side at Car-Out completion.
+ * Never throws on missing data: the payload enqueues with a precise `missing`
+ * list and the worker parks the job on WAITING_INPUT (stage MISSING_INPUT).
+ *
+ * Source precedence: active (non-superseded) OCR extraction rows first, then
+ * the latest VALID license verification, then Customer columns.
+ */
 export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInput {
-  const license = licenseData(row);
-  const missing = createRentalMappingMissing(row);
-  assertComplete("CREATE_RENTAL", missing);
+  const customer = row.customer;
+  const passport = row.passportExtractions[0] ?? null;
+  const licenseOcr = row.drivingLicenseExtractions[0] ?? null;
+  const verifiedLicense = row.licenseVerifications[0] ?? null;
 
-  return {
+  const fallbackName = splitPersonName(customer?.name);
+  const firstName = passport?.firstName?.trim() || fallbackName.firstName;
+  const lastName = passport?.lastName?.trim() || fallbackName.lastName;
+  const nationality =
+    customer?.nationality ?? passport?.nationality ?? licenseOcr?.nationality ?? null;
+  const emiratesId = customer?.identityNumber ?? null;
+  // Stored category wins (derived at public form submit, staff-overridable via
+  // the customers API); the derivation stays as the fallback for legacy rows.
+  const category =
+    parseRenterCategory(customer?.renterCategory) ??
+    deriveRenterCategory({ emiratesId, nationality });
+
+  const licenseNumber =
+    licenseOcr?.licenseNumber ?? verifiedLicense?.licenseNumber ?? customer?.drivingLicenseNumber ?? null;
+  const licenseIssueDate = calendarDate(
+    licenseOcr?.issueDate ?? customer?.drivingLicenseIssueDate ?? null,
+  );
+  const licenseExpiryDate = calendarDate(
+    licenseOcr?.expiryDate ?? verifiedLicense?.expiryDate ?? customer?.drivingLicenseExpiry ?? null,
+  );
+  const licensePlaceOfIssue =
+    licenseOcr?.placeOfIssue ?? customer?.drivingLicensePlaceOfIssue ?? null;
+
+  const payload: TarsCreateRentalPayload = {
+    schema: CREATE_RENTAL_PAYLOAD_SCHEMA,
     company: companyRef(row),
-    contract: contractRef(row),
-    customer: customerData(row.customer!),
-    vehicle: vehicleData(row),
-    rental: rentalData(row),
-    license: license!,
+    contract: {
+      contractId: row.id,
+      contractNumber: row.contractNumber,
+    },
+    customer: {
+      firstName,
+      lastName,
+      gender: normalizeGender(passport?.sex) ?? normalizeGender(customer?.gender),
+      dateOfBirth: calendarDate(
+        passport?.dateOfBirth ?? licenseOcr?.dateOfBirth ?? customer?.dateOfBirth ?? null,
+      ),
+      nationality,
+      category,
+      mobile: customer?.mobile ?? null,
+      address: customer?.address ?? null,
+      // Structured address parts collected on the renter intake form.
+      city: customer?.city ?? null,
+      region: customer?.region ?? null,
+      country: customer?.country ?? null,
+      passportNumber: passport?.passportNumber ?? customer?.passportNumber ?? null,
+      passportIssueDate: calendarDate(passport?.passportIssueDate ?? customer?.passportIssueDate ?? null),
+      passportExpiryDate: calendarDate(passport?.passportExpiryDate ?? customer?.passportExpiryDate ?? null),
+      passportIssuer: passport?.issuingCountry ?? customer?.passportIssuingCountry ?? null,
+      emiratesId,
+      licenseNumber,
+      licenseIssueDate,
+      licenseExpiryDate,
+      licensePlaceOfIssue,
+    },
+    vehicle: {
+      plateNumber: row.vehicle.plateNumber,
+      plateCode: row.officialReviewDraft?.plateCode ?? null,
+    },
+    agreement: {
+      // Agreement start is the real handover time, set by Car-Out completion.
+      startAt: row.activatedAt ? row.activatedAt.toISOString() : null,
+      endAt: row.endAt ? row.endAt.toISOString() : null,
+    },
+    fuelOutEighths: fuelLevelToEighths(row.carOut?.fuelOut),
+    mileageOut: row.carOut?.mileageOut ?? null,
+    contractPdf: {
+      path: `/contracts/${row.id}/pdf`,
+      contractNumber: row.contractNumber,
+    },
+    // Null => the portal field is left for staff to pick.
+    employeeTarsName: row.carOut?.performedBy?.tarsEmployeeName ?? null,
+    missing: [],
   };
+  payload.missing = createRentalMissingFields(payload);
+  return payload;
 }
 
 export function mapUpdateRentalInput(
@@ -406,16 +479,11 @@ export function buildTarsOperationInput(
   options: {
     correlationSubject?: string;
     externalRentalDid?: string | null;
-    /** Portal OPEN stage before renter data exists. */
-    createRentalOpen?: boolean;
   } = {},
 ): TarsOperationInput {
   const rentalDid = options.externalRentalDid ?? row.tarsIntegration?.externalRentalDid ?? null;
   switch (operationType) {
     case "CREATE_RENTAL":
-      if (options.createRentalOpen) {
-        return { operationType, payload: mapCreateRentalOpenInput(row) };
-      }
       return { operationType, payload: mapCreateRentalInput(row) };
     case "UPDATE_RENTAL":
       return {

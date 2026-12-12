@@ -2,7 +2,6 @@ import type { FastifyInstance } from "fastify";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { releasePortalAccountLease } from "src/modules/integrations/tars-portal/portal-account.lease";
-import { consumeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
 import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
 import { recordFinesSyncError } from "src/modules/integrations/tars-portal/fines/fines.sync-state";
 import { notifyTarsLoginOtpRequired } from "src/modules/integrations/tars-portal/portal-login-notify";
@@ -141,10 +140,6 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
     },
     markWaitingOtp: (jobId, workerId, stage) => queue.markWaitingOtp(jobId, workerId, stage),
     pauseWaitingInput: (jobId, workerId, input) => queue.pauseWaitingInput(jobId, workerId, input),
-    consumeRenterOtp: (jobId, workerId) =>
-      prisma.tarsPortalJob.findFirst({ where: { id: jobId, lockedBy: workerId } }).then((job) =>
-        job ? consumeJobRenterOtp(prisma, jobId) : Promise.resolve(null),
-      ),
     getContractIntegration: async (contractId) => {
       const row = await prisma.tarsContractIntegration.findUnique({
         where: { contractId },

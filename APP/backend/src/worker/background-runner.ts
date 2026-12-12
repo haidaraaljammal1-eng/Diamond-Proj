@@ -143,8 +143,6 @@ export function createBackgroundRunner(app: FastifyInstance) {
       const tars = await tarsLifecycle.runTarsCycle();
       const touched =
         tars.refreshed ||
-        tars.attachPromoted ||
-        tars.createStarted ||
         tars.updateStarted ||
         tars.returnStarted ||
         tars.settleStarted;

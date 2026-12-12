@@ -78,7 +78,6 @@ export interface TarsWorkerTransport {
       result: Prisma.InputJsonValue;
     },
   ): Promise<boolean>;
-  consumeRenterOtp?(jobId: string, workerId: string): Promise<string | null>;
   getContractIntegration?(
     contractId: string,
     workerId: string,

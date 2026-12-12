@@ -27,9 +27,12 @@ export function parsePortalEgressConfig(raw: unknown): PortalEgressConfig {
 export function isPortalEgressVerified(
   raw: unknown,
   nowMs = Date.now(),
+  workerId?: string,
 ): boolean {
   const cfg = parsePortalEgressConfig(raw);
   if (!cfg.lastSuccessAt) return false;
+  if (cfg.lastErrorCode) return false;
+  if (workerId && cfg.lastWorkerId !== workerId) return false;
   const at = Date.parse(cfg.lastSuccessAt);
   if (!Number.isFinite(at)) return false;
   return nowMs - at <= PORTAL_EGRESS_MAX_AGE_MS;
@@ -70,9 +73,9 @@ export async function recordPortalEgressResult(
     lastWorkerId: input.workerId,
     lastCountryCode: input.countryCode ?? prior.lastCountryCode ?? null,
     lastErrorCode: input.ok ? null : input.errorCode ?? TarsPortalErrorCode.EGRESS_BLOCKED,
-    lastSuccessAt: input.ok
-      ? checkedAt.toISOString()
-      : prior.lastSuccessAt ?? null,
+    // The latest probe result governs: a failure invalidates any prior
+    // success immediately instead of riding out the 2h validity window.
+    lastSuccessAt: input.ok ? checkedAt.toISOString() : null,
   };
   await db.tarsPortalAccount.update({
     where: { companyId_portal: { companyId: input.companyId, portal: input.portal } },

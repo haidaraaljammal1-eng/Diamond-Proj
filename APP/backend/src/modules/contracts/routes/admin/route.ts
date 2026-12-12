@@ -33,7 +33,6 @@ import {
 } from "src/modules/contracts/contracts.schema";
 import {
   ContractTarsResponseSchema,
-  TarsOtpVerifyBodySchema,
 } from "src/modules/integrations/tars/tars.schema";
 import { createTarsPortalContractAdminService } from "src/modules/integrations/tars-portal/tars-portal-contract-admin.service";
 import { TARS_OFFICIAL_OPERATION_TYPES } from "src/modules/integrations/tars/tars.constants";
@@ -162,55 +161,6 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
     }),
   );
 
-  app.post(
-    "/:id/tars/renter-otp/request",
-    {
-      schema: {
-        summary: "Acknowledge renter OTP handoff for an in-flight CREATE_RENTAL portal job",
-        operationId: "requestContractTarsRenterOtp",
-        tags: ["Contracts"],
-        permissions: [PERMISSIONS.TARS_OPERATE],
-        params: ContractIdParam,
-        response: { 200: dataResponse(z.object({ jobId: z.string().uuid() })), ...commonErrorResponses },
-      },
-    },
-    async (request) => {
-      const result = await tarsPortalContracts.requestRenterOtp(request.params.id);
-      request.setAudit({
-        action: "contract.tars_renter_otp_request",
-        entityType: "contract",
-        entityId: request.params.id,
-        metadata: { jobId: result.jobId },
-      });
-      return { data: result };
-    },
-  );
-
-  app.post(
-    "/:id/tars/renter-otp/verify",
-    {
-      schema: {
-        summary: "Submit renter OTP for portal CREATE_RENTAL attach step",
-        operationId: "verifyContractTarsRenterOtp",
-        tags: ["Contracts"],
-        permissions: [PERMISSIONS.TARS_OPERATE],
-        params: ContractIdParam,
-        body: TarsOtpVerifyBodySchema,
-        response: { 200: dataResponse(z.object({ jobId: z.string().uuid() })), ...commonErrorResponses },
-      },
-    },
-    async (request) => {
-      const result = await tarsPortalContracts.verifyRenterOtp(request.params.id, request.body.code);
-      request.setAudit({
-        action: "contract.tars_renter_otp_verified",
-        entityType: "contract",
-        entityId: request.params.id,
-        metadata: { jobId: result.jobId },
-      });
-      return { data: { jobId: result.jobId } };
-    },
-  );
-
   const TarsOpParam = ContractIdParam.extend({
     type: z.enum(TARS_OFFICIAL_OPERATION_TYPES),
   });
@@ -293,14 +243,18 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
       write(": ping\n\n");
       let lastPayload = "";
       const poll = async () => {
-        const state = await tarsPortalContracts.getIntegrationState(contractId);
-        const payload = JSON.stringify(state);
-        if (payload !== lastPayload) {
-          lastPayload = payload;
-          write("event: tars.contract\ndata: {}\n\n");
+        try {
+          const state = await tarsPortalContracts.getIntegrationState(contractId);
+          const payload = JSON.stringify(state);
+          if (payload !== lastPayload) {
+            lastPayload = payload;
+            write("event: tars.contract\ndata: {}\n\n");
+          }
+        } catch {
+          /* transient read failure: keep the timer and retry on the next tick */
         }
       };
-      await poll();
+      await poll().catch(() => cleanup());
       const timer = setInterval(() => void poll(), 2000);
       timer.unref?.();
       const heartbeat = setInterval(() => write(": ping\n\n"), 15_000);

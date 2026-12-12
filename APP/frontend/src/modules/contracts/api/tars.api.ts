@@ -27,16 +27,6 @@ export async function retryContractTarsOperation(
   });
 }
 
-export async function verifyContractTarsRenterOtp(
-  contractId: string,
-  code: string,
-): Promise<void> {
-  await apiRequest(`${CONTRACTS_PATH}/${contractId}/tars/renter-otp/verify`, {
-    method: "POST",
-    body: { code },
-  });
-}
-
 export function contractTarsEvidenceUrl(evidenceKey: string): string {
   return `${env.apiUrl}${TARS_PORTAL_PATH}/evidence/${encodeURIComponent(evidenceKey)}`;
 }

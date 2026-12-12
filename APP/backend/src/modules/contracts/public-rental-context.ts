@@ -134,8 +134,16 @@ export function toPublicRentalContext(
           drivingLicenseExpiry:
             verifiedExpiry ?? formatStoredExpiry(row.customer.drivingLicenseExpiry),
           dateOfBirth: formatStoredExpiry(row.customer.dateOfBirth),
+          gender: row.customer.gender,
           drivingLicenseIssueDate: formatStoredExpiry(row.customer.drivingLicenseIssueDate),
           drivingLicensePlaceOfIssue: row.customer.drivingLicensePlaceOfIssue,
+          passportIssueDate: formatStoredExpiry(row.customer.passportIssueDate),
+          passportExpiryDate: formatStoredExpiry(row.customer.passportExpiryDate),
+          passportIssuingCountry: row.customer.passportIssuingCountry,
+          city: row.customer.city,
+          region: row.customer.region,
+          country: row.customer.country,
+          renterCategory: row.customer.renterCategory,
         }
       : null,
     licenseVerification: {

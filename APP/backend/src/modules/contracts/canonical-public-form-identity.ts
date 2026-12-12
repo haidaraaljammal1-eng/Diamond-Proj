@@ -42,6 +42,10 @@ export interface CanonicalIdentityMaterialized {
   dateOfBirth: Date | null;
   drivingLicenseIssueDate: Date | null;
   drivingLicensePlaceOfIssue: string | null;
+  /** Customer-level passport metadata confirmed on the form (extraction stays canonical). */
+  passportIssueDate: Date | null;
+  passportExpiryDate: Date | null;
+  passportIssuingCountry: string | null;
 }
 
 /**
@@ -182,5 +186,8 @@ export async function applyCanonicalPublicFormIdentity(
     dateOfBirth: parseOptionalFormDate(input.passportDateOfBirth ?? input.dateOfBirth),
     drivingLicenseIssueDate: parseOptionalFormDate(input.drivingLicenseIssueDate),
     drivingLicensePlaceOfIssue: trimOrNull(input.drivingLicensePlaceOfIssue),
+    passportIssueDate: parseOptionalFormDate(input.passportIssueDate),
+    passportExpiryDate: parseOptionalFormDate(input.passportExpiryDate),
+    passportIssuingCountry: trimOrNull(input.passportIssuingCountry),
   };
 }

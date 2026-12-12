@@ -26,7 +26,6 @@ describe("portal config", () => {
     assert.equal(result.status, 0, result.stderr);
     const { config, frozen, active } = JSON.parse(result.stdout);
     assert.equal(config.enabled, false);
-    assert.equal(config.requireRenterOtp, false);
     assert.equal(config.finesEnabled, false);
     assert.equal(config.dryRunDefault, true);
     assert.equal(config.expectCountry, "AE");

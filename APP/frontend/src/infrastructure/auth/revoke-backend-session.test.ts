@@ -29,6 +29,38 @@ describe("revokeBackendSession", () => {
     assert.equal(headers.get("authorization"), "Bearer probe-access");
   });
 
+  it("times out a hung backend revoke instead of hanging logout", { timeout: 15_000 }, async () => {
+    let seenSignal: AbortSignal | undefined;
+    const fetchImpl: typeof fetch = (_input, init) => {
+      const signal = init?.signal;
+      if (!signal) throw new Error("expected abort signal");
+      seenSignal = signal;
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    };
+
+    const started = Date.now();
+    // AbortSignal.timeout's timer does not hold the event loop open; keep a
+    // handle alive so the bare test process survives until the abort fires.
+    const keepAlive = setInterval(() => {}, 250);
+    try {
+      await assert.rejects(
+        () => revokeBackendSession("probe-access", fetchImpl, "http://backend.test"),
+        (error: unknown) =>
+          error instanceof LogoutBackendError &&
+          error.code === "LOGOUT_BACKEND_FAILED" &&
+          error.status === 0,
+      );
+    } finally {
+      clearInterval(keepAlive);
+    }
+    assert.ok(seenSignal);
+    assert.ok(seenSignal instanceof AbortSignal);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed >= 4_500 && elapsed < 10_000, `elapsed ${elapsed}ms`);
+  });
+
   it("rejects a failed logout instead of treating it as success", async () => {
     const fetchImpl: typeof fetch = async () =>
       new Response(JSON.stringify({ error: { code: "VALIDATION_ERROR" } }), {

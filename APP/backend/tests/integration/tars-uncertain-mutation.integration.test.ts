@@ -87,6 +87,11 @@ if (!RUN) {
         dedupeKey: `CANCEL-LOST:${Date.now()}`,
         payload: {},
       });
+      // Egress gating is worker-scoped: seed a fresh success for the claiming worker.
+      await app.prisma.tarsPortalAccount.update({
+        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+        data: { egressConfig: { lastSuccessAt: new Date().toISOString(), lastWorkerId: "cancel-worker", lastErrorCode: null } },
+      });
       const claimed = await queue.claimNext("cancel-worker");
       assert.equal(claimed?.id, job.id);
       await queue.fail(job.id, "cancel-worker", claimed!.attempt, {

@@ -154,6 +154,8 @@ if (!RUN) {
         dedupeKey: `LOGIN:${Date.now()}`,
         payload: {},
       });
+      // Egress gating is worker-scoped: seed a fresh success for this worker.
+      await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", `${workerId}-http`);
 
       const claim = await app.inject({
         method: "POST",
@@ -333,7 +335,11 @@ if (!RUN) {
           },
         },
       });
-      const recovered = await queue.claimNext(`${workerId}-recovered`);
+      // Worker-scoped gating: another worker may not claim non-probe jobs on
+      // the probing worker's success; the probing worker itself can.
+      const crossWorker = await queue.claimNext(`${workerId}-recovered`);
+      assert.equal(crossWorker, null);
+      const recovered = await queue.claimNext(`${workerId}-egress-id`);
       assert.equal(recovered?.id, login.id);
       await resetCompanyPortalJobs(app, companyIdNum);
     });

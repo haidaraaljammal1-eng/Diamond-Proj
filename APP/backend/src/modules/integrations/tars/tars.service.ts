@@ -130,7 +130,7 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
   async function buildOperationInput(
     contractId: string,
     operationType: TarsOperationTypeKey,
-    options: { correlationSubject?: string; createRentalOpen?: boolean } = {},
+    options: { correlationSubject?: string } = {},
   ): Promise<TarsOperationInput> {
     return buildTarsOperationInput(
       operationType,
@@ -346,7 +346,6 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
     options: {
       idempotencyKey?: string;
       correlationSubject?: string;
-      createRentalOpen?: boolean;
     } = {},
   ): Promise<TarsExecutionResult> {
     const routing = await prisma.contract.findUnique({

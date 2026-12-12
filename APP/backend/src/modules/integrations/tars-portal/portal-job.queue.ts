@@ -142,12 +142,18 @@ export function createPortalJobQueue(prisma: PrismaClient) {
             AND (
               q.kind = 'EGRESS_CHECK'::"TarsPortalJobKind"
               OR EXISTS (
+                -- Egress gating is worker-scoped and fail-closed: only the
+                -- claiming worker's own latest successful probe (within 2h)
+                -- unlocks non-probe jobs; a later failed probe clears
+                -- lastSuccessAt / sets lastErrorCode and blocks immediately.
                 SELECT 1 FROM tars_portal_accounts a3
                 WHERE a3."companyId" = q."companyId"
                   AND a3.portal = q.portal
                   AND a3.enabled = true
                   AND a3."egressConfig" IS NOT NULL
                   AND (a3."egressConfig"->>'lastSuccessAt') IS NOT NULL
+                  AND (a3."egressConfig"->>'lastErrorCode') IS NULL
+                  AND (a3."egressConfig"->>'lastWorkerId') = ${workerId}
                   AND (EXTRACT(EPOCH FROM (a3."egressConfig"->>'lastSuccessAt')::timestamptz) * 1000)
                     > ${now.getTime() - 2 * 60 * 60 * 1000}
               )

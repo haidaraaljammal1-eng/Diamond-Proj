@@ -1,7 +1,6 @@
 import type { Prisma, TarsFineSyncKind, TarsPortalJob, TarsPortalKind } from "@prisma/client";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
-import { consumeJobRenterOtp } from "src/modules/integrations/tars-portal/portal-renter-otp";
 import { clearLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
 import { notifyTarsLoginOtpRequired } from "src/modules/integrations/tars-portal/portal-login-notify";
 import { createLoginOtpSource } from "src/tars-worker/login-otp-source";
@@ -100,12 +99,6 @@ export async function pauseJobWaitingInput(
     return ctx.transport.pauseWaitingInput(job.id, ctx.workerId, input);
   }
   return false;
-}
-
-export async function pollRenterOtp(ctx: PortalFlowContext, jobId: string): Promise<string | null> {
-  if (ctx.prisma) return consumeJobRenterOtp(ctx.prisma, jobId);
-  if (ctx.transport.consumeRenterOtp) return ctx.transport.consumeRenterOtp(jobId, ctx.workerId);
-  return null;
 }
 
 export async function loadExternalRentalDid(

@@ -309,7 +309,8 @@
     "wholeAed": "Enter the amount as a whole AED value.",
     "positiveAmount": "Enter an amount greater than zero.",
     "invalidRentalDays": "Enter a valid rental duration in whole days (at least 1).",
-    "invalidDurationValue": "Enter a valid rental duration (at least 1)."
+    "invalidDurationValue": "Enter a valid rental duration (at least 1).",
+    "invalidDate": "Enter a valid date (YYYY-MM-DD)"
   },
   "FunctionalRbac": {
     "rolesSubtitle": "Set each role's access",
@@ -1160,18 +1161,11 @@
         "settleRental": "TARS Settle"
       },
       "waitingFor": {
-        "RENTER_OTP": "Waiting for renter OTP from the office",
         "OPEN": "Waiting for renter details",
         "PORTAL_OTP": "Waiting for portal OTP"
       },
       "retry": "Retry TARS sync",
-      "renterOtpTitle": "Enter renter OTP",
-      "renterOtpHint": "Only enter the code the renter received from RTA/TARS. Diamond does not generate this OTP.",
       "evidenceLink": "View evidence",
-      "renterOtpInputLabel": "Renter OTP code",
-      "renterOtpSubmit": "Submit code",
-      "renterOtpCancel": "Cancel",
-      "renterOtpError": "Could not submit the code. Check it and try again.",
       "attempt": "Attempt {count}",
       "lastError": "Error: {code}"
     },
@@ -1811,7 +1805,8 @@
       "passportExpiryDate": "Passport expiry date",
       "issuingCountry": "Issuing country",
       "licenseHolderName": "Licence holder name",
-      "licenseNationality": "Licence nationality"
+      "licenseNationality": "Licence nationality",
+      "tarsDetailsTitle": "Rental registration details"
     },
     "passport": {
       "title": "Passport",
@@ -1877,7 +1872,17 @@
         "drivingLicenseExpiry": "Licence expiry (YYYY-MM-DD)",
         "dateOfBirth": "Date of birth (YYYY-MM-DD)",
         "drivingLicenseIssueDate": "Licence issue date (YYYY-MM-DD)",
-        "drivingLicensePlaceOfIssue": "Place of issue"
+        "drivingLicensePlaceOfIssue": "Place of issue",
+        "gender": "Gender",
+        "genderMale": "Male",
+        "genderFemale": "Female",
+        "emiratesId": "Emirates ID",
+        "city": "City",
+        "region": "Emirate",
+        "country": "Country",
+        "passportIssuingCountry": "Passport issued by (country)",
+        "passportIssueDate": "Passport issue date (YYYY-MM-DD)",
+        "passportExpiryDate": "Passport expiry date (YYYY-MM-DD)"
       },
       "save": "Save details",
       "saving": "Saving...",
