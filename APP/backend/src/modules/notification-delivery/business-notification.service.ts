@@ -38,21 +38,49 @@ export function createBusinessNotificationService(
   prisma: PrismaClient,
   send = notificationService.send.bind(notificationService),
 ) {
+  /**
+   * Provider failures (timeout, network, HTTP, rejection) must not let the
+   * outbox consumer mark the event processed: release the idempotency
+   * reservation so a retry may re-send, then throw so the consumer leaves the
+   * event unprocessed (its backoff / max-attempts policy applies).
+   * Configuration states (provider disabled / not configured) are not
+   * transient: they are reported but do not block processing.
+   * Successful sends keep their reservation, so replays never duplicate.
+   */
+  const NON_RETRYABLE: ReadonlySet<string> = new Set(["DISABLED", "NOT_CONFIGURED"]);
+
+  async function releaseReservation(idempotencyKey: string): Promise<void> {
+    await prisma.idempotencyKey
+      .deleteMany({
+        where: { scope: PUSHOVER_BUSINESS_IDEMPOTENCY_SCOPE, key: idempotencyKey },
+      })
+      .catch(() => undefined);
+  }
+
   async function deliverOnce(
     idempotencyKey: string,
     payload: { title: string; message: string },
   ): Promise<NotificationSendResult | null> {
+    let outcome;
     try {
-      const outcome = await runIdempotent(
+      outcome = await runIdempotent(
         prisma,
         { scope: PUSHOVER_BUSINESS_IDEMPOTENCY_SCOPE, key: idempotencyKey },
         () => send({ ...payload, inAppDedupeKey: idempotencyKey }),
       );
-      if (outcome.deduped) return null;
-      return outcome.result ?? null;
-    } catch {
-      return null;
+    } catch (err) {
+      await releaseReservation(idempotencyKey);
+      throw err;
     }
+    if (outcome.deduped) return null;
+    const result = outcome.result ?? null;
+    if (result && !result.success && !NON_RETRYABLE.has(result.errorCode ?? "")) {
+      await releaseReservation(idempotencyKey);
+      throw new Error(
+        `notification delivery failed (${result.errorCode ?? "unknown"}) for ${idempotencyKey}`,
+      );
+    }
+    return result;
   }
 
   async function handleOutboxEvent(eventType: string, payload: JsonPayload): Promise<void> {

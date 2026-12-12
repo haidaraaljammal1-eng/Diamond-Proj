@@ -151,7 +151,7 @@ const EnvSchema = z
     TARS_ENABLED: envBool(false),
     TARS_PORTAL_ENABLED: envBool(false),
     TARS_PORTAL_FINES_ENABLED: envBool(false),
-    TARS_FINES_PULL_INTERVAL_HOURS: z.coerce.number().int().positive().default(6),
+    TARS_FINES_PULL_INTERVAL_HOURS: z.coerce.number().int().positive().default(3),
     TARS_LIFECYCLE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000),
     TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE: envBool(false),
     /** Comma-separated hosts (e.g. 127.0.0.1:9) permitted for job payload portalBaseUrl in non-production. */

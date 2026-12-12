@@ -1,16 +1,17 @@
 import type { TarsPortalJob } from "@prisma/client";
-import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
+import { ensurePortalSession } from "src/tars-worker/flows/session-recovery";
 import { mapTarsFineRow, type ParsedTarsFineRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { utcToDubaiPortalParam } from "src/modules/integrations/tars-portal/fines/dubai-time";
 import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
 export async function runTarsFinesFlow(
   job: TarsPortalJob,
   ctx: PortalFlowContext,
-): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
+): Promise<{ result: Record<string, unknown>; errorCode?: string; evidenceKey?: string }> {
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   const dryRun = account.dryRun;
@@ -19,16 +20,14 @@ export async function runTarsFinesFlow(
   const baseUrl = resolvePortalBaseUrl(account.companyCode, payload.portalBaseUrl);
   if (!baseUrl) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   const selectors = loadTarsSelectors();
-  const storageStateJson = await ctx.transport.getSession(job.companyId, job.portal, ctx.workerId);
-  const context = await getCompanyPortalContext({
-    companyId: job.companyId,
-    portal: job.portal,
-    storageStateJson,
-  });
-  const page = await context.newPage();
+  const session = await ensurePortalSession({ job, ctx, account, baseUrl, selectors });
+  if (!session.ok) {
+    return { result: {}, errorCode: session.errorCode, evidenceKey: session.evidenceKey };
+  }
+  const page = session.page;
   try {
-    const from = payload.rangeFrom ? encodeURIComponent(payload.rangeFrom) : "";
-    const to = payload.rangeTo ? encodeURIComponent(payload.rangeTo) : "";
+    const from = payload.rangeFrom ? encodeURIComponent(utcToDubaiPortalParam(payload.rangeFrom)) : "";
+    const to = payload.rangeTo ? encodeURIComponent(utcToDubaiPortalParam(payload.rangeTo)) : "";
     const plateQuery = payload.plateNumber ? `plate=${encodeURIComponent(payload.plateNumber)}&` : "";
     await page.goto(`${baseUrl}/fines?${plateQuery}from=${from}&to=${to}`, {
       waitUntil: "domcontentloaded",
@@ -66,6 +65,7 @@ export async function runTarsFinesFlow(
           rowCount: observations.length,
           rejectedCount: rawRows.length - parsed.length,
           contractId: payload.contractId ?? null,
+          sessionRecovered: session.recovered,
         },
       };
     }

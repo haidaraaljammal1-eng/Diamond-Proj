@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useSession } from "next-auth/react";
 import { resolveStaffReauthRequested, shouldAutoRedirectStaffFromLoginScreen } from "@/infrastructure/auth/staff-login-guard";
@@ -106,6 +107,10 @@ export function LoginScreen() {
         {error && (
           <div className={styles.errorMessage}>{getErrorMessage()}</div>
         )}
+
+        <div className={styles.loginhint}>
+          <Link href={`/${locale}/forgot-password`}>{t("forgotPassword")}</Link>
+        </div>
 
         <div className={styles.loginhint}>{t("hint")}</div>
       </div>

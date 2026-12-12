@@ -1,11 +1,12 @@
 import type { TarsPortalJob } from "@prisma/client";
 import { Readable } from "node:stream";
-import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
+import { ensurePortalSession } from "src/tars-worker/flows/session-recovery";
 import { mapSalikTripRow } from "src/modules/integrations/tars-portal/fines/fines.mapper";
 import { parseSalikExcelBuffer } from "src/modules/integrations/tars-portal/fines/salik-excel.parser";
 import type { TarsFinesPullPayload } from "src/modules/integrations/tars-portal/fines/types";
 import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { utcToDubaiPortalParam } from "src/modules/integrations/tars-portal/fines/dubai-time";
 import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadSalikSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
@@ -22,7 +23,7 @@ async function readDownloadBuffer(download: import("playwright").Download): Prom
 export async function runSalikTripsFlow(
   job: TarsPortalJob,
   ctx: PortalFlowContext,
-): Promise<{ result: Record<string, unknown>; errorCode?: string }> {
+): Promise<{ result: Record<string, unknown>; errorCode?: string; evidenceKey?: string }> {
   const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
   if (!account?.enabled) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
   const dryRun = account.dryRun;
@@ -32,16 +33,14 @@ export async function runSalikTripsFlow(
   if (!baseUrl) return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
 
   const selectors = loadSalikSelectors();
-  const storageStateJson = await ctx.transport.getSession(job.companyId, job.portal, ctx.workerId);
-  const context = await getCompanyPortalContext({
-    companyId: job.companyId,
-    portal: job.portal,
-    storageStateJson,
-  });
-  const page = await context.newPage();
+  const session = await ensurePortalSession({ job, ctx, account, baseUrl, selectors });
+  if (!session.ok) {
+    return { result: {}, errorCode: session.errorCode, evidenceKey: session.evidenceKey };
+  }
+  const page = session.page;
   try {
-    const from = payload.rangeFrom ? encodeURIComponent(payload.rangeFrom) : "";
-    const to = payload.rangeTo ? encodeURIComponent(payload.rangeTo) : "";
+    const from = payload.rangeFrom ? encodeURIComponent(utcToDubaiPortalParam(payload.rangeFrom)) : "";
+    const to = payload.rangeTo ? encodeURIComponent(utcToDubaiPortalParam(payload.rangeTo)) : "";
     await page.goto(`${baseUrl}/salik-trips?from=${from}&to=${to}`, {
       waitUntil: "domcontentloaded",
       timeout: 30_000,
@@ -61,6 +60,7 @@ export async function runSalikTripsFlow(
           dryRun: true,
           rowCount: observations.length,
           rejectedCount: parsed.rejected.length,
+          sessionRecovered: session.recovered,
         },
       };
     }

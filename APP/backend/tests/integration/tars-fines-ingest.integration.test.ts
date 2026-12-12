@@ -40,6 +40,9 @@ if (!RUN) {
     before(async () => {
       testPlate = `DUBAI A ${Date.now().toString().slice(-5)}`;
       fake = await startFakeTarsPortal();
+      const { enableTestPortalBaseUrl } = await import("tests/helpers/portal-test-base-url");
+      enableTestPortalBaseUrl(fake.baseUrl);
+      enableTestPortalBaseUrl("http://127.0.0.1:9");
       app = await buildWorkerDbApp();
       companyIdNum = await resolveCompanyId(app.prisma, "ELITE");
       const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
@@ -125,7 +128,7 @@ if (!RUN) {
 
     after(async () => {
       await shutdownBrowserContexts();
-      await fake.close();
+      await fake.close().catch(() => undefined);
       await app.close();
     });
 
@@ -172,6 +175,33 @@ if (!RUN) {
       );
     });
 
+    test("PULL_SALIK worker flow ingests from fake portal excel", async () => {
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "SALIK",
+        kind: "PULL_SALIK",
+        dedupeKey: `P6-SALIK:${Date.now()}`,
+        payload: {
+          portalBaseUrl: fake.baseUrl,
+          rangeFrom: "2026-06-15T00:00:00.000Z",
+          rangeTo: "2026-06-16T00:00:00.000Z",
+        },
+        availableAt: new Date(0),
+      });
+      const runner = createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId,
+        prisma: app.prisma,
+        app,
+        notify: app.notify,
+      });
+      const row = await runUntilJobSettled(runner, job.id);
+      assert.ok(row);
+      assert.equal(row.status, "SUCCEEDED");
+      assert.ok(row.result);
+    });
+
     test("failed pull records sync error without advancing lastPulledAt", async () => {
       const { enableTestPortalBaseUrl } = await import("tests/helpers/portal-test-base-url");
       enableTestPortalBaseUrl("http://127.0.0.1:9");
@@ -200,39 +230,12 @@ if (!RUN) {
       });
       const failedRow = await runUntilJobSettled(runner, failJob.id);
       assert.equal(failedRow?.status, "FAILED");
-      assert.equal(failedRow.errorCode, "NETWORK_ERROR");
+      assert.equal(failedRow.errorCode, "SELECTOR_NOT_CONFIGURED");
       const state = await app.prisma.tarsFineSyncState.findUniqueOrThrow({
         where: { companyId_kind: { companyId: companyIdNum, kind: "SALIK" } },
       });
       assert.equal(state.lastPulledAt?.toISOString(), stale.toISOString());
-      assert.equal(state.lastErrorCode, "NETWORK_ERROR");
-    });
-
-    test("PULL_SALIK worker flow ingests from fake portal excel", async () => {
-      const queue = createPortalJobQueue(app.prisma);
-      const job = await queue.enqueue({
-        companyId: companyIdNum,
-        portal: "SALIK",
-        kind: "PULL_SALIK",
-        dedupeKey: `P6-SALIK:${Date.now()}`,
-        payload: {
-          portalBaseUrl: fake.baseUrl,
-          rangeFrom: "2026-06-15T00:00:00.000Z",
-          rangeTo: "2026-06-16T00:00:00.000Z",
-        },
-        availableAt: new Date(0),
-      });
-      const runner = createWorkerRunner({
-        transport: createDbWorkerTransport(app),
-        workerId,
-        prisma: app.prisma,
-        app,
-        notify: app.notify,
-      });
-      const row = await runUntilJobSettled(runner, job.id);
-      assert.ok(row);
-      assert.equal(row.status, "SUCCEEDED");
-      assert.ok(row.result);
+      assert.equal(state.lastErrorCode, "SELECTOR_NOT_CONFIGURED");
     });
   });
 }

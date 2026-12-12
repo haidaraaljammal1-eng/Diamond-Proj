@@ -11,7 +11,8 @@
       "NETWORK_ERROR": "Network connection error",
       "generic": "Login failed. Please try again."
     },
-    "loading": "Logging in..."
+    "loading": "Logging in...",
+    "forgotPassword": "Forgot your password?"
   },
   "navigation": {
     "home": "Home",
@@ -32,7 +33,9 @@
   },
   "TarsSession": {
     "loading": "Loading portal sessions…",
-    "error": { "load": "Could not load TARS portal sessions." },
+    "error": {
+      "load": "Could not load TARS portal sessions."
+    },
     "page": {
       "title": "TARS & Salik portal accounts",
       "enabled": "Enabled",
@@ -3788,6 +3791,30 @@
       "visa": "Visa",
       "transfer": "Transfer",
       "remaining": "Remaining"
+    }
+  },
+  "ForgotPassword": {
+    "title": "Reset your password",
+    "email": "Email",
+    "submitButton": "Send reset link",
+    "loading": "Sending...",
+    "sent": "If the account exists, a reset link has been sent to your email.",
+    "backToLogin": "Back to login",
+    "error": {
+      "generic": "Could not send the reset link. Please try again."
+    }
+  },
+  "ResetPassword": {
+    "title": "Choose a new password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm password",
+    "submitButton": "Update password",
+    "loading": "Updating...",
+    "success": "Your password has been updated. You can log in now.",
+    "backToLogin": "Back to login",
+    "error": {
+      "TOKEN_INVALID": "This reset link is invalid or has expired. Request a new one.",
+      "generic": "Could not update the password. Please try again."
     }
   }
 }

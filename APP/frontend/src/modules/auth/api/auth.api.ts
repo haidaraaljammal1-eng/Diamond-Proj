@@ -34,4 +34,21 @@ export const authApi = {
   logout(): Promise<ApiResponse<{ message: string }>> {
     return apiRequest<{ message: string }>("/auth/logout", { method: "POST" });
   },
+  requestPasswordReset(payload: { email: string }): Promise<ApiResponse<{ message: string }>> {
+    return apiRequest<{ message: string }>("/auth/password-reset-request", {
+      method: "POST",
+      body: payload,
+      publicRequest: true,
+    });
+  },
+  confirmPasswordReset(payload: {
+    token: string;
+    newPassword: string;
+  }): Promise<ApiResponse<{ message: string }>> {
+    return apiRequest<{ message: string }>("/auth/password-reset-confirm", {
+      method: "POST",
+      body: payload,
+      publicRequest: true,
+    });
+  },
 };

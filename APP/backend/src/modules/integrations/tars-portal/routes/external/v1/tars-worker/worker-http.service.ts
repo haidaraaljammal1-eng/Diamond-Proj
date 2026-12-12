@@ -26,9 +26,26 @@ import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-s
 import { recordPortalEgressResult } from "src/modules/integrations/tars-portal/portal-egress.state";
 import { enqueuePortalEgressChecks } from "src/modules/integrations/tars-portal/portal-egress.scheduler";
 import { persistPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import { parseEvidenceKeyJobId } from "src/modules/integrations/tars-portal/routes/external/v1/tars-worker/evidence-key";
 
 const idempotentComplete = new Set<string>();
 const idempotentFail = new Set<string>();
+
+/**
+ * Evidence keys attached to a complete/fail must be confined to the evidence
+ * namespace and bound to the job being closed.
+ */
+function assertConfinedEvidenceKey(evidenceKey: string | null | undefined, jobId: string): void {
+  if (evidenceKey === null || evidenceKey === undefined) return;
+  const ownerJobId = parseEvidenceKeyJobId(evidenceKey);
+  if (!ownerJobId || ownerJobId !== jobId.toLowerCase()) {
+    throw new AppError({
+      code: ErrorCode.VALIDATION_ERROR,
+      message: "Evidence key is not a confined, job-bound key",
+      context: { reason: "evidence_key_rejected" },
+    });
+  }
+}
 
 export function createTarsWorkerHttpService(app: FastifyInstance) {
   const prisma = app.prisma;
@@ -50,6 +67,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       result: Prisma.InputJsonValue;
       evidenceKey?: string | null;
     }) {
+      assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
       const key = `${input.jobId}:${input.attempt}`;
       if (idempotentComplete.has(key)) return { ok: true, deduped: true };
       const row = await queue.complete(
@@ -88,6 +106,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       retry?: boolean;
       evidenceKey?: string | null;
     }) {
+      assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
       const key = `${input.jobId}:${input.attempt}`;
       if (idempotentFail.has(key)) return { ok: true, deduped: true };
       const retry =
@@ -177,7 +196,40 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       html?: string;
       screenshotBase64?: string;
     }) {
-      const dir = path.join(env.FILE_STORAGE_DIR, "tars-evidence", input.evidenceKey);
+      const jobId = parseEvidenceKeyJobId(input.evidenceKey);
+      if (!jobId) {
+        throw new AppError({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: "Evidence key is not a confined, job-bound key",
+          context: { reason: "evidence_key_rejected" },
+        });
+      }
+      // Bind the write to the job lease: only the worker currently holding
+      // this job may store evidence under its key namespace.
+      const job = await prisma.tarsPortalJob.findFirst({
+        where: {
+          id: jobId,
+          lockedBy: input.workerId,
+          status: { in: ["RUNNING", "WAITING_OTP"] },
+        },
+        select: { id: true },
+      });
+      if (!job) {
+        throw new AppError({
+          code: ErrorCode.FORBIDDEN,
+          message: "Forbidden",
+          context: { reason: "evidence_job_lease_required" },
+        });
+      }
+      const root = path.resolve(env.FILE_STORAGE_DIR, "tars-evidence");
+      const dir = path.resolve(root, input.evidenceKey);
+      if (dir !== root && !dir.startsWith(`${root}${path.sep}`)) {
+        throw new AppError({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: "Evidence key is not a confined, job-bound key",
+          context: { reason: "evidence_key_rejected" },
+        });
+      }
       await mkdir(dir, { recursive: true });
       if (input.html !== undefined) {
         await writeFile(path.join(dir, "page.html"), input.html, "utf8");

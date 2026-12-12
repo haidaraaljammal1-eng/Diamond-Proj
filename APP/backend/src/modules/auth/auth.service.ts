@@ -253,7 +253,13 @@ export function createAuthService(fastify: FastifyInstance) {
       });
       await tx.user.update({
         where: { id: record.userId },
-        data: { passwordHash, status: "ACTIVE" },
+        // Account setup activates a PENDING account; password reset must only
+        // change the password — never the account status (a user suspended
+        // after the reset token was issued must stay suspended).
+        data:
+          scope === "ACCOUNT_SETUP"
+            ? { passwordHash, status: "ACTIVE" }
+            : { passwordHash },
       });
       // Setting a new password invalidates all existing sessions.
       await tx.authSession.updateMany({

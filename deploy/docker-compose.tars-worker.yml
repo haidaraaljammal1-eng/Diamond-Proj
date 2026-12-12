@@ -30,6 +30,12 @@ services:
     cpus: 1.5
     pids_limit: 512
     restart: unless-stopped
+    # The documented deploy command passes --env-file tars-worker.env, which
+    # only feeds compose variable interpolation. Inject the same file into the
+    # container environment so TARS_WORKER_API_URL, TARS_WORKER_API_KEY and the
+    # portal settings actually reach the worker process.
+    env_file:
+      - tars-worker.env
     environment:
       SCHEDULER_ENABLED: "false"
       TARS_WORKER_TRANSPORT: http

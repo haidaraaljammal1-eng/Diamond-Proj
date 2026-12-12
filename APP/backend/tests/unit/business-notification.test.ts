@@ -171,14 +171,17 @@ test("payment.confirmed ROAD_LIABILITY sends road liability collected message on
       create: async ({ data }: { data: { scope: string; key: string } }) => {
         const full = `${data.scope}:${data.key}`;
         if (createdKeys.includes(full)) {
-          const error = new Error("unique") as Error & { code?: string };
-          error.code = "P23505";
-          throw error;
+          const { Prisma } = await import("@prisma/client");
+          throw new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+          });
         }
         createdKeys.push(full);
         return data;
       },
       findUnique: async () => null,
+      deleteMany: async () => ({ count: 0 }),
     },
     contractPayment: {
       findUnique: async () => ({
@@ -243,14 +246,17 @@ test("business notification deliverOnce dedupes repeated immediate events", asyn
     idempotencyKey: {
       create: async ({ data }: { data: { scope: string; key: string } }) => {
         if (createdKeys.includes(`${data.scope}:${data.key}`)) {
-          const error = new Error("unique") as Error & { code?: string };
-          error.code = "P23505";
-          throw error;
+          const { Prisma } = await import("@prisma/client");
+          throw new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+          });
         }
         createdKeys.push(`${data.scope}:${data.key}`);
         return data;
       },
       findUnique: async () => null,
+      deleteMany: async () => ({ count: 0 }),
     },
   } as never;
 
@@ -293,6 +299,61 @@ test("business notification handler does not throw when downstream send fails", 
   await assert.doesNotReject(async () => {
     await service.handleOutboxEvent("contract.closed", { contractId: "missing" });
   });
+});
+
+test("deliverOnce throws on provider failure and a retry re-sends once", async () => {
+  const reserved = new Set<string>();
+  const sends: string[] = [];
+  const prisma = {
+    idempotencyKey: {
+      create: async ({ data }: { data: { scope: string; key: string } }) => {
+        const compound = `${data.scope}:${data.key}`;
+        if (reserved.has(compound)) {
+          const { Prisma } = await import("@prisma/client");
+          throw new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+          });
+        }
+        reserved.add(compound);
+        return data;
+      },
+      findUnique: async () => null,
+      deleteMany: async ({ where }: { where: { scope: string; key: string } }) => {
+        const compound = `${where.scope}:${where.key}`;
+        const had = reserved.delete(compound);
+        return { count: had ? 1 : 0 };
+      },
+    },
+  } as never;
+
+  let attempt = 0;
+  const service = createBusinessNotificationService(prisma, async (payload) => {
+    attempt += 1;
+    sends.push(payload.message);
+    return attempt === 1
+      ? { success: false, provider: "pushover", errorCode: "NETWORK_ERROR" as const }
+      : { success: true, provider: "pushover" };
+  });
+
+  const message = buildPaymentReceivedMessage({
+    contractNumber: "DR-1",
+    vehicleName: "Camry",
+    actor: { staffUsername: "Collector" },
+  });
+
+  // Provider failure: throws so the consumer leaves the event unprocessed,
+  // and releases the reservation so the retry may re-send.
+  await assert.rejects(service.deliverOnce("road_liability.received:lib_1", message), /delivery failed/);
+  assert.equal(sends.length, 1);
+
+  // Retry after backoff: sends again and succeeds.
+  await service.deliverOnce("road_liability.received:lib_1", message);
+  assert.equal(sends.length, 2);
+
+  // Replay after success stays idempotent: no duplicate alert.
+  await service.deliverOnce("road_liability.received:lib_1", message);
+  assert.equal(sends.length, 2);
 });
 
 test("formatLocalDateParts uses configured timezone", () => {

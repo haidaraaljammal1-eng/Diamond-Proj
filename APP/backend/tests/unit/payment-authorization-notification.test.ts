@@ -51,14 +51,17 @@ test("payment.authorization_incomplete outbox dedupes staff alerts", async () =>
       create: async ({ data }: { data: { scope: string; key: string } }) => {
         const composite = `${data.scope}:${data.key}`;
         if (createdKeys.includes(composite)) {
-          const error = new Error("unique") as Error & { code?: string };
-          error.code = "P23505";
-          throw error;
+          const { Prisma } = await import("@prisma/client");
+          throw new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+          });
         }
         createdKeys.push(composite);
         return data;
       },
       findUnique: async () => null,
+      deleteMany: async () => ({ count: 0 }),
     },
   } as never;
 

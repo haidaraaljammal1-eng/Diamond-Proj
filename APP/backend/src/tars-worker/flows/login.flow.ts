@@ -19,7 +19,7 @@ import {
 const OTP_WAIT_MS = 3 * 60_000;
 const OTP_POLL_MS = 2_000;
 
-async function sessionActiveOnPortal(page: import("playwright").Page, baseUrl: string): Promise<boolean> {
+export async function sessionActiveOnPortal(page: import("playwright").Page, baseUrl: string): Promise<boolean> {
   await page.goto(`${baseUrl}/home`, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => undefined);
   const marker = await page.locator('[data-testid="session-active"]').count();
   return marker > 0;
