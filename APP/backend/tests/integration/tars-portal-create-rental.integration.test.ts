@@ -158,7 +158,7 @@ if (!RUN) {
         await page.locator('[data-testid="createStepNext1"]').click();
         await page.locator("text=Enter customer details").waitFor();
         await page.locator('[data-testid="createExistingCustomerSearch"]').waitFor();
-        await page.locator("text=Or").waitFor();
+        await page.getByText("Or", { exact: true }).waitFor();
         await page.locator("text=GCC National").waitFor();
         await page.locator("text=Passport Issued By").waitFor();
         // Split passport / licence inputs.
@@ -169,7 +169,10 @@ if (!RUN) {
         await page.locator("text=Fuel / Battery Charge Level").waitFor();
         await page.locator("text=Select Employee").waitFor();
         // Signed-contract upload: drop zone wording, spinner, GUID chip.
-        await page.locator("text=Drag and drop your files anywhere to upload").first().waitFor();
+        await page
+          .getByTestId("createRentalUploadZone")
+          .getByText("Drag and drop your files anywhere to upload", { exact: true })
+          .waitFor();
         await page.locator('[data-testid="createContractPdfRef"]').fill("/contracts/p8/pdf");
         await page.locator('[data-testid="createRentalUploadButton"]').click();
         const chip = page.locator('[data-testid="createRentalUploadChip"]');
@@ -177,9 +180,9 @@ if (!RUN) {
         assert.match((await chip.textContent()) ?? "", /[0-9a-f-]{36}\.pdf/);
         await page.locator('[data-testid="createStepNext3"]').click();
         // Step 4: drivers table with the customer as the default row.
-        await page.locator("text=NAME").waitFor();
-        await page.locator("text=LICENSE").waitFor();
-        await page.locator("text=NATIONALITY").waitFor();
+        await page.getByRole("columnheader", { name: "NAME", exact: true }).waitFor();
+        await page.getByRole("columnheader", { name: "LICENSE", exact: true }).waitFor();
+        await page.getByRole("columnheader", { name: "NATIONALITY", exact: true }).waitFor();
         await page.locator("text=ADD NEW DRIVER").waitFor();
         await page.locator('[data-testid="createStepNext4"]').click();
         // UNVERIFIED dark modal between steps 4 and 5.
