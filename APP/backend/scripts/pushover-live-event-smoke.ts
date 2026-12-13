@@ -13,6 +13,7 @@ import "./e2e-script-env";
 
 process.env.SCHEDULER_ENABLED = "false";
 
+import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { buildApp } from "src/app";
 import { CAR_OUT_REQUIRED_ANGLES } from "src/modules/contracts/contracts.constants";
@@ -110,11 +111,11 @@ async function main() {
 
     const pinnedId = arg("vehicleId") ? Number(arg("vehicleId")) : null;
     const freeAvailableWhere = {
-      isActive: true as const,
-      operationalStatus: "AVAILABLE" as const,
+      isActive: true,
+      operationalStatus: "AVAILABLE",
       contracts: {
         none: {
-          status: { in: ["PAID", "ACTIVE", "RETOUT"] as const },
+          status: { in: ["PAID", "ACTIVE", "RETOUT"] },
         },
       },
       NOT: [
@@ -123,7 +124,7 @@ async function main() {
         { vehicleName: { startsWith: "Tmp E2E" } },
         { vehicleName: { contains: "Electronic E2E" } },
       ],
-    };
+    } satisfies Prisma.VehicleWhereInput;
     const vehicle =
       pinnedId && Number.isFinite(pinnedId)
         ? await prisma.vehicle.findFirst({

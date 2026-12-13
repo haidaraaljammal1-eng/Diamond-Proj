@@ -124,6 +124,13 @@ test("daily digest reached slots include all appointments at or before local tim
   assert.deepEqual(listReachedDigestSlots("19:30", slots), ["09:00", "14:00", "19:00"]);
 });
 
+test("daily digest rejects invalid current times and slots", () => {
+  const slots = ["23:59", "09:00", "09", "09:", "08:99", "24:00", "09:00:00"];
+  assert.deepEqual(listReachedDigestSlots("23:59", slots), ["09:00", "23:59"]);
+  assert.deepEqual(listReachedDigestSlots("09", slots), []);
+  assert.deepEqual(listReachedDigestSlots(":", slots), []);
+});
+
 test("digest message lists all nine categories and total without PII", () => {
   const snapshot = emptySnapshot({
     unpaidRentalsCount: 1,

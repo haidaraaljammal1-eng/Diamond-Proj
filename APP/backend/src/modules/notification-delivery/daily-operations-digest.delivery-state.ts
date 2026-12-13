@@ -66,9 +66,10 @@ export function isDigestInflightStale(
 
 /** Local HH:MM comparison — slots use zero-padded 24h keys. */
 export function localTimeKeyMinutes(timeKey: string): number {
-  const [h, m] = timeKey.split(":").map((part) => Number(part));
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return Number.POSITIVE_INFINITY;
-  return h * 60 + m;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(timeKey)) return Number.POSITIVE_INFINITY;
+  const hours = Number(timeKey.slice(0, 2));
+  const minutes = Number(timeKey.slice(3));
+  return hours * 60 + minutes;
 }
 
 /**
@@ -81,6 +82,7 @@ export function listReachedDigestSlots(
   slots: string[],
 ): string[] {
   const nowMinutes = localTimeKeyMinutes(nowTimeKey);
+  if (!Number.isFinite(nowMinutes)) return [];
   return slots
     .filter((slot) => localTimeKeyMinutes(slot) <= nowMinutes)
     .sort((a, b) => localTimeKeyMinutes(a) - localTimeKeyMinutes(b));

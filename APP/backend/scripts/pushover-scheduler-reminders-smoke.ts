@@ -8,6 +8,7 @@
  *   npx tsx scripts/pushover-scheduler-reminders-smoke.ts
  */
 import "./e2e-script-env";
+import type { Prisma } from "@prisma/client";
 
 process.env.SCHEDULER_ENABLED = "false";
 process.env.ATTENTION_MONITOR_ENABLED = "true";
@@ -273,13 +274,13 @@ async function main() {
     console.log(`Open receivable seeded liability=${deferred.json().data.roadLiabilityId}`);
 
     const freeForMaintenance = {
-      isActive: true as const,
-      operationalStatus: "AVAILABLE" as const,
-      contracts: { none: { status: { in: ["PAID", "ACTIVE", "RETOUT"] as const } } },
+      isActive: true,
+      operationalStatus: "AVAILABLE",
+      contracts: { none: { status: { in: ["PAID", "ACTIVE", "RETOUT"] } } },
       maintenanceOrders: {
-        none: { status: { in: ["SCHEDULED", "IN_SERVICE", "READY_FOR_PICKUP"] as const } },
+        none: { status: { in: ["SCHEDULED", "IN_SERVICE", "READY_FOR_PICKUP"] } },
       },
-    };
+    } satisfies Prisma.VehicleWhereInput;
     const maintVehicle =
       (await prisma.vehicle.findFirst({
         where: { ...freeForMaintenance, id: { not: vehicle.id } },
