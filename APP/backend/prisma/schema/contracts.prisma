@@ -229,6 +229,8 @@ model Contract {
   reconciliation       ContractReconciliation?
   renewals             ContractRenewal[]
   /// TARS integration metadata only. Contract lifecycle never depends on it.
+  manualTarsReference  String?
+  manualTarsRecordedAt DateTime?
   tarsIntegration      TarsContractIntegration?
   tarsOperations       TarsOperation[]
   tarsOtpChallenges    TarsContractOtpChallenge[]
@@ -239,6 +241,7 @@ model Contract {
   invoices             Invoice[]
   archiveRows          ArchiveRow[]
 
+  @@unique([companyId, manualTarsReference], map: "contracts_company_manual_tars_ref_key")
   @@index([vehicleId, status])
   @@index([companyId])
   @@index([customerId])

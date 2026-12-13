@@ -15,6 +15,7 @@ import { useContract } from "../../hooks/use-contract";
 import { ContractStatusChip } from "../contract-status/contract-status";
 import { ContractTimeline } from "../contract-timeline/contract-timeline";
 import { ContractInspectionImage } from "../contract-inspection-image/contract-inspection-image";
+import { ContractManualRegistration } from "../contract-manual-registration/contract-manual-registration";
 import { ContractTarsStatus } from "../contract-tars/contract-tars-status";
 import { ContractTarsInlineStatus } from "../contract-tars/contract-tars-inline-status";
 import { resolveContractsErrorMessage } from "../../utils/resolve-contracts-error";
@@ -107,7 +108,7 @@ export function ContractDetailDrawer({
   const [renewalDetailId, setRenewalDetailId] = useState<string | null>(null);
   const collectKeyRef = useRef(createIdempotencyKey());
   const {
-    detail,
+    detail: loadedDetail,
     detailStatus,
     detailError,
     actions,
@@ -117,6 +118,9 @@ export function ContractDetailDrawer({
     renewPending,
     permissions,
   } = useContract();
+  // The shared store retains the previous detail while a new contract loads.
+  // Do not expose its reference or actions in the newly opened drawer.
+  const detail = loadedDetail?.id === contractId ? loadedDetail : null;
 
   useEffect(() => {
     if (contractId) void loadContract(contractId);
@@ -530,6 +534,10 @@ export function ContractDetailDrawer({
             <ContractTimeline status={detail.status} />
           </section>
 
+          {detail.carOutHandover.status === "COMPLETED" ? (
+            <ContractManualRegistration key={detail.id} contractId={detail.id}
+              contractNumber={detail.contractNumber} companyName={detail.company.displayName} />
+          ) : null}
           <ContractTarsStatus contractId={detail.id} />
 
           {actions ? (

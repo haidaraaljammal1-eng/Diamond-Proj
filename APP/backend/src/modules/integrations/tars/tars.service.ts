@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { withTransaction } from "src/lib/db/transaction";
+import { MANUAL_REGISTRATION_LOCK_NS } from "src/modules/contracts/manual-registration.constants";
 import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import { fingerprintIdempotentPayload, runIdempotent } from "src/lib/db/idempotency";
 import {
@@ -186,6 +187,12 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
   ): Promise<TarsExecutionResult> {
     const correlationSubject = options.correlationSubject ?? null;
     const claim = await withTransaction(prisma, async (tx) => {
+      if (operationType === "CREATE_RENTAL" || operationType === "REGISTER_CONTRACT") {
+        // A later configuration change or replay must not create a second rental.
+        await acquireAdvisoryLock(tx, MANUAL_REGISTRATION_LOCK_NS, contractId);
+        const manual = await tx.contract.findUnique({ where: { id: contractId }, select: { manualTarsReference: true } });
+        if (manual?.manualTarsReference) throw tarsError.operationAlreadyCompleted(operationType);
+      }
       await acquireAdvisoryLock(
         tx,
         TARS_OPERATION_LOCK_NS,

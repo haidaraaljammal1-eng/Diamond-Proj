@@ -1,0 +1,38 @@
+.section {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--diamond-hair);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 13px;
+  color: var(--diamond-muted);
+  line-height: 1.55;
+}
+.head,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.head {
+  justify-content: space-between;
+}
+.head h3 {
+  margin: 0;
+  color: var(--diamond-gold-hi);
+  font-size: 13px;
+  font-weight: 650;
+}
+.section p {
+  margin: 0;
+}
+.section ul {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+}
+.section bdi {
+  direction: ltr;
+  overflow-wrap: anywhere;
+}

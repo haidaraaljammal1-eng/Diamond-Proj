@@ -296,6 +296,7 @@
     "hide": "Hide password"
   },
   "validation": {
+    "manualRegistrationReference": "Enter up to 80 letters (A–Z), digits, hyphens, underscores or slashes, starting with a letter or digit.",
     "required": "This field is required",
     "tooLong": "This value is too long",
     "invalidEmail": "Enter a valid email address",
@@ -1127,6 +1128,51 @@
       "reviewHint": "Vehicle already returned — financial review still open",
       "closed": "Closed",
       "closedHint": "Contract closed. The vehicle was already released at Car-In."
+    },
+    "manualRegistration": {
+      "title": "Manual TARS registration",
+      "status": {
+        "PENDING": "Awaiting registration",
+        "RECORDED": "Registration recorded",
+        "UNAVAILABLE": "Manual entry unavailable"
+      },
+      "loading": "Checking registration status…",
+      "loadError": "Could not load registration status.",
+      "retry": "Try again",
+      "unavailable": "This contract is not eligible for manual entry. Check with your administrator before registering it again.",
+      "instructions": "Review the contract details and PDF. Complete registration separately in the approved TARS portal, then record the reference here. Diamond does not submit or verify it.",
+      "readOnly": "A staff member with permission to complete handovers can record the reference.",
+      "missingTitle": "Missing in Diamond. Review before registering:",
+      "otherField": "Another contract field needs review.",
+      "reference": "TARS registration reference",
+      "pdf": "Download contract PDF",
+      "pdfError": "Could not download the contract PDF. Try again.",
+      "record": "Record TARS reference",
+      "cancel": "Close",
+      "confirm": "Only continue if TARS confirmed registration for contract {contract}, company {company}. Saving records your confirmation in Diamond; it does not contact TARS.",
+      "confirmSave": "Confirm and save reference",
+      "saving": "Saving…",
+      "duplicate": "This reference is already recorded on another contract for this company. Check the number in TARS.",
+      "conflict": "This contract has changed or can no longer accept a manual reference. Close this window to refresh.",
+      "access": "You no longer have access to record this reference. Close this window to refresh.",
+      "saveError": "Could not confirm the save. Try again with the same reference.",
+      "fields": {
+        "customer_firstName": "Renter first name",
+        "customer_lastName": "Renter last name",
+        "customer_gender": "Renter gender",
+        "customer_dateOfBirth": "Renter date of birth",
+        "customer_mobile": "Renter mobile",
+        "customer_licenseNumber": "Driving licence number",
+        "customer_licenseExpiryDate": "Driving licence expiry date",
+        "vehicle_plateNumber": "Vehicle plate",
+        "agreement_endAt": "Scheduled end time",
+        "agreement_startAt": "Actual handover time",
+        "fuelOutEighths": "Fuel at handover",
+        "customer_passportNumber": "Passport number",
+        "customer_passportExpiryDate": "Passport expiry date",
+        "customer_passportIssuer": "Passport issuing country",
+        "customer_emiratesId": "Emirates ID"
+      }
     },
     "tars": {
       "title": "TARS Integration Status",

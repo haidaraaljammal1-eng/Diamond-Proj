@@ -49,6 +49,9 @@ import {
   StaffManualChargeInputSchema,
 } from "src/modules/road-liabilities/staff-manual-charge.schema";
 
+import { ManualRegistrationSchema, RecordManualRegistrationSchema } from "src/modules/contracts/manual-registration.schema";
+import { createManualRegistrationService } from "src/modules/contracts/manual-registration.service";
+
 const InspectionPhotoParam = ContractIdParam.extend({ photoId: z.string().uuid() });
 const PostCloseReceivableParam = ContractIdParam.extend({ receivableId: z.string().uuid() });
 const OfficialSignatureStaffParam = ContractIdParam.extend({ slot: z.enum(["hirer", "additional-driver", "sponsor"]) });
@@ -160,6 +163,34 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
       data: { tars: await tarsPortalContracts.getIntegrationState(request.params.id) },
     }),
   );
+
+  const manualRegistration = createManualRegistrationService(fastify.prisma);
+  app.get("/:id/manual-registration", {
+    schema: {
+      summary: "Read the contract's staff-assisted TARS registration record",
+      operationId: "getContractManualRegistration", tags: ["Contracts"],
+      permissions: [PERMISSIONS.CONTRACTS_READ], params: ContractIdParam,
+      response: { 200: dataResponse(ManualRegistrationSchema), ...commonErrorResponses },
+    },
+  }, async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    return { data: await manualRegistration.get(request.params.id, requireAuth(request)) };
+  });
+
+  app.put("/:id/manual-registration", {
+    schema: {
+      summary: "Record a staff-confirmed external registration reference without syncing it",
+      operationId: "recordContractManualRegistration", tags: ["Contracts"],
+      permissions: [PERMISSIONS.CONTRACTS_CAR_OUT], params: ContractIdParam,
+      body: RecordManualRegistrationSchema,
+      response: { 200: dataResponse(ManualRegistrationSchema), ...commonErrorResponses },
+    },
+  }, async (request) => {
+    const data = await manualRegistration.record(request.params.id, request.body.reference, requireAuth(request), request);
+    // The domain audits the committed write in the same transaction; repeat PUTs are no-ops.
+    request.setAudit({ skip: true });
+    return { data };
+  });
 
   const TarsOpParam = ContractIdParam.extend({
     type: z.enum(TARS_OFFICIAL_OPERATION_TYPES),

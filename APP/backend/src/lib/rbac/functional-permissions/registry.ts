@@ -384,7 +384,7 @@ export const FUNCTIONAL_CAPABILITY_REGISTRY: readonly FunctionalCapabilityDefini
       pageModel: "parent_child",
       parentKey: null,
       labels: { ar: "عرض الصفحة", en: "View Page" },
-      operationalActions: ["listContracts", "getContract", "getContractTarsState"],
+      operationalActions: ["listContracts", "getContract", "getContractTarsState", "getContractManualRegistration"],
       technicalMapping: {
         existingKeys: [P.CONTRACTS_READ],
         readiness: "ready",
@@ -435,6 +435,7 @@ export const FUNCTIONAL_CAPABILITY_REGISTRY: readonly FunctionalCapabilityDefini
       },
       operationalActions: [
         "completeContractCarOut",
+        "recordContractManualRegistration",
         "generateContractReturnLink",
         "startContractReturnStaff",
         "completeContractCarIn",
