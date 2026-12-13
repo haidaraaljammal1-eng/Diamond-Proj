@@ -153,7 +153,10 @@ export function DocumentAlignmentDialog({
               aria-label={t("rotateLeft")}
               onClick={controls.rotateLeft}
             >
-              <Icon name="mdi:rotate-left" size={18} />
+              <span className={styles.controlButtonContent}>
+                <Icon name="mdi:rotate-left" size={18} />
+                <span>{t("rotateLeft")}</span>
+              </span>
             </Button>
             <Button
               type="button"
@@ -162,7 +165,10 @@ export function DocumentAlignmentDialog({
               aria-label={t("rotateRight")}
               onClick={controls.rotateRight}
             >
-              <Icon name="mdi:rotate-right" size={18} />
+              <span className={styles.controlButtonContent}>
+                <Icon name="mdi:rotate-right" size={18} />
+                <span>{t("rotateRight")}</span>
+              </span>
             </Button>
           </div>
 
@@ -179,7 +185,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("zoomOut")}
                 onClick={controls.zoomOut}
               >
-                <Icon name="mdi:minus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:minus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    -
+                  </span>
+                </span>
               </Button>
               <input
                 type="range"
@@ -198,7 +209,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("zoomIn")}
                 onClick={controls.zoomIn}
               >
-                <Icon name="mdi:plus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:plus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    +
+                  </span>
+                </span>
               </Button>
             </div>
           </div>
@@ -216,7 +232,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("brightnessDecrease")}
                 onClick={adjustments.brightnessDown}
               >
-                <Icon name="mdi:minus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:minus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    -
+                  </span>
+                </span>
               </Button>
               <input
                 type="range"
@@ -235,7 +256,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("brightnessIncrease")}
                 onClick={adjustments.brightnessUp}
               >
-                <Icon name="mdi:plus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:plus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    +
+                  </span>
+                </span>
               </Button>
             </div>
           </div>
@@ -253,7 +279,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("contrastDecrease")}
                 onClick={adjustments.contrastDown}
               >
-                <Icon name="mdi:minus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:minus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    -
+                  </span>
+                </span>
               </Button>
               <input
                 type="range"
@@ -272,7 +303,12 @@ export function DocumentAlignmentDialog({
                 aria-label={t("contrastIncrease")}
                 onClick={adjustments.contrastUp}
               >
-                <Icon name="mdi:plus" size={18} />
+                <span className={styles.controlButtonContent}>
+                  <Icon name="mdi:plus" size={18} />
+                  <span className={styles.controlGlyph} aria-hidden>
+                    +
+                  </span>
+                </span>
               </Button>
             </div>
           </div>
