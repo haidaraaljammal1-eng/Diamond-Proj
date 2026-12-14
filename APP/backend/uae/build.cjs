@@ -5,7 +5,7 @@ const fs = require("fs"),
   { execFileSync: exec } = require("child_process");
 const out = path.resolve(process.argv[2]),
   dir = path.join(out, "payload");
-const name = "Diamond-UAE-Worker-1.0.0-rc.3-win-x64";
+const name = "Diamond-UAE-Worker-1.0.0-rc.4-win-x64";
 if (
   process.version !== "v24.18.0" ||
   process.platform !== "win32" ||
@@ -121,6 +121,18 @@ fs.writeFileSync(
   path.join(dir, "selectors.template.json"),
   JSON.stringify(Object.fromEntries(keys.map((k) => [k, ""])), null, 2),
 );
+// Allow only reviewed toolkit sources. Never ship an operator's local worksheet.
+// In a two-step build, initialize the exclusive output once at finalization.
+if (process.argv[4] !== "stage") {
+  for (const file of ["AnyDesk.md", "evidence.cjs"])
+    copy("uae/discovery/" + file, "discovery/" + file);
+  copy(path.join(dir, "selectors.template.json"), "discovery/selectors.template.json");
+  exec(process.execPath, [
+    path.join(dir, "discovery/evidence.cjs"),
+    "init",
+    path.join(dir, "discovery/observations.template.json"),
+  ]);
+}
 exec(path.join(dir, "node.exe"), [path.join(dir, "gate.cjs"), "browser"], {
   cwd: dir,
   stdio: "inherit",

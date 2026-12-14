@@ -1,7 +1,7 @@
 #Requires -RunAsAdministrator
 # For the retained synthetic RC3 installation on the isolated developer machine only.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('Panel','BeforeBoot','AfterBoot','UpgradeRollback','Remove')][string]$Phase)
+param([Parameter(Mandatory)][ValidateSet('Panel','BeforeBoot','CancelBoot','AfterBoot','UpgradeRollback','Remove')][string]$Phase)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\panel-state.ps1"
 $name='DiamondUAEWorker'
@@ -60,8 +60,12 @@ Assert-RetainedFixture $cfg $device
 Write-Host 'PASS retained device, original DEMO endpoint and protected blob present'
 if(Get-NetTCPConnection -LocalPort 54866 -State Listen -ErrorAction SilentlyContinue){throw 'Original endpoint must be offline'}
 if($Phase -notin 'AfterBoot','Remove' -and (Get-Service $name).Status -ne 'Stopped'){throw 'Expected stopped acceptance service'}
-if($Phase -ne 'AfterBoot' -and (Test-Path $marker)){throw 'Finish the existing boot test first'}
+if($Phase -notin 'AfterBoot','CancelBoot' -and (Test-Path $marker)){throw 'Finish or cancel the existing boot test first'}
 switch($Phase){
+ 'CancelBoot' {
+  Clear-PreparedBoot $data $device (Get-BootTime)
+  'DEFERRED reboot and pre-login. No pending marker. Original DEMO configuration unchanged.'
+ }
  'Panel' {
   $original=[IO.File]::ReadAllBytes($configFile)
   $testStart=[datetime]::UtcNow

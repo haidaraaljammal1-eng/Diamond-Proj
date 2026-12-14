@@ -144,4 +144,4 @@ See [UAE worker policy, device health and build](../00-system-overview/uae-worke
 
 RC2 ships the full flow registry for isolated synthetic testing. The device-health response includes the authorized company and poll grant. Workers bind job-scoped requests with x-diamond-job where the job ID is absent from the request body. Staff-facing TARS and official API timing remain unchanged.
 
-The device-health version allowlist now includes 1.0.0-rc.3 alongside RC1 and RC2. See [Windows registration checks](../00-system-overview/uae-worker-rc3-evidence.md).
+The device-health version allowlist accepts RC1 through 1.0.0-rc.4. The [RC4 configuration correction](../00-system-overview/uae-worker-rc4-evidence.md) preserves device identity as a UUID string. See [Windows registration checks](../00-system-overview/uae-worker-rc3-evidence.md).

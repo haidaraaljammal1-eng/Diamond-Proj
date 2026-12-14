@@ -84,7 +84,11 @@ All reports identified RC3 and browser OK. Both crash checks required the old en
 
 - The extracted host passed a controlled TCP outage using a temporary authenticated DEMO endpoint. At 18:47:13.131 UTC it was online, at 18:47:14.148 offline, and at 18:47:24.798 online again. The same execution identity and browser OK persisted without a new job. No network adapter was changed.
 - The 44-control WinForms dashboard rendered running, stale and stopped fixture states. All seven action tags matched. Configuration rejected non-loopback HTTP, remote DEMO and LIVE. This exercise used isolated ProgramData and simulated service state.
-- The [follow-up checklist](uae-worker-rc3-followup.md) tracks remaining elevated tests, test discrepancies and release restrictions. The developer-only scripts are outside the RC3 runtime. No RC4 was built.
+- The [follow-up checklist](uae-worker-rc3-followup.md) tracks remaining elevated tests, test discrepancies and release restrictions. The developer-only scripts are outside the RC3 runtime. At this stage RC4 had not been built.
+
+### Operator follow-up
+
+The operator reported PASS on all seven installed buttons (Start, Stop, Restart, Test API, Test browser, Export ZIP and Configure). The RC3 Configure check used cancel. Saving is covered separately by the [RC4 packaged dialog test](uae-worker-rc4-evidence.md). Controlled listener loss and recovery, sanitized diagnostic export, protected configuration restoration and process cleanup passed. BeforeBoot preparation passed. RC3 cold boot and execution before interactive sign-in are **DEFERRED** pending an office maintenance window. No physical WAN interruption is claimed.
 
 ## Release hashes
 

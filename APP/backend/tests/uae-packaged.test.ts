@@ -26,7 +26,7 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
   delete process.env.TARS_LEGACY_FIXTURES;
   process.env.TARS_UAE_SYNTHETIC = "true";
   const root = path.resolve(
-    process.env.DIAMOND_TEST_PAYLOAD ?? "../../../Diamond-UAE-Worker-1.0.0-rc.3/payload",
+    process.env.DIAMOND_TEST_PAYLOAD ?? "../../../Diamond-UAE-Worker-1.0.0-rc.4/payload",
   );
   const scm = process.env.DIAMOND_TEST_SCM === "true";
   const home = scm

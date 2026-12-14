@@ -1,4 +1,4 @@
-// Isolated RC3 transport test. No portal, job queue or external network route.
+// Isolated transport test. No portal, job queue or external network route.
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
@@ -12,9 +12,20 @@ const assert = require("node:assert/strict");
 async function test() {
   const root = fs.realpathSync(process.argv[2]);
   const installed = process.argv[3] === "--installed";
+  const build = JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8"));
+  const version = /^Diamond-UAE-Worker-(1\.0\.0-rc\.[34])-win-x64$/.exec(build.name)?.[1];
+  assert(version, "Unknown package");
+  const dashboard = version === "1.0.0-rc.4";
+  if (installed) assert(!dashboard, "Installed test only supports retained RC3");
+  const compat = process.argv[3] === "--compat";
+  if (compat)
+    assert(dashboard && process.argv.length === 6, "Expected RC4 --compat RC2 RC3");
   const home = installed
     ? path.join(process.env.ProgramData, "DiamondUAEWorker")
-    : path.join(fs.mkdtempSync(path.join(os.tmpdir(), "RC3 link ")), "DiamondUAEWorker");
+    : path.join(
+        fs.mkdtempSync(path.join(os.tmpdir(), dashboard ? "RC4 link " : "RC3 link ")),
+        "DiamondUAEWorker",
+      );
   const state = path.join(home, "state");
   const deviceFile = path.join(home, "device.txt");
   if (!installed) {
@@ -60,7 +71,14 @@ async function test() {
     server.listen(port, "127.0.0.1");
     await once(server, "listening");
   }
-  async function waitFor(expected, since) {
+  function startConsole(dir) {
+    child = spawn(path.join(dir, "host.exe"), ["--console-demo", home], {
+      cwd: dir,
+      windowsHide: true,
+    });
+    exit = once(child, "exit");
+  }
+  async function waitFor(expected, since, release = version) {
     const file = path.join(state, "health.json");
     const until = Date.now() + 100000;
     while (Date.now() < until) {
@@ -80,7 +98,7 @@ async function test() {
       assert.equal(h.mode, "DEMO");
       assert.equal(h.browser, "OK");
       assert.equal(h.job, "IDLE");
-      assert.equal(h.version, "1.0.0-rc.3");
+      assert.equal(h.version, release);
       console.log(h.updated, expected, h.browser);
       return h;
     }
@@ -91,7 +109,7 @@ async function test() {
     const port = server.address().port;
     const url = "http://127.0.0.1:" + port + "/api/v1/tars-worker";
     const start = Date.now();
-    // Both paths use the corrected source writer. Never edit the pinned RC3 installation.
+    // RC4 exercises packaged controls. RC3 uses only the corrected source writer.
     const setup = installed
       ? [
           "if((Get-Content config.json -Raw|ConvertFrom-Json).Mode -ne 'DEMO'){throw 'Not a DEMO installation'}",
@@ -101,22 +119,32 @@ async function test() {
           "$env:ProgramData=Split-Path -Parent $PWD.Path",
           "function Restart-Service { param($Name) if($Name -cne 'DiamondUAEWorker'){throw 'Wrong service'} }",
         ];
-    execFileSync(
+    const report = execFileSync(
       "powershell.exe",
-      [
-        "-NoProfile",
-        "-Command",
-        [
-          "$ErrorActionPreference='Stop'",
-          "$cfg=[Console]::In.ReadToEnd()|ConvertFrom-Json",
-          ...setup,
-          ". $env:RC3_CONFIG_WRITER",
-          "if((Read-WorkerDeviceId $PWD.Path) -cne $cfg.Device){throw 'Device mismatch'}",
-          "Save-WorkerConfig $cfg.Url DEMO (ConvertTo-SecureString $cfg.Secret -AsPlainText -Force)",
-        ].join(";"),
-      ],
+      dashboard
+        ? [
+            "-NoProfile",
+            "-STA",
+            "-File",
+            path.join(__dirname, "dashboard-save.test.ps1"),
+            "-Payload",
+            root,
+          ]
+        : [
+            "-NoProfile",
+            "-Command",
+            [
+              "$ErrorActionPreference='Stop'",
+              "$cfg=[Console]::In.ReadToEnd()|ConvertFrom-Json",
+              ...setup,
+              ". $env:RC3_CONFIG_WRITER",
+              "if((Read-WorkerDeviceId $PWD.Path) -cne $cfg.Device){throw 'Device mismatch'}",
+              "Save-WorkerConfig $cfg.Url DEMO (ConvertTo-SecureString $cfg.Secret -AsPlainText -Force)",
+            ].join(";"),
+          ],
       {
         cwd: home,
+        timeout: 30000,
         env: {
           ...process.env,
           RC3_CONFIG_WRITER: path.resolve(__dirname, "../package/Config.ps1"),
@@ -129,16 +157,14 @@ async function test() {
         }),
       },
     );
+    if (dashboard) console.log(report.toString().trim());
     const saved = readConfig();
+    assert.equal(saved.Mode, "DEMO");
+    assert.equal(saved.Url, url);
+    assert(!JSON.stringify(saved).includes(token));
     assert.equal(typeof saved.Device, "string");
     assert.equal(saved.Device, device);
-    if (!installed) {
-      child = spawn(path.join(root, "host.exe"), ["--console-demo", home], {
-        cwd: root,
-        windowsHide: true,
-      });
-      exit = once(child, "exit");
-    }
+    if (!installed) startConsole(root);
     const first = await waitFor("ONLINE", start);
     assert(requests > 0);
     const before = requests;
@@ -169,11 +195,38 @@ async function test() {
     } else {
       child.stdin.end();
       assert.equal((await exit)[0], 0);
+      if (compat) {
+        // Test the same DPAPI file with extracted hosts. No SCM or installer actions.
+        const config = path.join(home, "config.json");
+        const original = fs.readFileSync(config);
+        const instances = new Set([first.workerId]);
+        for (const n of [2, 3, 4, 3, 2]) {
+          const dir = n === 4 ? root : fs.realpathSync(process.argv[n + 2]);
+          const prior = requests;
+          const since = Date.now();
+          startConsole(dir);
+          const fresh = await waitFor("ONLINE", since, "1.0.0-rc." + n);
+          assert(!instances.has(fresh.workerId));
+          instances.add(fresh.workerId);
+          assert(requests > prior && rejected === 0);
+          child.stdin.end();
+          assert.equal((await exit)[0], 0);
+          assert(fs.readFileSync(config).equals(original));
+          console.log(
+            "PASS console RC" + n,
+            "unchanged protected configuration and fresh instance",
+          );
+        }
+      }
     }
   } finally {
     child?.stdin.end();
     server.close();
     server.closeAllConnections();
+    if (!installed && (!child || child.exitCode !== null)) {
+      for (const file of ["config.json", "device.txt", "state/health.json"])
+        fs.rmSync(path.join(home, file), { force: true });
+    }
   }
 }
 test().catch((error) => {

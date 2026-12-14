@@ -17,7 +17,7 @@ $directory=Join-Path $testRoot DiamondUAEWorker
 New-Item -ItemType Directory -Path $directory | Out-Null
 $deviceFile=Join-Path $directory device.txt
 $file=Join-Path $directory config.json
-$marker=Join-Path $directory marker.json
+$marker=Join-Path $directory rc3-boot-test.json
 $expected=[guid]::NewGuid().ToString()
 $endpoint='http://127.0.0.1:54866/api/v1/tars-worker'
 $secret=ConvertTo-SecureString ([guid]::NewGuid().ToString()) -AsPlainText -Force
@@ -74,6 +74,15 @@ try{
  Expect-Rejection {Assert-WorkerIdentity @{device=[guid]::NewGuid().ToString()} $id} 'Device must be'
  Expect-Rejection {Assert-WorkerIdentity @{device=$id;workerId="[object Object].$expected"} $id -WithInstance} 'Invalid execution identity'
  'PASS export, reboot marker and service health identities'
+
+ $boot=[datetimeoffset]::Parse($before.boot).UtcDateTime
+ Expect-Rejection {Clear-PreparedBoot $directory $id $boot.AddDays(1)} 'Boot time changed'
+ Expect-Rejection {Clear-PreparedBoot $directory ([guid]::NewGuid().ToString()) $boot} 'Device must be'
+ if(!(Test-Path -LiteralPath $marker)){throw 'Invalid cancellation removed marker'}
+ Clear-PreparedBoot $directory $id $boot
+ Clear-PreparedBoot $directory $id $boot
+ if((Test-Path -LiteralPath $marker) -or (Get-FileHash $file).Hash -cne $hash){throw 'Cancellation failed'}
+ 'PASS cancellation, retry, different boot and wrong device with unchanged config'
 
  foreach($script:stopError in $false,$true){
   try{

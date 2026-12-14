@@ -23,7 +23,7 @@ function Test-Payload($root){
  if($items.Count){throw 'Missing files'}
 }
 if($Setup){Test-Publisher $Setup}
-Write-Host "Diamond UAE Worker 1.0.0-rc.3 | unsigned internal publisher | manifest SHA256 $Expected"
+Write-Host "Diamond UAE Worker 1.0.0-rc.4 | unsigned internal publisher | manifest SHA256 $Expected"
 Test-Payload $PSScriptRoot
 Write-Host "Payload verified"
 if($VerifyOnly){return}

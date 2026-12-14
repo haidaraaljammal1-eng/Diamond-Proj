@@ -21,23 +21,24 @@ This kit is for manual observation. It never grants access or enables automation
 
 ## Offline files
 
-Use an approved Node runtime on the review machine. The CLI needs no installation. From PowerShell in this kit directory use an approved private working folder outside the kit and Git.
+Extract a disposable copy of the verified RC4 ZIP. Use its bundled runtime and discovery folder. No service installation is necessary for observation. From PowerShell in this kit directory use an approved private working folder outside the kit and Git.
 
 ~~~powershell
+$runtime = (Resolve-Path ..).Path
 $work = Join-Path $env:LOCALAPPDATA ('Diamond-discovery-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work
-node .\evidence.cjs init "$work\observations.json"
-node .\evidence.cjs choices
+& "$runtime\node.exe" .\evidence.cjs init "$work\observations.json"
+& "$runtime\node.exe" .\evidence.cjs choices
 Copy-Item .\selectors.template.json "$work\selectors.json"
-node .\evidence.cjs check "$work\observations.json"
+& "$runtime\node.exe" .\evidence.cjs check "$work\observations.json"
 ~~~
 
 The worksheet accepts only the listed categories. Exit 2 means review is incomplete, 1 means invalid, and 0 means structurally reviewed. No exit code authorizes live access. Keep the restricted approval record separate.
 
-Record only stable, non-identifying static CSS candidates in the selector copy. Leave unavailable selectors blank. Never copy page text, OTP, query strings, cookies, HTML, HAR, screenshot, database, QR, session tokens or customer-specific values. If an observed operation has no corresponding selector key, leave it unresolved in the review record. On the developer machine use the verified RC3 extraction for syntax checks only.
+Record only stable, non-identifying static CSS candidates in the selector copy. Leave unavailable selectors blank. Never copy page text, OTP, query strings, cookies, HTML, HAR, screenshot, database, QR, session tokens or customer-specific values. If an observed operation has no corresponding selector key, leave it unresolved in the review record. Use the disposable RC4 extraction for syntax checks only.
 
 ~~~powershell
-$runtime = 'D:\projects\DiamondElite\fullproject\Diamond-UAE-Worker-1.0.0-rc.3\payload'
+
 & "$runtime\node.exe" "$runtime\validate.cjs" "$work\selectors.json"
 ~~~
 

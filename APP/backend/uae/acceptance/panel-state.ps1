@@ -42,3 +42,21 @@ function Restore-PanelConfig([string]$Path,[byte[]]$Original){
  }
  Write-Host 'PASS service stopped and original encrypted configuration restored byte for byte'
 }
+
+function Clear-PreparedBoot([string]$Data,[string]$Device,[datetime]$BootTime){
+  $marker=Join-Path $Data rc3-boot-test.json
+  $configFile=Join-Path $Data config.json
+  # BeforeBoot only wrote this marker. The Panel phase already restored config.json.
+  $hash=(Get-FileHash -LiteralPath $configFile).Hash
+  if(Test-Path -LiteralPath $marker){
+   foreach($item in $data,$marker){
+    if((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'}
+   }
+   $before=[IO.File]::ReadAllText($marker) | ConvertFrom-Json
+   Assert-WorkerIdentity @{device=$before.device;workerId=$before.previous} $device -WithInstance
+   $prepared=[datetimeoffset]::Parse($before.boot).UtcDateTime
+   if([Math]::Abs(($BootTime-$prepared).TotalSeconds) -gt 1){throw 'Boot time changed. Retain marker for review.'}
+   Remove-Item -LiteralPath $marker -ErrorAction Stop
+  }
+  if((Test-Path -LiteralPath $marker) -or (Get-FileHash -LiteralPath $configFile).Hash -cne $hash){throw 'Boot cancellation verification failed'}
+}

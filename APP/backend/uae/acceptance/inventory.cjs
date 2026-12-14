@@ -1,12 +1,15 @@
-// Read-only RC3 review. This tool cannot promote, sign, install or deploy a package.
+// Read-only pre-live review. This tool cannot promote, sign, install or deploy a package.
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const expected = "ddf4d2ceeb6f13bb1ca4b4393b0b81a461bb55b3d9a7e9da4412deafbffd77bd";
+const expected = new Set([
+  "ddf4d2ceeb6f13bb1ca4b4393b0b81a461bb55b3d9a7e9da4412deafbffd77bd",
+  "beb13ba0ac1de232ae1cb4ad4c50a8545519ae1455350e60696f648683d7f49d",
+]);
 const sha = (data) => crypto.createHash("sha256").update(data).digest("hex");
 function inspect(root, target) {
   const manifest = fs.readFileSync(path.join(root, "SHA256SUMS"));
-  if (sha(manifest) !== expected) throw Error("Unknown or altered manifest");
+  if (!expected.has(sha(manifest))) throw Error("Unknown or altered manifest");
   const entries = new Map();
   for (const line of manifest.toString("utf8").trimEnd().split(/\r?\n/)) {
     const [, hash, item] = /^([a-f0-9]{64}) {2}(.+)$/.exec(line);
@@ -47,10 +50,10 @@ function inspect(root, target) {
   }
   walk(root);
   if (entries.size !== 0) throw Error("Missing file");
-  console.log("Verified RC3 files", checked);
+  console.log("Verified pre-live files", checked);
   if (target === "production") {
     console.error(
-      "BLOCKED: RC3 is DEMO-capable and includes synthetic selectors. It cannot be approved for production.",
+      "BLOCKED: This build is DEMO-capable and includes synthetic selectors. It cannot be approved for production.",
     );
     process.exitCode = 2;
   } else if (target !== "pre-live") throw Error("Specify pre-live or production");

@@ -16,11 +16,11 @@ Scope is the local feat/diamond-uae-worker branch from 91980bce92f7e11931368ff4e
 
 | Priority | Finding | Required disposition |
 | --- | --- | --- |
-| Release blocker | RC3 includes DEMO and synthetic selectors. Upgrades retain protected state. | Keep this installation isolated. A production release must exclude test assets and refuse test state. |
-| Acceptance pending | No positive reboot, pre-login, physical WAN, upgrade, rollback or removal record yet. | Use the [operator sequence](uae-worker-rc3-followup.md) and retain sanitized results. |
-| Acceptance pending | Panel rendering and rejection paths passed in fixtures. Live administrator button outcomes need observation. | Run the Panel phase. Do not infer success from the number of controls. |
+| Release blocker | RC3 and RC4 include DEMO and synthetic selectors. Upgrades retain protected state. | Keep this installation isolated. A production release must exclude test assets and refuse test state. |
+| Acceptance pending | Reboot and pre-login DEFERRED. Physical WAN, installed upgrade, rollback and removal await verification. | Use the [operator sequence](uae-worker-rc3-followup.md) and retain sanitized results. |
+| Panel | Operator confirmed all seven RC3 controls. RC4 includes the corrected writer and packaged dialog test. | See [RC4 scope and test evidence](uae-worker-rc4-evidence.md). |
 | External dependency | No live authorization, real UAE egress proof, verified selectors or official OTP order. | Use the [authorized discovery kit](../../APP/backend/uae/discovery/AnyDesk.md) after written approval. |
-| Engineering backlog | Five original backend failures, repository lint failures and an invalid archive response schema. No race-detector coverage. | See [diagnostics](uae-worker-rc3-followup.md) for reproduction. Track independently of the Windows acceptance. |
+| Engineering backlog | One of the five original backend failures remains under isolated settings, plus repository lint failures and an invalid archive response schema. No race-detector coverage. | See [diagnostics](uae-worker-rc3-followup.md) for reproduction. Track independently of the Windows acceptance. |
 
 The source patch includes the worker, integration changes, synthetic tests and documentation. No release EXE, ZIP, browser, machine state, runtime credential or raw HTTP transcript belongs in the patch. No Smart Salik implementation is part of this review. Read [the actual RC3 acceptance](uae-worker-rc3-evidence.md) before comparing the older build-time reports.
 

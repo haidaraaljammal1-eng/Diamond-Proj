@@ -1,12 +1,16 @@
-# Diamond UAE Worker 1.0.0-rc.3
+# Diamond UAE Worker 1.0.0-rc.4
 
 Unsigned internal Windows x64 pre-live build. Use an isolated acceptance machine. Keep normal UAC, execution policy, endpoint protection and certificate verification enabled. A checksum detects changes only when obtained independently from the publisher. Never run an untrusted installer.
+
+## Manual discovery
+
+For authorized observation only, extract a disposable copy of the verified ZIP and follow discovery/AnyDesk.md. The operator controls the separate browser. Never copy a lab configuration to an office PC. Delayed startup is configured. Cold boot and pre-login acceptance are deferred to a separate UAE maintenance window.
 
 ## Installation
 
 1. Obtain the release hashes through a trusted channel. Check the EXE or ZIP with Get-FileHash -Algorithm SHA256. Use 64-bit elevated Windows PowerShell. Launch the verified Setup.exe or extract the verified ZIP to an empty local folder and run .\Install.ps1 -Expected <trusted SHA256SUMS digest>. Use -VerifyOnly to validate without installation. Stop on any signature or policy failure.
 2. Enter INSTALL to consent. Record the displayed admin utility path and device UUID. Have the Diamond administrator provision a dedicated revocable tars.worker key and authorize that UUID, key prefix, mode and company on the server. No enrollment endpoint exists.
-3. Enter the complete /api/v1/tars-worker HTTPS URL and DISCOVERY. Paste the credential only into the masked prompt. The service starts independently of login. Keep AnyDesk closed during acceptance.
+3. Enter the complete /api/v1/tars-worker HTTPS URL and DISCOVERY. Paste the credential only into the masked prompt. Windows is configured to start the service independently of login. Keep AnyDesk closed during acceptance.
 4. From the installed directory run .\Admin.ps1 Status and .\Admin.ps1 TestAPI. Require a fresh ONLINE heartbeat, browser OK and a running service. UNVERIFIED means no region proof. Portal sessions exist only inside DEMO. Counters cover this engine instance.
 
 ## Registration checks

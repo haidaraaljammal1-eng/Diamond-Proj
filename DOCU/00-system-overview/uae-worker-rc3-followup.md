@@ -4,6 +4,8 @@ See [elevated acceptance evidence](uae-worker-rc3-evidence.md) and [AnyDesk disc
 
 ## Windows operator sequence
 
+Panel and BeforeBoot preparation completed. Do not repeat them. Continue with CancelBoot, UpgradeRollback and Remove below.
+
 These steps need an elevated 64-bit Windows PowerShell console on the original acceptance machine. The scripts verify the pinned installed files, identity, quoted path and delayed start. They require the original stopped DEMO fixture at its recorded loopback URL and a stopped test API. Never run these tests against an operational service. Record each result separately. Use only a local maintenance window when parallel work is saved. No unapproved restart, forced application close or network adapter change is needed.
 
 ~~~powershell
@@ -24,7 +26,7 @@ The first installed Panel run failed before the GUI opened. Save-WorkerConfig re
 
 The source writer now reads plain text with ReadAllText and Trim, validates the UUID and serializes only the string. The harness verifies the original DEMO endpoint, device and protected blob format before replacing anything. Saved config, live health, export, boot marker and upgrade checks require exact identities. The cleanup path restores the in-memory encrypted bytes even if Stop-Service fails. On success it compares SHA-256, checks service status and checks the release process tree. The first failed run recorded no pre-run digest, so retroactive byte equality cannot be proven.
 
-Run the local regression from APP/backend with Windows PowerShell 5.1. It uses isolated test files and mocked service control. The extracted RC3 console host also passed ONLINE, OFFLINE and ONLINE again with the corrected writer and one execution identity. Repeat the elevated Panel command above. **Cancel Configure without saving** because the immutable installed RC3 writer still has the serialization bug. A future release must include the corrected writer before testing a real settings save.
+Run the local regression from APP/backend with Windows PowerShell 5.1. It uses isolated test files and mocked service control. The extracted RC3 console host also passed ONLINE, OFFLINE and ONLINE again with the corrected writer and one execution identity. The operator repeated the elevated Panel command successfully. **Cancel Configure without saving** because the immutable installed RC3 writer still has the serialization bug. RC4 includes the corrected writer. See the [RC4 evidence](uae-worker-rc4-evidence.md).
 
 ~~~powershell
 powershell.exe -NoProfile -File .\uae\acceptance\serialization.test.ps1
@@ -32,21 +34,16 @@ powershell.exe -NoProfile -File .\uae\acceptance\serialization.test.ps1
 
 ### Reboot and unattended operation
 
-Before restarting, save all unrelated work, close development services and coordinate with anyone sharing the machine. The preparation step only records the old boot and worker identities. Run the restart command separately when ready. It requests an immediate restart without forcing open applications to close.
+**DEFERRED for RC3** at the developer's request. BeforeBoot recorded the time and identities in rc3-boot-test.json. It made no configuration change, scheduled no task and issued no restart. The operator confirmed that Panel already restored the original protected bytes. CancelBoot verifies the stopped test service, pinned image, identity, retained fixture and unchanged boot, removes only that marker and compares configuration hashes. It will retain an anomalous marker for review. A canceled UAC request cannot confirm cleanup.
 
-~~~powershell
-.\uae\acceptance\remaining.ps1 -Phase BeforeBoot
-if ($?) { shutdown.exe /r /t 0 }
-~~~
-
-Leave Windows at the sign-in screen for four minutes. Sign in once, then immediately open elevated Windows PowerShell. Do not manually start the service. No automatic sign-in or new scheduled task is required.
+Run the following on the original test computer in elevated Windows PowerShell. Stop on any error.
 
 ~~~powershell
 Set-Location 'D:\projects\DiamondElite\fullproject\UAE\APP\backend'
-.\uae\acceptance\remaining.ps1 -Phase AfterBoot
+.\uae\acceptance\remaining.ps1 -Phase CancelBoot
 ~~~
 
-Require a new boot, the same device, a new instance, the expected service and engine in Session 0 and a fresh Chromium OK probe. The DEMO server remains stopped, so API_UNAVAILABLE is expected. For the pre-login check the script compares health activity against the first interactive Windows logon event (Security 4624). Missing events, automatic logon or overwritten activity make that check inconclusive. The pre-login check proves engine activity. It cannot certify authenticated job processing before sign-in. Preserve inconclusive evidence before removing the marker. Successful verification stops the service.
+Reserve cold boot and pre-login tests for a separately approved UAE office window. Use a clean installation, never a copy of the development state. Correlate a new boot with the same device, a new instance, the expected service and engine in Session 0, fresh browser OK and an authenticated heartbeat before first interactive logon. Wait at sign-in without manually starting the service. Missing events or automatic login leave pre-login evidence inconclusive. Record the tested version. Testing RC4 cannot certify RC3.
 
 ### Upgrade, rollback and removal
 
