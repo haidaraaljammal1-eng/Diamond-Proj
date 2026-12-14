@@ -11,12 +11,24 @@ Set-Location 'D:\projects\DiamondElite\fullproject\UAE\APP\backend'
 .\uae\acceptance\remaining.ps1 -Phase Panel
 ~~~
 
-The Panel test temporarily replaces the protected synthetic configuration using the installed Save-WorkerConfig function. It runs a loopback health responder with an ephemeral random credential and no jobs. It checks ONLINE, OFFLINE and ONLINE again on the same instance and opens Dashboard.ps1.
+The Panel test temporarily replaces the protected synthetic configuration using the corrected source Save-WorkerConfig function. The installed host, dashboard, admin utility and pinned RC3 files remain unchanged. It runs a loopback health responder with an ephemeral random credential and no jobs. It checks ONLINE, OFFLINE and ONLINE again on the same instance and opens Dashboard.ps1.
 
 - Check version, device, service and status. Compare service state with Get-Service DiamondUAEWorker. No UAE network proof is expected.
 - Test API must require a newer heartbeat. Test browser runs in the administrator session. Export ZIP must create only the allowed status report. Inspect it locally. Open Configure, confirm a masked input and cancel.
 - Click Restart, wait for ONLINE, Stop and verify Stopped, then Start and wait for ONLINE. Close the window while the service is running. The test verifies an additional heartbeat and export structure. It stops the service and restores the original encrypted configuration. Record the individual button outcomes. A script pass alone does not certify every button.
 - This outage test closes the socket and listener. A physical Internet interruption is a different test. On a dedicated office test device with a separately approved remote HTTPS health endpoint in DISCOVERY, verify ONLINE, unplug its network cable, wait for OFFLINE, reconnect, then require ONLINE and a later heartbeat without a service restart. Do this from a local console. A loopback-only run cannot prove WAN recovery. Do not disconnect a shared workstation or an AnyDesk session.
+
+### Windows PowerShell 5.1 device serialization correction
+
+The first installed Panel run failed before the GUI opened. Save-WorkerConfig read device.txt through Get-Content and serialized a provider-decorated object. Its value was the correct UUID. The Go host forwarded the JSON unchanged, so the engine received an object, reported it in health.json and constructed an invalid execution identity. The strict Node comparison correctly rejected it. The original SCM acceptance wrote configuration from its own JSON input, so it did not cover this path.
+
+The source writer now reads plain text with ReadAllText and Trim, validates the UUID and serializes only the string. The harness verifies the original DEMO endpoint, device and protected blob format before replacing anything. Saved config, live health, export, boot marker and upgrade checks require exact identities. The cleanup path restores the in-memory encrypted bytes even if Stop-Service fails. On success it compares SHA-256, checks service status and checks the release process tree. The first failed run recorded no pre-run digest, so retroactive byte equality cannot be proven.
+
+Run the local regression from APP/backend with Windows PowerShell 5.1. It uses isolated test files and mocked service control. The extracted RC3 console host also passed ONLINE, OFFLINE and ONLINE again with the corrected writer and one execution identity. Repeat the elevated Panel command above. **Cancel Configure without saving** because the immutable installed RC3 writer still has the serialization bug. A future release must include the corrected writer before testing a real settings save.
+
+~~~powershell
+powershell.exe -NoProfile -File .\uae\acceptance\serialization.test.ps1
+~~~
 
 ### Reboot and unattended operation
 

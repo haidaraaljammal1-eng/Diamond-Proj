@@ -12,27 +12,30 @@ const assert = require("node:assert/strict");
 async function test() {
   const root = fs.realpathSync(process.argv[2]);
   const installed = process.argv[3] === "--installed";
+  const home = installed
+    ? path.join(process.env.ProgramData, "DiamondUAEWorker")
+    : path.join(fs.mkdtempSync(path.join(os.tmpdir(), "RC3 link ")), "DiamondUAEWorker");
+  const state = path.join(home, "state");
+  const deviceFile = path.join(home, "device.txt");
+  if (!installed) {
+    fs.mkdirSync(state, { recursive: true });
+    fs.writeFileSync(deviceFile, randomUUID() + "\r\n");
+  }
+  const device = fs.readFileSync(deviceFile, "utf8").trim();
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  assert.match(device, uuid);
+  const readConfig = () =>
+    JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
   if (installed) {
-    const original = JSON.parse(
-      fs.readFileSync(
-        path.join(process.env.ProgramData, "DiamondUAEWorker", "config.json"),
-        "utf8",
-      ),
-    );
+    const original = readConfig();
+    assert.equal(original.Device, device);
     if (
       original.Mode !== "DEMO" ||
       original.Url !== "http://127.0.0.1:54866/api/v1/tars-worker"
     )
       throw Error("Unexpected test installation");
   }
-  const home = installed
-    ? path.join(process.env.ProgramData, "DiamondUAEWorker")
-    : fs.mkdtempSync(path.join(os.tmpdir(), "RC3 link "));
-  const state = path.join(home, "state");
-  if (!installed) fs.mkdirSync(state);
-  const device = installed
-    ? fs.readFileSync(path.join(home, "device.txt"), "utf8").trim()
-    : randomUUID();
   const token = randomUUID();
   let requests = 0,
     rejected = 0,
@@ -71,6 +74,9 @@ async function test() {
       if (expected === "ONLINE" && !(Date.parse(h.lastHeartbeat) > since)) continue;
       if (expected === "OFFLINE") assert.equal(h.error, "API_UNAVAILABLE");
       assert.equal(h.device, device);
+      assert.equal(typeof h.workerId, "string");
+      assert(h.workerId.startsWith(device + "."));
+      assert.match(h.workerId.slice(device.length + 1), uuid);
       assert.equal(h.mode, "DEMO");
       assert.equal(h.browser, "OK");
       assert.equal(h.job, "IDLE");
@@ -85,17 +91,15 @@ async function test() {
     const port = server.address().port;
     const url = "http://127.0.0.1:" + port + "/api/v1/tars-worker";
     const start = Date.now();
-    // The test key travels on stdin. The installed path uses the normal configuration function.
-    const save = installed
+    // Both paths use the corrected source writer. Never edit the pinned RC3 installation.
+    const setup = installed
       ? [
           "if((Get-Content config.json -Raw|ConvertFrom-Json).Mode -ne 'DEMO'){throw 'Not a DEMO installation'}",
-          ". (Join-Path $env:RC3_PANEL 'Config.ps1')",
-          "Save-WorkerConfig $cfg.Url DEMO (ConvertTo-SecureString $cfg.Secret -AsPlainText -Force)",
         ]
       : [
-          "Add-Type -AssemblyName System.Security",
-          "$cfg.Secret=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::Unicode.GetBytes($cfg.Secret),$null,'LocalMachine'))",
-          "[IO.File]::WriteAllText((Join-Path $PWD 'config.json'),($cfg|ConvertTo-Json -Compress))",
+          // Only the disposable console test substitutes service control.
+          "$env:ProgramData=Split-Path -Parent $PWD.Path",
+          "function Restart-Service { param($Name) if($Name -cne 'DiamondUAEWorker'){throw 'Wrong service'} }",
         ];
     execFileSync(
       "powershell.exe",
@@ -105,12 +109,18 @@ async function test() {
         [
           "$ErrorActionPreference='Stop'",
           "$cfg=[Console]::In.ReadToEnd()|ConvertFrom-Json",
-          ...save,
+          ...setup,
+          ". $env:RC3_CONFIG_WRITER",
+          "if((Read-WorkerDeviceId $PWD.Path) -cne $cfg.Device){throw 'Device mismatch'}",
+          "Save-WorkerConfig $cfg.Url DEMO (ConvertTo-SecureString $cfg.Secret -AsPlainText -Force)",
         ].join(";"),
       ],
       {
         cwd: home,
-        env: { ...process.env, RC3_PANEL: root },
+        env: {
+          ...process.env,
+          RC3_CONFIG_WRITER: path.resolve(__dirname, "../package/Config.ps1"),
+        },
         input: JSON.stringify({
           Device: device,
           Mode: "DEMO",
@@ -119,6 +129,9 @@ async function test() {
         }),
       },
     );
+    const saved = readConfig();
+    assert.equal(typeof saved.Device, "string");
+    assert.equal(saved.Device, device);
     if (!installed) {
       child = spawn(path.join(root, "host.exe"), ["--console-demo", home], {
         cwd: root,

@@ -3,6 +3,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('Panel','BeforeBoot','AfterBoot','UpgradeRollback','Remove')][string]$Phase)
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot\panel-state.ps1"
 $name='DiamondUAEWorker'
 $base=Join-Path $env:ProgramFiles $name
 $data=Join-Path $env:ProgramData $name
@@ -35,9 +36,10 @@ function Wait-OfflineEngine([string]$Version,[string]$Location){
   if($svc.State -ne 'Running'){continue}
   $proc=Get-Process -Id $svc.ProcessId
   $state=Get-Content $healthFile -Raw | ConvertFrom-Json
-  if($proc.SessionId -ne 0 -or $state.device -ne $device -or $state.mode -ne 'DEMO'){throw 'Service identity or mode'}
   $updated=[datetimeoffset]::Parse($state.updated).UtcDateTime
   if($updated -le $proc.StartTime.ToUniversalTime() -or $updated -lt [datetime]::UtcNow.AddSeconds(-60)){continue}
+  Assert-WorkerIdentity $state $device -WithInstance
+  if($proc.SessionId -ne 0 -or $state.mode -cne 'DEMO'){throw 'Service identity or mode'}
   if($state.version -eq $Version -and $state.browser -eq 'OK' -and $state.error -eq 'API_UNAVAILABLE'){
    $children=@(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($svc.ProcessId) AND Name='node.exe'")
    if($children.Count -ne 1 -or $children[0].SessionId -ne 0 -or $children[0].ExecutablePath -ne "$Location\node.exe"){throw 'Unexpected engine'}
@@ -52,11 +54,10 @@ $initial=Get-WorkerRoot
 Test-Release $initial $rc3
 . "$initial\ServiceControl.ps1"
 Assert-DiamondRegistration "$initial\host.exe"
-$cfg=Get-Content $configFile -Raw | ConvertFrom-Json
-$device=(Get-Content "$data\device.txt" -Raw).Trim()
-if($cfg.Device -ne $device -or $cfg.Mode -cne 'DEMO' -or $cfg.Url -cne 'http://127.0.0.1:54866/api/v1/tars-worker'){
- throw 'This script is restricted to the retained RC3 acceptance fixture'
-}
+$device=Read-WorkerDeviceId $data
+$cfg=[IO.File]::ReadAllText($configFile) | ConvertFrom-Json
+Assert-RetainedFixture $cfg $device
+Write-Host 'PASS retained device, original DEMO endpoint and protected blob present'
 if(Get-NetTCPConnection -LocalPort 54866 -State Listen -ErrorAction SilentlyContinue){throw 'Original endpoint must be offline'}
 if($Phase -notin 'AfterBoot','Remove' -and (Get-Service $name).Status -ne 'Stopped'){throw 'Expected stopped acceptance service'}
 if($Phase -ne 'AfterBoot' -and (Test-Path $marker)){throw 'Finish the existing boot test first'}
@@ -78,25 +79,38 @@ switch($Phase){
    foreach($key in $status.PSObject.Properties.Name){
     if($key -notin ('device version mode browser connectivity lastHeartbeat error ok failed uncertain region job session updated'.Split(' '))){throw 'Unexpected diagnostic field'}
    }
-   if($status.device -ne $device -or $status.mode -ne 'DEMO'){throw 'Wrong diagnostic device'}
-   'PASS network recovery, dashboard exit, fresh heartbeat and export structure. Record individual button results separately.'
+   Assert-WorkerIdentity $status $device
+   if($status.mode -cne 'DEMO'){throw 'Wrong diagnostic mode'}
   }finally{
    $env:TEMP=$oldTmp
-   Stop-Service $name
-   [IO.File]::WriteAllBytes($configFile,$original)
+   Restore-PanelConfig $configFile $original
+   $deadline=[datetime]::UtcNow.AddSeconds(10)
+   do{
+    $remaining=Get-CimInstance Win32_Process | Where-Object {
+     $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$initial\",[StringComparison]::OrdinalIgnoreCase)
+    }
+    if(!$remaining){break}
+    Start-Sleep -Milliseconds 500
+   }while([datetime]::UtcNow -lt $deadline)
+   if($remaining){throw 'Panel worker processes did not terminate'}
+   Write-Host 'PASS no remaining worker processes from this release'
   }
+  'PASS network recovery, dashboard exit, fresh heartbeat and export structure. Record individual button results separately.'
  }
  'BeforeBoot' {
-  $record=@{boot=(Get-BootTime).ToString('o');device=$device;previous=(Get-Content $healthFile -Raw|ConvertFrom-Json).workerId}
+  $lastHealth=[IO.File]::ReadAllText($healthFile) | ConvertFrom-Json
+  Assert-WorkerIdentity $lastHealth $device -WithInstance
+  $record=@{boot=(Get-BootTime).ToString('o');device=$device;previous=$lastHealth.workerId}
   $record|ConvertTo-Json|Set-Content -LiteralPath $marker
   'Prepared. Restart Windows from the local console when other work is saved. Wait four minutes at sign-in.'
  }
  'AfterBoot' {
   $before=Get-Content $marker -Raw|ConvertFrom-Json
+  Assert-WorkerIdentity @{device=$before.device;workerId=$before.previous} $device -WithInstance
   $boot=Get-BootTime
   if($boot -le [datetimeoffset]::Parse($before.boot).UtcDateTime){throw 'No newer boot detected'}
   $state=Wait-OfflineEngine '1.0.0-rc.3' $initial
-  if($state.workerId -eq $before.previous -or $device -ne $before.device){throw 'Boot identity check failed'}
+  if($state.workerId -ceq $before.previous){throw 'Boot identity check failed'}
   'PASS reboot persistence and fresh Session 0 health'
   $logons=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624;StartTime=$boot.ToLocalTime()} | ForEach-Object {
    $fields=@{}

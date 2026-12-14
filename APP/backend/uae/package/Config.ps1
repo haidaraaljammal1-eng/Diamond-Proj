@@ -1,7 +1,16 @@
+function Read-WorkerDeviceId([string]$Directory){
+ # Get-Content decorates strings with provider properties in Windows PowerShell 5.1.
+ # ConvertTo-Json would serialize those properties alongside the UUID.
+ $id=[System.IO.File]::ReadAllText((Join-Path $Directory 'device.txt')).Trim()
+ if($id -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'){
+  throw 'Invalid worker device UUID'
+ }
+ return $id
+}
 function Save-WorkerConfig([string]$url,[string]$mode,[SecureString]$secret){
  $name="DiamondUAEWorker"
  $data=Join-Path $env:ProgramData $name
- $device=Get-Content "$data\device.txt"
+ $device=Read-WorkerDeviceId $data
   Add-Type -AssemblyName System.Security
 
   if($url -notmatch '^https://[a-z0-9.-]+(:[0-9]+)?/api/v1/tars-worker$|^http://127\.0\.0\.1:[0-9]+/api/v1/tars-worker$'){throw 'Invalid URL'}
