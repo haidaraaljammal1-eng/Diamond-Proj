@@ -16,6 +16,10 @@ async function ensureBrowser(): Promise<Browser> {
       headless: true,
       proxy: proxy ? { server: proxy } : undefined,
     });
+    const current = browser;
+    current.once("disconnected", () => {
+      if (current === browser) { contexts.clear(); browser = undefined; }
+    });
   }
   return browser;
 }
@@ -31,12 +35,21 @@ export async function getCompanyPortalContext(input: {
 
   const b = await ensureBrowser();
   const context = await b.newContext({
-    locale: "en-AE",
+    serviceWorkers: "block", locale: "en-AE",
     timezoneId: "Asia/Dubai",
     storageState: input.storageStateJson
       ? (JSON.parse(input.storageStateJson) as BrowserContextOptions["storageState"])
       : undefined,
   });
+  context.once("close", () => { if (contexts.get(key) === context) contexts.delete(key); });
+  if (process.env.DIAMOND_INSTANCE) {
+    await context.routeWebSocket("**/*", socket => socket.close());
+    await context.route("**/*", route => {
+      const url = new URL(route.request().url());
+      return url.origin === "http://127.0.0.1:18787" && ["/","/geo"].includes(url.pathname)
+        && !url.search && route.request().method() === "GET" ? route.continue() : route.abort();
+    });
+  }
   contexts.set(key, context);
   return context;
 }

@@ -74,7 +74,20 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
         notify: opts.notify,
         otpSource: opts.otpSource,
       };
-      const outcome = await runFlowForJob(job, flowCtx);
+      // Only one renewal may be in flight. Drain it before any terminal write.
+      let pending: Promise<void> | undefined;
+      let lost = false;
+      const timer = setInterval(() => {
+        if (pending || lost) return;
+        pending = opts.transport.heartbeat(job.id, opts.workerId)
+          .then(ok => { lost = !ok; }, () => { lost = true; })
+          .finally(() => { pending = undefined; });
+      }, 30_000);
+      const outcome = await runFlowForJob(job, flowCtx).finally(async () => {
+        clearInterval(timer);
+        await pending;
+      });
+      if (lost) return;
       if (outcome.pauseInput) {
         const paused = await pauseJobWaitingInput(flowCtx, job, {
           stage: outcome.pauseInput.stage,
@@ -110,13 +123,14 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
         return;
       }
 
-      await opts.transport.complete({
+      const accepted = await opts.transport.complete({
         jobId: job.id,
         workerId: opts.workerId,
         attempt: job.attempt,
         result: outcome.result as Prisma.InputJsonValue,
         evidenceKey: outcome.evidenceKey ?? null,
       });
+      if (!accepted) return;
       if (opts.prisma) {
         const row = await opts.prisma.tarsPortalJob.findUnique({ where: { id: job.id } });
         if (row) await syncPortalJobToTarsOperation(opts.prisma, row);

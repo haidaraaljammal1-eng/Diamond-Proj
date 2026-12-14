@@ -27,6 +27,7 @@ export async function captureEvidence(
   key: string,
   ctx?: PortalFlowContext,
 ): Promise<{ evidenceKey: string; dir: string }> {
+  if (process.env.DIAMOND_INSTANCE) return { evidenceKey:key, dir:"" };
   const base = path.join(storageRoot(), "tars-evidence", key);
   await mkdir(base, { recursive: true });
   const shot = path.join(base, "screenshot.png");

@@ -137,3 +137,7 @@ After completed Car-Out, the contract drawer can show **Awaiting registration**,
 - `PUT /contracts/:id/manual-registration`: requires contract view and Car-Out permissions (legacy or equivalent functional permissions), plus `confirmed: true` and an opaque 1–80 character reference. The contract's immutable operating company controls reference uniqueness. This release scopes manual registration to the assigned employee (creator when unassigned) and system admins; operating-company memberships are not an RBAC feature of this branch. An existing reference cannot be changed here. Repeating the same save is safe and does not create a second audit event.
 - Manual entry is unavailable before completed Car-Out, if portal automation is globally enabled, or if the contract already has an integration reference or any registration/create attempt. Do not bypass this safeguard. An existing manual record remains readable, and the existing automated create claim is blocked for that contract if automation is enabled later. No manual action creates a portal job, a provider success, an external Rental DID, or a contract lifecycle change.
 - Existing development bootstrap applies the additive migration and regenerates Prisma; no new seed data or permission keys are needed. For a fresh install, the branch's older migration chain must be verified separately before use on any existing database.
+
+## Windows pre-live worker
+
+See [UAE worker policy, device health and build](../00-system-overview/uae-worker.md). The restricted Windows release has no live mutation permission.

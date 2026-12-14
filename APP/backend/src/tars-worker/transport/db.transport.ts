@@ -183,7 +183,7 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
         select: { lockedBy: true },
       });
       if (!job || job.lockedBy !== workerId) return;
-      await persistPortalSubmissionIntent(prisma, jobId, input);
+      await persistPortalSubmissionIntent(prisma, jobId, workerId, input);
     },
   };
 }

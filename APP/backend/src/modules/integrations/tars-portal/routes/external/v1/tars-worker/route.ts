@@ -1,3 +1,4 @@
+import {authorizeDevice,devicePolicy,report} from "./device";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -45,6 +46,24 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     assertWorkerIp(request);
   });
 
+
+  const legacyFixtures = process.env.NODE_ENV === "test" && process.env.RUN_INTEGRATION === "true" &&
+    Boolean(process.env.TEST_DATABASE_URL) && process.env.TEST_DATABASE_URL === process.env.DATABASE_URL &&
+    process.env.TARS_UAE_DEVICES === undefined && process.env.TARS_LEGACY_FIXTURES === "true";
+  app.addHook("preHandler", async request => {
+    if (legacyFixtures && !request.routeOptions.url?.endsWith("/device-health")) return;
+    await authorizeDevice(fastify,request);
+  });
+
+  app.post("/device-health", {
+    schema:{tags:T,apiScopes:["tars.worker"],body:report,
+      response:{200:dataResponse(z.object({accepted:z.boolean(),poll:z.boolean()})),...commonErrorResponses}}
+  },async request=>{
+    const d=devicePolicy(request);
+    request.setAudit({action:"tars.worker.health",entityType:"device",metadata:{...request.body,companyId:d.company}});
+    return {data:{accepted:true,poll:d.poll}};
+  });
+
   app.post("/claim", {
     schema: {
       summary: "Claim next portal job",
@@ -55,7 +74,7 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     },
   }, async (request) => {
     requireIdempotencyKey(request);
-    return { data: await svc.claim(request.body.workerId) };
+    return { data: await svc.claim(request.body.workerId,legacyFixtures ? undefined : devicePolicy(request).company) };
   });
 
   app.post("/heartbeat", {

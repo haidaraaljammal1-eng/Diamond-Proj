@@ -1,3 +1,5 @@
+import { portalGloballyEnabled } from "./portal-active.cache";
+import { PORTAL_JOB_STALE_MS } from "./portal-job.constants";
 import type { Prisma, PrismaClient, TarsPortalJob } from "@prisma/client";
 import type { Tx } from "src/lib/db/transaction";
 
@@ -37,13 +39,19 @@ export async function findPortalRentalDidByContractNumber(
 export async function persistPortalSubmissionIntent(
   db: PrismaClient | Tx,
   jobId: string,
+  workerId: string,
   intent: Omit<PortalSubmissionIntent, "recordedAt"> & { recordedAt?: string },
 ): Promise<void> {
   const job = await db.tarsPortalJob.findUnique({
     where: { id: jobId },
-    select: { payload: true },
+    select: { payload: true, updatedAt: true, companyId:true, portal:true, lockedBy:true, kind:true },
   });
-  if (!job) return;
+  if (!job || readPortalSubmissionIntent(job)?.phase === intent.phase) throw new Error("Missing or previously armed job");
+  if (!portalGloballyEnabled() || job.lockedBy !== workerId || job.kind !== intent.phase+"_RENTAL" ||
+      !await db.tarsPortalAccount.findFirst({where:{companyId:job.companyId,portal:job.portal,
+        enabled:true,leaseOwner:workerId,leaseExpiresAt:{gt:new Date()}}})) {
+    throw new Error("Portal disabled or lease invalid");
+  }
   const payload =
     job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
       ? (job.payload as Record<string, unknown>)
@@ -57,7 +65,7 @@ export async function persistPortalSubmissionIntent(
     } satisfies PortalSubmissionIntent,
   };
   await db.tarsPortalJob.update({
-    where: { id: jobId },
+    where: { id: jobId, updatedAt: job.updatedAt, lockedBy:workerId, status:{in:["RUNNING","WAITING_OTP"]}, heartbeatAt:{gt:new Date(Date.now()-PORTAL_JOB_STALE_MS)} },
     data: { payload: next },
   });
 }
@@ -111,9 +119,10 @@ export async function armExternalMutation(
   const priorIntent = readPortalSubmissionIntent(job);
   if (priorIntent && priorIntent.phase === phase) return PORTAL_UNKNOWN_OUTCOME;
   if (ctx.prisma) {
-    await persistPortalSubmissionIntent(ctx.prisma, job.id, { phase, contractNumber });
+    await persistPortalSubmissionIntent(ctx.prisma, job.id, ctx.workerId, { phase, contractNumber });
   } else {
-    await ctx.transport.recordSubmissionIntent?.(job.id, ctx.workerId, {
+    if (!ctx.transport.recordSubmissionIntent) throw new Error("Missing submission intent transport");
+    await ctx.transport.recordSubmissionIntent(job.id, ctx.workerId, {
       phase,
       contractNumber,
     });

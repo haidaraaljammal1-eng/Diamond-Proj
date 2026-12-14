@@ -53,8 +53,8 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
   const accounts = createPortalAccountService(prisma);
 
   return {
-    async claim(workerId: string) {
-      const job = await queue.claimNext(workerId);
+    async claim(workerId: string, demoCompany?: number) {
+      const job = await queue.claimNext(workerId, demoCompany);
       return { job };
     },
     async heartbeat(jobId: string, workerId: string) {
@@ -68,7 +68,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       evidenceKey?: string | null;
     }) {
       assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
-      const key = `${input.jobId}:${input.attempt}`;
+      const key = `${input.workerId}:${input.jobId}:${input.attempt}`;
       if (idempotentComplete.has(key)) return { ok: true, deduped: true };
       const row = await queue.complete(
         input.jobId,
@@ -107,7 +107,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       evidenceKey?: string | null;
     }) {
       assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
-      const key = `${input.jobId}:${input.attempt}`;
+      const key = `${input.workerId}:${input.jobId}:${input.attempt}`;
       if (idempotentFail.has(key)) return { ok: true, deduped: true };
       const retry =
         input.retry ??
@@ -156,7 +156,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         portal: job.portal,
         workerId: input.workerId,
       });
-      await persistPortalSubmissionIntent(prisma, input.jobId, {
+      await persistPortalSubmissionIntent(prisma, input.jobId, input.workerId, {
         phase: input.phase,
         contractNumber: input.contractNumber ?? null,
       });

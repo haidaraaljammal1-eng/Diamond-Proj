@@ -72,20 +72,20 @@ export function createPortalJobQueue(prisma: PrismaClient) {
     const staleBefore = new Date(now.getTime() - PORTAL_JOB_STALE_MS);
     const stale = await tx.tarsPortalJob.findMany({
       where: {
-        status: "RUNNING",
+        status: { in: ["RUNNING", "WAITING_OTP"] },
         OR: [
           { heartbeatAt: { lt: staleBefore } },
           { heartbeatAt: null, lockedAt: { lt: staleBefore } },
         ],
       },
-      select: { id: true, attempt: true, maxAttempts: true, payload: true, kind: true },
+      select: { id: true, updatedAt: true, attempt: true, maxAttempts: true, payload: true, kind: true },
     });
     let released = 0;
     for (const job of stale) {
       const uncertain = Boolean(readPortalSubmissionIntent(job));
       const terminal = uncertain || job.attempt + 1 >= job.maxAttempts;
-      await tx.tarsPortalJob.update({
-        where: { id: job.id },
+      const changed = await tx.tarsPortalJob.updateMany({
+        where: { id: job.id, updatedAt: job.updatedAt },
         data: terminal
           ? {
               status: "FAILED",
@@ -104,12 +104,12 @@ export function createPortalJobQueue(prisma: PrismaClient) {
               availableAt: new Date(now.getTime() + portalJobBackoffMs(job.attempt + 1)),
             },
       });
-      released += 1;
+      released += changed.count;
     }
     return released;
   }
 
-  async function claimNext(workerId: string): Promise<TarsPortalJob | null> {
+  async function claimNext(workerId: string, demoCompany?: number): Promise<TarsPortalJob | null> {
     if (!isPortalClaimEnvironmentReady()) return null;
     return withTransaction(prisma, async (tx) => {
       const now = new Date();
@@ -126,6 +126,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
           SELECT q.id
           FROM tars_portal_jobs q
           WHERE q.status = 'QUEUED'::"TarsPortalJobStatus"
+            AND (${demoCompany ?? null}::int IS NULL OR (q."companyId" = ${demoCompany ?? null}::int AND q.kind = 'EGRESS_CHECK' AND q.portal = 'TARS' AND q."dedupeKey" LIKE 'uae-demo:%'))
             AND q."availableAt" <= ${now}
             AND NOT EXISTS (
               SELECT 1 FROM tars_portal_jobs r
@@ -194,6 +195,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
+        heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
         status: { in: ["RUNNING", "WAITING_OTP"] },
       },
       data: { heartbeatAt: now },
@@ -225,13 +227,14 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
+        heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
         status: { in: ["RUNNING", "WAITING_OTP"] },
       },
       select: { id: true, companyId: true, portal: true },
     });
     if (!row) return false;
     await prisma.tarsPortalJob.update({
-      where: { id: jobId },
+      where: { id: jobId, lockedBy: workerId, heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) }, status: { in: ["RUNNING","WAITING_OTP"] } },
       data: {
         status: "WAITING_INPUT",
         stage: input.stage,
@@ -261,13 +264,14 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
+        heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
         status: { in: ["RUNNING", "WAITING_OTP"] },
         attempt: expectedAttempt,
       },
     });
     if (!row) return null;
     return prisma.tarsPortalJob.update({
-      where: { id: jobId },
+      where: { id: jobId, lockedBy: workerId, heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) }, status: { in: ["RUNNING","WAITING_OTP"] } },
       data: {
         status: "SUCCEEDED",
         result,
@@ -290,17 +294,19 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       where: {
         id: jobId,
         lockedBy: workerId,
+        heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
         status: { in: ["RUNNING", "WAITING_OTP"] },
         attempt: expectedAttempt,
       },
     });
     if (!row) return null;
+    if (readPortalSubmissionIntent(row)) input = { ...input, retry: false, errorCode: "UNKNOWN_OUTCOME" };
     const nextAttempt = row.attempt + 1;
     const terminal = !input.retry || nextAttempt >= row.maxAttempts;
     const evidenceKey =
       input.evidenceKey !== undefined ? input.evidenceKey : row.evidenceKey;
     return prisma.tarsPortalJob.update({
-      where: { id: jobId },
+      where: { id: jobId, lockedBy: workerId, heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) }, status: { in: ["RUNNING","WAITING_OTP"] } },
       data: terminal
         ? {
             status: "FAILED",

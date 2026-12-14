@@ -8,25 +8,32 @@ import type {
 function baseUrl(): string {
   const url = (process.env.TARS_WORKER_API_URL ?? env.TARS_WORKER_API_URL)?.trim();
   if (!url) throw new Error("TARS_WORKER_API_URL is required for http transport");
+  const parsed = new URL(url);
+  if (parsed.username || parsed.password || parsed.search || parsed.hash ||
+      (parsed.protocol !== "https:" && !(parsed.protocol === "http:" &&
+        ["127.0.0.1","localhost","[::1]"].includes(parsed.hostname)))) throw new Error("Unsafe worker URL");
   return url.replace(/\/+$/, "");
 }
 
+let credential: string | undefined;
+export function setServiceCredential(key:string){credential=key}
 function authHeaders(): Record<string, string> {
-  const key = (process.env.TARS_WORKER_API_KEY ?? env.TARS_WORKER_API_KEY)?.trim();
+  const key = (credential ?? process.env.TARS_WORKER_API_KEY ?? env.TARS_WORKER_API_KEY)?.trim();
   if (!key) throw new Error("TARS_WORKER_API_KEY is required for http transport");
   return { authorization: `Bearer ${key}`, "content-type": "application/json" };
 }
 
-async function fetchJson(
+export async function fetchJson(
   path: string,
   init: RequestInit & { idempotencyKey?: string },
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const headers = { ...authHeaders(), ...(init.headers as Record<string, string>) };
+  const headers: Record<string,string> = { ...authHeaders(), ...(init.headers as Record<string, string>) };
+  if (process.env.DIAMOND_INSTANCE) headers["x-diamond-instance"] = process.env.DIAMOND_INSTANCE;
   if (init.idempotencyKey) headers["idempotency-key"] = init.idempotencyKey;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
-    const res = await fetch(`${baseUrl()}${path}`, { ...init, headers, signal: controller.signal });
+    const res = await fetch(`${baseUrl()}${path}`, { ...init, redirect: "error", headers, signal: controller.signal });
     const text = await res.text();
     let body: unknown = null;
     try {
@@ -59,7 +66,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         method: "POST",
         body: JSON.stringify({ jobId, workerId }),
       });
-      return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
+      return res.ok && Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
     },
     complete: async (input: WorkerCompleteInput) => {
       const res = await fetchJson("/complete", {
@@ -67,7 +74,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify(input),
         idempotencyKey: `complete:${input.jobId}:${input.attempt}`,
       });
-      return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
+      return res.ok && Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
     },
     fail: async (input: WorkerFailInput) => {
       const res = await fetchJson("/fail", {
@@ -75,7 +82,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify(input),
         idempotencyKey: `fail:${input.jobId}:${input.attempt}`,
       });
-      return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
+      return res.ok && Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
     },
     getAccountSecrets: async (companyId, portal, workerId) => {
       const q = new URLSearchParams({
@@ -179,7 +186,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify({ jobId, workerId, ...input }),
         idempotencyKey: `pause:${jobId}`,
       });
-      return Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
+      return res.ok && Boolean((res.body as { data?: { ok?: boolean } })?.data?.ok);
     },
     getContractIntegration: async (contractId, workerId) => {
       const q = new URLSearchParams({ contractId, workerId });
