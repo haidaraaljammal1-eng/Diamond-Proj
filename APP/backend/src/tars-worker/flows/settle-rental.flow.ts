@@ -34,6 +34,7 @@ export async function runSettleRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     const armed = await armExternalMutation(ctx, job, "SETTLE", job.contractNumber);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "settleRentalSubmit"));
+    if(process.env.DIAMOND_INSTANCE)await page.locator('body[data-synthetic-receipt="settle"]').waitFor({timeout:5000});
     return { result: { externalRentalDid: rentalDid, settled: true } };
   } catch {
     return { result: {}, errorCode: portalMutationOutcomeAfterSubmit(job) };

@@ -20,7 +20,7 @@ export interface FakeTarsPortalServer {
   }>): void;
 }
 
-export function startFakeTarsPortal(): Promise<FakeTarsPortalServer> {
+export function startFakeTarsPortal(port=0): Promise<FakeTarsPortalServer> {
   let mode: FakePortalMode = "normal";
   const pagesDir = path.join(__dirname, "pages");
   let salikRows = [
@@ -82,7 +82,7 @@ export function startFakeTarsPortal(): Promise<FakeTarsPortalServer> {
   });
 
   return new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(port, "127.0.0.1", () => {
       const addr = server.address();
       const port = typeof addr === "object" && addr ? addr.port : 0;
       const baseUrl = `http://127.0.0.1:${port}`;

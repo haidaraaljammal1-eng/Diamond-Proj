@@ -199,8 +199,9 @@ export async function runCreateRentalFlow(
   const { page, baseUrl, selectors, dryRun } = flow;
 
   try {
+    const syntheticRenter=!!process.env.DIAMOND_INSTANCE && job.stage==="RENTER_OTP";
     await page.goto(
-      `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}`,
+      `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}${syntheticRenter?"&syntheticRenter=1":""}`,
       { waitUntil: "domcontentloaded", timeout: 30_000 },
     );
     await fillCreateWizard(page, selectors, payload);
@@ -218,6 +219,14 @@ export async function runCreateRentalFlow(
       };
     }
 
+    // Synthetic challenge only. Real RTA ordering is still unknown.
+    if(syntheticRenter){
+      await ctx.transport.markWaitingOtp!(job.id,ctx.workerId,"RENTER_OTP");
+      const code=await ctx.transport.waitLoginOtp!(job.companyId,job.portal,ctx.workerId,25000,500);
+      if(!code)return {result:{},errorCode:"PORTAL_LOGIN_OTP_TIMEOUT"};
+      await page.locator('[data-testid="synthetic-renter"]').fill(code);
+      if(await page.locator('body[data-renter-verified="true"]').count()!==1)return {result:{},errorCode:"PORTAL_INPUT_INCOMPLETE"};
+    }
     const armed = await armExternalMutation(ctx, job, "CREATE", contractNumber || null);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "createRentalSubmit"));

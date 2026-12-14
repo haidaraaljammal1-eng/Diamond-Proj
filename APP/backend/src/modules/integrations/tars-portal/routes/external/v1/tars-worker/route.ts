@@ -57,11 +57,11 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
 
   app.post("/device-health", {
     schema:{tags:T,apiScopes:["tars.worker"],body:report,
-      response:{200:dataResponse(z.object({accepted:z.boolean(),poll:z.boolean()})),...commonErrorResponses}}
+      response:{200:dataResponse(z.object({accepted:z.boolean(),poll:z.boolean(),company:z.number()})),...commonErrorResponses}}
   },async request=>{
     const d=devicePolicy(request);
     request.setAudit({action:"tars.worker.health",entityType:"device",metadata:{...request.body,companyId:d.company}});
-    return {data:{accepted:true,poll:d.poll}};
+    return {data:{accepted:true,poll:d.poll,company:d.company}};
   });
 
   app.post("/claim", {

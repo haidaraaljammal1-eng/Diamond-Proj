@@ -27,7 +27,14 @@ export async function captureEvidence(
   key: string,
   ctx?: PortalFlowContext,
 ): Promise<{ evidenceKey: string; dir: string }> {
-  if (process.env.DIAMOND_INSTANCE) return { evidenceKey:key, dir:"" };
+  if (process.env.DIAMOND_INSTANCE) {
+    if (!ctx?.transport.uploadEvidence) throw Error("No evidence channel");
+    // Synthetic diagnostics contain only an allowlisted path, never DOM, query or pixels.
+    const path = new URL(page.url()).pathname;
+    const label = ["/","/otp","/contract","/home","/geo","/fines","/salik-trips"].includes(path)?path:"unknown";
+    await ctx.transport.uploadEvidence({workerId:ctx.workerId,evidenceKey:key,html:"<p>Synthetic checkpoint "+label+"</p>"});
+    return { evidenceKey:key, dir:"" };
+  }
   const base = path.join(storageRoot(), "tars-evidence", key);
   await mkdir(base, { recursive: true });
   const shot = path.join(base, "screenshot.png");

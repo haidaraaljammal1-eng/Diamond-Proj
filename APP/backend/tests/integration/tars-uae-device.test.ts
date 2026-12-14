@@ -48,9 +48,31 @@ test("device health, binding, mode restrictions and revocation",{skip:process.en
   assert.equal((await post("heartbeat",payload)).json().data.ok,true);
   assert.equal((await post("submission-intent",{...payload,phase:"CREATE"})).statusCode,403);
   const complete={...payload,attempt:job.attempt,result:{ok:true,countryCode:"AE"}};
+  assert.equal((await post("complete",{...complete,attempt:job.attempt+1})).statusCode,403);
+  const staleInstance=device+"."+randomUUID();
+  assert.equal((await post("heartbeat",{...payload,workerId:staleInstance},staleInstance)).statusCode,403);
   assert.equal((await post("complete",complete)).json().data.ok,true);
   assert.equal((await post("complete",complete)).statusCode,403);
   assert.equal((await post("claim",{workerId})).json().data.job,null);
+  const change=await queue.enqueue({companyId:company,portal:"TARS",kind:"UPDATE_RENTAL",dedupeKey:"uae-demo:"+randomUUID(),payload:{}});
+  const owned=(await post("claim",{workerId})).json().data.job;
+  assert.equal(owned?.id,change.id);
+  const mutation={workerId,jobId:change.id};
+  assert.equal((await post("complete",{...mutation,attempt:owned.attempt,result:{}})).statusCode,403);
+  assert.equal((await post("submission-intent",{...mutation,phase:"CREATE"})).statusCode,403);
+  process.env.TARS_PORTAL_ENABLED="false";
+  assert.equal((await post("submission-intent",{...mutation,phase:"UPDATE"})).statusCode,403);
+  process.env.TARS_PORTAL_ENABLED="true";
+  assert.equal((await post("heartbeat",mutation)).json().data.ok,true);
+  await app.prisma.tarsPortalAccount.updateMany({
+    where:{companyId:company,portal:"TARS",leaseOwner:workerId},
+    data:{leaseExpiresAt:new Date(0)}
+  });
+  assert.equal((await post("heartbeat",mutation)).statusCode,403);
+  assert.equal((await post("submission-intent",{...mutation,phase:"UPDATE"})).statusCode,403);
+  const unchanged=await app.prisma.tarsPortalJob.findUniqueOrThrow({where:{id:change.id}});
+  assert.equal(unchanged.status,"RUNNING");
+  assert.equal((unchanged.payload as Record<string,unknown>).submissionIntent,undefined);
   await app.prisma.apiKey.update({where:{id:api.id},data:{revokedAt:new Date()}});
   assert.ok([401,403].includes((await post("device-health",{...body,mode:"DEMO"})).statusCode));
  }finally{await app.close()}

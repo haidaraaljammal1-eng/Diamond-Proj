@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"golang.org/x/sys/windows"
@@ -52,7 +53,7 @@ func run(ctx context.Context, root, data string) {
 	state := filepath.Join(data, "state")
 	cmd := exec.Command(filepath.Join(root, "node.exe"), filepath.Join(root, "gate.cjs"))
 	cmd.Dir = root
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "PATH=" + filepath.Join(os.Getenv("SystemRoot"), "System32"), "TEMP=" + state, "TMP=" + state, "USERPROFILE=" + state, "LOCALAPPDATA=" + state, "APPDATA=" + state, "PLAYWRIGHT_BROWSERS_PATH=" + filepath.Join(root, "browsers")}
+	cmd.Env = []string{"SystemDrive=" + filepath.VolumeName(os.Getenv("SystemRoot")), "ProgramData=" + os.Getenv("ProgramData"), "SystemRoot=" + os.Getenv("SystemRoot"), "PATH=" + filepath.Join(os.Getenv("SystemRoot"), "System32"), "TEMP=" + state, "TMP=" + state, "USERPROFILE=" + state, "LOCALAPPDATA=" + state, "APPDATA=" + state, "PLAYWRIGHT_BROWSERS_PATH=" + filepath.Join(root, "browsers")}
 	pipe, e := cmd.StdinPipe()
 	if e != nil {
 		return
@@ -160,6 +161,24 @@ func (handler) Execute(_ []string, r <-chan svc.ChangeRequest, s chan<- svc.Stat
 	return false, 1
 }
 func main() {
+	// Same supervised child path for interactive, isolated acceptance only.
+	if len(os.Args) == 3 && os.Args[1] == "--console-demo" {
+		root, _ := os.Executable()
+		data := os.Args[2]
+		raw, err := os.ReadFile(filepath.Join(data, "config.json"))
+		var cfg struct{ Mode string }
+		if err != nil || json.Unmarshal(raw, &cfg) != nil || cfg.Mode != "DEMO" {
+			os.Exit(2)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() { bufio.NewReader(os.Stdin).ReadByte(); cancel() }()
+		run(ctx, filepath.Dir(root), data)
+		if ctx.Err() == nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if svc.Run(name, handler{}) != nil {
 		os.Exit(1)
 	}

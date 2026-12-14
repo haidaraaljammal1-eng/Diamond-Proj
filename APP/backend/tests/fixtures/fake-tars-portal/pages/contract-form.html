@@ -280,6 +280,17 @@
     <script>
       const params = new URLSearchParams(location.search);
       const flow = params.get("flow") || "create";
+      if (["return","update","cancel","settle"].includes(flow)) {
+        document.querySelector('[data-testid="'+flow+'RentalSubmit"]').onclick=()=>{
+          document.body.dataset.syntheticReceipt=flow;
+        };
+      }
+      if (params.get("syntheticRenter")==="1") {
+        const challenge=document.createElement("input");
+        challenge.type="password";challenge.dataset.testid="synthetic-renter";
+        document.body.append(challenge);
+        challenge.oninput=()=>{document.body.dataset.renterVerified=String(challenge.value==="654321")};
+      }
       const contractNumber = params.get("contractNumber") || "";
       const externalRentalDid =
         params.get("externalRentalDid") || "did-fake-" + (contractNumber || "x");

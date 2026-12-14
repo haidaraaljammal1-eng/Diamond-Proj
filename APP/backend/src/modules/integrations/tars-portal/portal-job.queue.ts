@@ -13,6 +13,7 @@ import {
   tryAcquirePortalAccountLease,
 } from "src/modules/integrations/tars-portal/portal-account.lease";
 import {
+  PORTAL_ACCOUNT_LEASE_TTL_MS,
   PORTAL_JOB_DEFAULT_MAX_ATTEMPTS,
   PORTAL_JOB_STALE_MS,
   portalJobBackoffMs,
@@ -126,7 +127,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
           SELECT q.id
           FROM tars_portal_jobs q
           WHERE q.status = 'QUEUED'::"TarsPortalJobStatus"
-            AND (${demoCompany ?? null}::int IS NULL OR (q."companyId" = ${demoCompany ?? null}::int AND q.kind = 'EGRESS_CHECK' AND q.portal = 'TARS' AND q."dedupeKey" LIKE 'uae-demo:%'))
+            AND (${demoCompany ?? null}::int IS NULL OR (q."companyId" = ${demoCompany ?? null}::int AND ((q.portal='TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','CREATE_RENTAL','UPDATE_RENTAL','RETURN_RENTAL','SETTLE_RENTAL','CANCEL_RENTAL','PULL_FINES')) OR (q.portal='SALIK' AND q.kind IN ('LOGIN','EGRESS_CHECK','PULL_SALIK'))) AND q."dedupeKey" LIKE 'uae-demo:%'))
             AND q."availableAt" <= ${now}
             AND NOT EXISTS (
               SELECT 1 FROM tars_portal_jobs r
@@ -191,16 +192,18 @@ export function createPortalJobQueue(prisma: PrismaClient) {
 
   async function heartbeat(jobId: string, workerId: string): Promise<boolean> {
     const now = new Date();
-    const result = await prisma.tarsPortalJob.updateMany({
-      where: {
-        id: jobId,
-        lockedBy: workerId,
-        heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
-        status: { in: ["RUNNING", "WAITING_OTP"] },
-      },
-      data: { heartbeatAt: now },
+    return withTransaction(prisma,async tx=>{
+      const match = { id:jobId, lockedBy:workerId, heartbeatAt:{gt:new Date(now.getTime()-PORTAL_JOB_STALE_MS)},
+        status:{in:["RUNNING","WAITING_OTP"]} } satisfies Prisma.TarsPortalJobWhereInput;
+      const job=await tx.tarsPortalJob.findFirst({where:match,select:{companyId:true,portal:true}});
+      if(!job)return false;
+      const renewed=await tx.tarsPortalAccount.updateMany({
+        where:{...job,enabled:true,leaseOwner:workerId,leaseExpiresAt:{gt:now}},
+        data:{leaseExpiresAt:new Date(now.getTime()+PORTAL_ACCOUNT_LEASE_TTL_MS)}
+      });
+      if(!renewed.count)return false;
+      return (await tx.tarsPortalJob.updateMany({where:match,data:{heartbeatAt:now}})).count===1;
     });
-    return result.count > 0;
   }
 
   async function markWaitingOtp(jobId: string, workerId: string, stage?: string | null): Promise<boolean> {

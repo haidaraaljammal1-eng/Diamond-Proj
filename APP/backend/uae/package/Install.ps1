@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$Expected,[string]$Setup,[switch]$VerifyOnly)
+param([Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$Expected,[string]$Setup,[switch]$VerifyOnly,[switch]$StageOnly)
 $ErrorActionPreference='Stop'
 function Test-Publisher($file){
  $s=Get-AuthenticodeSignature -LiteralPath $file
@@ -23,7 +23,7 @@ function Test-Payload($root){
  if($items.Count){throw 'Missing files'}
 }
 if($Setup){Test-Publisher $Setup}
-Write-Host "Diamond UAE Worker 1.0.0-rc.1 | unsigned internal publisher | manifest SHA256 $Expected"
+Write-Host "Diamond UAE Worker 1.0.0-rc.2 | unsigned internal publisher | manifest SHA256 $Expected"
 Test-Payload $PSScriptRoot
 Write-Host "Payload verified"
 if($VerifyOnly){return}
@@ -62,4 +62,6 @@ if($svc){
 }
 Invoke-ServiceConfig failure $name reset= 86400 actions= restart/10000/restart/30000/restart/60000
 Write-Host "Admin utility $dest\Admin.ps1"
+Write-Host "Maintenance panel $dest\Dashboard.ps1"
+if($StageOnly){return}
 if(Test-Path "$data\config.json"){Start-Service $name}else{& "$dest\Admin.ps1" Configure}

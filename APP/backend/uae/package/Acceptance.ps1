@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-param([switch]$RestartCheck)
+param([switch]$RestartCheck,[switch]$CrashCheck)
 $ErrorActionPreference='Stop'
 function Assert-Worker {
  $s=Get-CimInstance Win32_Service -Filter "Name='DiamondUAEWorker'"
@@ -20,4 +20,24 @@ if($RestartCheck){
  Assert-Worker
  $after=Get-Content "$env:ProgramData\DiamondUAEWorker\state\health.json" -Raw | ConvertFrom-Json
  if($before.device -ne $after.device -or $before.workerId -eq $after.workerId){throw 'Identity mismatch'}
+}
+
+if($CrashCheck){
+ $data=Join-Path $env:ProgramData DiamondUAEWorker
+ if((Get-Content "$data\config.json" -Raw | ConvertFrom-Json).Mode -ne 'DEMO'){throw 'Crash tests require isolated DEMO'}
+ foreach($target in 'engine','service'){
+  $s=Get-CimInstance Win32_Service -Filter "Name='DiamondUAEWorker'"
+  $engine=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($s.ProcessId) AND Name='node.exe'"
+  $previous=(Get-Content "$data\state\health.json" -Raw|ConvertFrom-Json).workerId
+  $proc=if($target -eq 'service'){Get-Process -Id $s.ProcessId}else{Get-Process -Id $engine.ProcessId}
+  if($proc.SessionId -ne 0 -or !$proc.Path.StartsWith("$env:ProgramFiles\DiamondUAEWorker\",[StringComparison]::OrdinalIgnoreCase)){throw 'Unexpected service image'}
+  Stop-Process -InputObject $proc -Force
+  $until=(Get-Date).AddSeconds(150)
+  do{
+   Start-Sleep 2
+   $current=(Get-Content "$data\state\health.json" -Raw|ConvertFrom-Json).workerId
+  }while($current -eq $previous -and (Get-Date) -lt $until)
+  if($current -eq $previous -or (Get-Process -Id $engine.ProcessId -ErrorAction SilentlyContinue)){throw 'Recovery failed'}
+  Assert-Worker
+ }
 }

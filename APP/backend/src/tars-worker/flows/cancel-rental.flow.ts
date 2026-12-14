@@ -34,6 +34,7 @@ export async function runCancelRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     const armed = await armExternalMutation(ctx, job, "CANCEL", contractNumber || null);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "cancelRentalSubmit"));
+    if(process.env.DIAMOND_INSTANCE)await page.locator('body[data-synthetic-receipt="cancel"]').waitFor({timeout:5000});
     return { result: { externalRentalDid: rentalDid, cancelled: true, contractNumber } };
   } catch {
     return { result: {}, errorCode: portalMutationOutcomeAfterSubmit(job) };

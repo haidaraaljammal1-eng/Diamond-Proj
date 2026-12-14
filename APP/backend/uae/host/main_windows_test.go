@@ -42,3 +42,18 @@ func TestJob(t *testing.T) {
 		t.Fatal("child escaped job")
 	}
 }
+
+func TestConcurrentContainment(t *testing.T) {
+	for i := 0; i < 16; i++ {
+		t.Run("job", func(t *testing.T) {
+			t.Parallel()
+			for n := 0; n < 10000; n++ {
+				d := delay(n % 100)
+				if d < time.Second || d >= 65*time.Second {
+					t.Fatal(d)
+				}
+			}
+			TestJob(t)
+		})
+	}
+}

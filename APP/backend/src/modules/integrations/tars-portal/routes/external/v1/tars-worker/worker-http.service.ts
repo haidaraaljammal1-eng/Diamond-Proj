@@ -324,13 +324,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
         where: { lockedBy: workerId, contractId },
         select: { id: true },
       });
-      if (!job) {
-        const anyJob = await prisma.tarsPortalJob.findFirst({
-          where: { lockedBy: workerId },
-          select: { id: true },
-        });
-        if (!anyJob) throw new AppError({ code: ErrorCode.FORBIDDEN, message: "Forbidden" });
-      }
+      if (!job) throw new AppError({ code: ErrorCode.FORBIDDEN, message: "Forbidden" });
       const row = await prisma.tarsContractIntegration.findUnique({
         where: { contractId },
         select: { externalRentalDid: true },

@@ -5,26 +5,11 @@ $name='DiamondUAEWorker'
 $data=Join-Path $env:ProgramData $name
 $base=Join-Path $env:ProgramFiles $name
 $device=Get-Content "$data\device.txt"
-Write-Host "Diamond UAE Worker 1.0.0-rc.1 | $device"
+Write-Host "Diamond UAE Worker 1.0.0-rc.2 | $device"
 switch($Action){
  Configure {
-  Add-Type -AssemblyName System.Security
-  $url=Read-Host 'HTTPS Diamond worker endpoint including /api/v1/tars-worker'
-  if($url -notmatch '^https://[a-z0-9.-]+(:[0-9]+)?/api/v1/tars-worker$|^http://127\.0\.0\.1:[0-9]+/api/v1/tars-worker$'){throw 'Invalid URL'}
-  $mode=Read-Host 'DISCOVERY, LIVE_READ_ONLY or DEMO'
-  if($mode -cnotin 'DISCOVERY','LIVE_READ_ONLY','DEMO'){throw 'Mode unavailable'}
-  if($mode -eq 'DEMO' -and !$url.StartsWith('http://127.0.0.1:')){throw 'Use isolated local test backend'}
-  $secret=Read-Host 'Dedicated tars.worker key' -AsSecureString
-  if(!$secret.Length){throw 'Missing key'}
-  $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-  try{
-   $bytes=New-Object byte[] ($secret.Length*2)
-   [Runtime.InteropServices.Marshal]::Copy($p,$bytes,0,$bytes.Length)
-   $blob=[Security.Cryptography.ProtectedData]::Protect($bytes,$null,'LocalMachine')
-  }finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p);[Array]::Clear($bytes,0,$bytes.Length)}
-  $json=@{Device=$device;Url=$url;Mode=$mode;Secret=[Convert]::ToBase64String($blob)} | ConvertTo-Json -Compress
-  [IO.File]::WriteAllText("$data\config.json",$json)
-  Restart-Service $name
+  . "$PSScriptRoot\Config.ps1"
+  Save-WorkerConfig (Read-Host 'Diamond worker API URL') (Read-Host 'DISCOVERY, LIVE_READ_ONLY or DEMO') (Read-Host 'Dedicated key' -AsSecureString)
  }
  Browser {
   $env:PLAYWRIGHT_BROWSERS_PATH="$PSScriptRoot\browsers"

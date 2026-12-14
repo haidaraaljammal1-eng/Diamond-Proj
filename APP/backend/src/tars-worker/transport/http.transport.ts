@@ -9,31 +9,78 @@ function baseUrl(): string {
   const url = (process.env.TARS_WORKER_API_URL ?? env.TARS_WORKER_API_URL)?.trim();
   if (!url) throw new Error("TARS_WORKER_API_URL is required for http transport");
   const parsed = new URL(url);
-  if (parsed.username || parsed.password || parsed.search || parsed.hash ||
-      (parsed.protocol !== "https:" && !(parsed.protocol === "http:" &&
-        ["127.0.0.1","localhost","[::1]"].includes(parsed.hostname)))) throw new Error("Unsafe worker URL");
+  if (
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    (parsed.protocol !== "https:" &&
+      !(
+        parsed.protocol === "http:" &&
+        ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)
+      ))
+  )
+    throw new Error("Unsafe worker URL");
   return url.replace(/\/+$/, "");
 }
 
+let jobId: string | undefined;
+export function bindHttpJob(id?: string) {
+  jobId = id;
+}
 let credential: string | undefined;
-export function setServiceCredential(key:string){credential=key}
+export function setServiceCredential(key: string) {
+  credential = key;
+}
 function authHeaders(): Record<string, string> {
-  const key = (credential ?? process.env.TARS_WORKER_API_KEY ?? env.TARS_WORKER_API_KEY)?.trim();
+  const key = (
+    credential ??
+    process.env.TARS_WORKER_API_KEY ??
+    env.TARS_WORKER_API_KEY
+  )?.trim();
   if (!key) throw new Error("TARS_WORKER_API_KEY is required for http transport");
   return { authorization: `Bearer ${key}`, "content-type": "application/json" };
+}
+
+// Reserve a slot synchronously, including concurrent heartbeat/flow requests.
+// A single packaged instance stays below the default 100/minute API ceiling.
+let nextSlot = 0;
+async function paceRequest() {
+  const now = performance.now();
+  const start = Math.max(now, nextSlot);
+  nextSlot = start + 800;
+  if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
 }
 
 export async function fetchJson(
   path: string,
   init: RequestInit & { idempotencyKey?: string },
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const headers: Record<string,string> = { ...authHeaders(), ...(init.headers as Record<string, string>) };
-  if (process.env.DIAMOND_INSTANCE) headers["x-diamond-instance"] = process.env.DIAMOND_INSTANCE;
+  const headers: Record<string, string> = {
+    ...authHeaders(),
+    ...(init.headers as Record<string, string>),
+  };
+  if (process.env.DIAMOND_INSTANCE)
+    headers["x-diamond-instance"] = process.env.DIAMOND_INSTANCE;
+  if (jobId) headers["x-diamond-job"] = jobId;
   if (init.idempotencyKey) headers["idempotency-key"] = init.idempotencyKey;
+  if (credential) await paceRequest();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
-    const res = await fetch(`${baseUrl()}${path}`, { ...init, redirect: "error", headers, signal: controller.signal });
+    const res = await fetch(`${baseUrl()}${path}`, {
+      ...init,
+      redirect: "error",
+      headers,
+      signal: controller.signal,
+    });
+    if (credential && res.status === 429) {
+      const seconds = Number(res.headers.get("retry-after"));
+      nextSlot = Math.max(
+        nextSlot,
+        performance.now() + 1000 * (seconds > 0 ? Math.min(seconds, 120) : 60),
+      );
+    }
     const text = await res.text();
     let body: unknown = null;
     try {
@@ -41,7 +88,7 @@ export async function fetchJson(
     } catch {
       body = text;
     }
-    return { ok: res.ok, status: res.status, body };
+    return { ok: res.ok, status: res.status, body: res.ok ? body : null };
   } catch {
     return { ok: false, status: 0, body: null };
   } finally {
@@ -49,6 +96,14 @@ export async function fetchJson(
   }
 }
 
+async function requireWrite(
+  path: string,
+  init: RequestInit & { idempotencyKey?: string },
+) {
+  const response = await fetchJson(path, init);
+  if (!response.ok || (response.body as { data?: { ok?: boolean } })?.data?.ok !== true)
+    throw Error("Write not acknowledged");
+}
 export function createHttpWorkerTransport(): TarsWorkerTransport {
   return {
     claim: async (workerId) => {
@@ -59,7 +114,9 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       });
       if (!res.ok) return { job: null };
       const data = res.body as { data?: { job?: unknown } };
-      return { job: (data?.data?.job ?? null) as import("@prisma/client").TarsPortalJob | null };
+      return {
+        job: (data?.data?.job ?? null) as import("@prisma/client").TarsPortalJob | null,
+      };
     },
     heartbeat: async (jobId, workerId) => {
       const res = await fetchJson("/heartbeat", {
@@ -104,10 +161,14 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         workerId,
       });
       const res = await fetchJson(`/session?${q.toString()}`, { method: "GET" });
-      return (res.body as { data?: { storageStateJson?: string | null } })?.data?.storageStateJson ?? null;
+      if (!res.ok) throw Error("Session lookup failed");
+      return (
+        (res.body as { data?: { storageStateJson?: string | null } })?.data
+          ?.storageStateJson ?? null
+      );
     },
     putSession: async (companyId, portal, storageStateJson, workerId) => {
-      await fetchJson("/session", {
+      await requireWrite("/session", {
         method: "PUT",
         body: JSON.stringify({ companyId, portal, storageStateJson, workerId }),
         idempotencyKey: `session:${companyId}:${portal}`,
@@ -151,7 +212,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       }
     },
     uploadEvidence: async (input) => {
-      await fetchJson("/evidence", {
+      await requireWrite("/evidence", {
         method: "POST",
         body: JSON.stringify(input),
         idempotencyKey: `evidence:${input.evidenceKey}`,
@@ -164,18 +225,25 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         workerId,
       });
       const res = await fetchJson(`/portal-account?${q.toString()}`, { method: "GET" });
-      return (res.body as { data?: import("src/tars-worker/transport/portal-account-view").PortalAccountView | null })
-        ?.data ?? null;
+      return (
+        (
+          res.body as {
+            data?:
+              | import("src/tars-worker/transport/portal-account-view").PortalAccountView
+              | null;
+          }
+        )?.data ?? null
+      );
     },
     setPortalSessionStatus: async (companyId, portal, workerId, patch) => {
-      await fetchJson("/portal-account/session-status", {
+      await requireWrite("/portal-account/session-status", {
         method: "PATCH",
         body: JSON.stringify({ companyId, portal, workerId, ...patch }),
         idempotencyKey: `session-status:${companyId}:${portal}`,
       });
     },
     markWaitingOtp: async (jobId, workerId, stage) => {
-      await fetchJson("/jobs/mark-waiting-otp", {
+      await requireWrite("/jobs/mark-waiting-otp", {
         method: "POST",
         body: JSON.stringify({ jobId, workerId, stage }),
       });
@@ -190,7 +258,11 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
     },
     getContractIntegration: async (contractId, workerId) => {
       const q = new URLSearchParams({ contractId, workerId });
-      const res = await fetchJson(`/contract-integration?${q.toString()}`, { method: "GET" });
+      const res = await fetchJson(`/contract-integration?${q.toString()}`, {
+        method: "GET",
+      });
+      if (!res.ok || !(res.body as { data?: unknown })?.data)
+        throw Error("Contract lookup failed");
       return (res.body as { data?: { externalRentalDid: string | null } })?.data ?? null;
     },
     ingestObservations: async (workerId, input) => {
@@ -199,10 +271,15 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify({ workerId, ...input }),
         idempotencyKey: `ingest:${input.companyId}:${input.syncKind}:${Date.now()}`,
       });
-      return ((res.body as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>;
+      if (!res.ok || !(res.body as { data?: unknown })?.data)
+        throw Error("Ingestion not acknowledged");
+      return ((res.body as { data?: Record<string, unknown> })?.data ?? {}) as Record<
+        string,
+        unknown
+      >;
     },
     notifyLoginOtpRequired: async (input) => {
-      await fetchJson("/login-otp/notify", {
+      await requireWrite("/login-otp/notify", {
         method: "POST",
         body: JSON.stringify(input),
       });
@@ -215,7 +292,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       return (res.body as { data?: { code?: string | null } })?.data?.code ?? null;
     },
     clearLoginOtp: async (companyId, portal, workerId) => {
-      await fetchJson("/login-otp/clear", {
+      await requireWrite("/login-otp/clear", {
         method: "POST",
         body: JSON.stringify({ companyId, portal, workerId }),
       });

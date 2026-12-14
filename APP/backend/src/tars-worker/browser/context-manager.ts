@@ -44,10 +44,17 @@ export async function getCompanyPortalContext(input: {
   context.once("close", () => { if (contexts.get(key) === context) contexts.delete(key); });
   if (process.env.DIAMOND_INSTANCE) {
     await context.routeWebSocket("**/*", socket => socket.close());
-    await context.route("**/*", route => {
+    await context.route("**/*", async route => {
       const url = new URL(route.request().url());
-      return url.origin === "http://127.0.0.1:18787" && ["/","/geo"].includes(url.pathname)
-        && !url.search && route.request().method() === "GET" ? route.continue() : route.abort();
+      const allowed = url.origin === "http://127.0.0.1:18787" && ["/","/geo","/home","/otp","/contract","/fines","/salik-trips","/salik-export"].includes(url.pathname)
+        && !route.request().redirectedFrom() && route.request().method() === "GET";
+      if (!allowed) return route.abort();
+      // Automatic redirects can bypass the first route handler.
+      try {
+        const response=await route.fetch({maxRedirects:0,timeout:15000});
+        if(response.status()>=300&&response.status()<400)return await route.abort();
+        await route.fulfill({response});
+      }catch{await route.abort().catch(()=>undefined)}
     });
   }
   contexts.set(key, context);
