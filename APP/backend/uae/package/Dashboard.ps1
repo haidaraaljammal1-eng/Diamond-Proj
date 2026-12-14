@@ -21,7 +21,7 @@ function Add-Widget($parent,$type,$caption,$x,$y,$w,$h){
  $parent.Controls.Add($item)
  return $item
 }
-$title=Add-Widget $form Label 'DIAMOND     /     UAE WORKER                                          1.0.0-rc.2' 0 0 940 62
+$title=Add-Widget $form Label 'DIAMOND     /     UAE WORKER                                          1.0.0-rc.3' 0 0 940 62
 $title.BackColor=[Drawing.Color]::FromArgb(30,39,48)
 $title.ForeColor=[Drawing.Color]::Wheat
 $title.Font=New-Object Drawing.Font('Segoe UI Semibold',15)

@@ -5,7 +5,7 @@ const fs = require("fs"),
   { execFileSync: exec } = require("child_process");
 const out = path.resolve(process.argv[2]),
   dir = path.join(out, "payload");
-const name = "Diamond-UAE-Worker-1.0.0-rc.2-win-x64";
+const name = "Diamond-UAE-Worker-1.0.0-rc.3-win-x64";
 if (
   process.version !== "v24.18.0" ||
   process.platform !== "win32" ||

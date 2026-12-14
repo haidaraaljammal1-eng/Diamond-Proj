@@ -1,11 +1,12 @@
 #Requires -RunAsAdministrator
 param([ValidateSet('Status','Configure','Start','Stop','Restart','Browser','Export','Rollback','Remove','TestAPI')][string]$Action='Status')
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot\ServiceControl.ps1"
 $name='DiamondUAEWorker'
 $data=Join-Path $env:ProgramData $name
 $base=Join-Path $env:ProgramFiles $name
 $device=Get-Content "$data\device.txt"
-Write-Host "Diamond UAE Worker 1.0.0-rc.2 | $device"
+Write-Host "Diamond UAE Worker 1.0.0-rc.3 | $device"
 switch($Action){
  Configure {
   . "$PSScriptRoot\Config.ps1"
@@ -23,15 +24,15 @@ switch($Action){
   $old=Get-Content "$base\previous.txt"
   if($old -notmatch ('^"'+[regex]::Escape($base)+'\\[0-9a-f-]{36}\\host.exe"$') -or !(Test-Path -LiteralPath $old.Trim('"'))){throw 'No prior build'}
   Stop-Service $name
-  & sc.exe config $name binPath= $old.Replace('"','\"')
-  if($LASTEXITCODE){throw 'Rollback failed'}
+  $previousHost=$old.Trim('"')
+  Invoke-DiamondSc config $previousHost
+  Assert-DiamondRegistration $previousHost
   Start-Service $name
  }
  Remove {
   if((Read-Host 'Type REMOVE to delete service, installed releases, credentials and state') -cne 'REMOVE'){return}
   Stop-Service $name
-  & sc.exe delete $name
-  if($LASTEXITCODE){throw 'Removal failed'}
+  Invoke-DiamondSc delete
   foreach($dir in $data,$base){
    if((Resolve-Path -LiteralPath $dir).Path -ne $dir -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe path'}
    Remove-Item -LiteralPath $dir -Recurse -Force

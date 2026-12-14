@@ -1,4 +1,4 @@
-# Diamond UAE Worker 1.0.0-rc.2
+# Diamond UAE Worker 1.0.0-rc.3
 
 This internal Windows candidate supports pre-live device validation and synthetic full-engine execution. The European Fastify application remains the sole coordinator. No service is deployed by this change. Do not send live jobs to this release.
 
@@ -37,11 +37,11 @@ npm.cmd run db:generate
 go -C uae mod download
 node --max-old-space-size=4608 node_modules/typescript/bin/tsc --noEmit
 node_modules/.bin/playwright.cmd install chromium --only-shell
-node uae/build.cjs ../../../RC2-output ../../../UAE-build-scratch/NODE-LICENSE
+node uae/build.cjs ../../../RC3-output ../../../UAE-build-scratch/NODE-LICENSE
 node uae/smoke.cjs <disposable-extracted-payload>
 node uae/browser-recovery.cjs <disposable-extracted-payload>
 ~~~
 
 The build script compiles the service-specific TypeScript entry with the lockfile esbuild. The Windows ZIP and self-extracting EXE share the same manifest. Output timestamps may differ. See APP/backend/uae/package/README.md, Acceptance.md and Discovery.md. Use a disposable machine for elevated tests.
 
-See [RC2 evidence](uae-worker-rc2-evidence.md) and [RC1 evidence](uae-worker-evidence.md).
+See [RC3 installer correction and evidence](uae-worker-rc3-evidence.md), [RC2 evidence](uae-worker-rc2-evidence.md) and [RC1 evidence](uae-worker-evidence.md).

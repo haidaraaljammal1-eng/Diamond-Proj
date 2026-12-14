@@ -23,7 +23,7 @@ function Test-Payload($root){
  if($items.Count){throw 'Missing files'}
 }
 if($Setup){Test-Publisher $Setup}
-Write-Host "Diamond UAE Worker 1.0.0-rc.2 | unsigned internal publisher | manifest SHA256 $Expected"
+Write-Host "Diamond UAE Worker 1.0.0-rc.3 | unsigned internal publisher | manifest SHA256 $Expected"
 Test-Payload $PSScriptRoot
 Write-Host "Payload verified"
 if($VerifyOnly){return}
@@ -38,20 +38,17 @@ if(!$svc -and (Test-Path -LiteralPath $data)){throw 'Existing data directory. In
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 Get-ChildItem -LiteralPath $PSScriptRoot -Force | Copy-Item -Destination $dest -Recurse -Force
 Test-Payload $dest
-function Invoke-ServiceConfig {
- & "$env:SystemRoot\System32\sc.exe" @args
- if($LASTEXITCODE){throw 'Service configuration failed'}
-}
-$bin='\"'+$dest+'\host.exe\"'
+. "$dest\ServiceControl.ps1"
+$executable=Join-Path $dest host.exe
 if($svc){
  $old=(Get-CimInstance Win32_Service -Filter "Name='$name'").PathName
  if($old -notmatch ('^"'+[regex]::Escape($base)+'\\[0-9a-f-]{36}\\host.exe"$')){throw 'Unexpected service path'}
  Stop-Service $name
- Set-Content -LiteralPath "$base\previous.txt" -Value $old
- Invoke-ServiceConfig config $name binPath= $bin start= delayed-auto
+ Set-Content -LiteralPath "$base\previous.txt" -Encoding UTF8 -Value $old
+ Invoke-DiamondSc config $executable
 }else{
- Invoke-ServiceConfig create $name binPath= $bin start= delayed-auto obj= "NT SERVICE\$name"
- Invoke-ServiceConfig sidtype $name unrestricted
+ Invoke-DiamondSc create $executable
+ Invoke-DiamondSc sidtype
  New-Item -ItemType Directory -Path $data | Out-Null
  & icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "NT SERVICE\$( $name ):(OI)(CI)RX"
  if($LASTEXITCODE){throw 'ACL failed'}
@@ -60,7 +57,8 @@ if($svc){
  if($LASTEXITCODE){throw 'State ACL failed'}
  [guid]::NewGuid().ToString() | Set-Content "$data\device.txt"
 }
-Invoke-ServiceConfig failure $name reset= 86400 actions= restart/10000/restart/30000/restart/60000
+Invoke-DiamondSc failure
+Assert-DiamondRegistration $executable
 Write-Host "Admin utility $dest\Admin.ps1"
 Write-Host "Maintenance panel $dest\Dashboard.ps1"
 if($StageOnly){return}

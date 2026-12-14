@@ -1,4 +1,4 @@
-# Diamond UAE Worker 1.0.0-rc.2
+# Diamond UAE Worker 1.0.0-rc.3
 
 Unsigned internal Windows x64 pre-live build. Use an isolated acceptance machine. Keep normal UAC, execution policy, endpoint protection and certificate verification enabled. A checksum detects changes only when obtained independently from the publisher. Never run an untrusted installer.
 
@@ -8,6 +8,12 @@ Unsigned internal Windows x64 pre-live build. Use an isolated acceptance machine
 2. Enter INSTALL to consent. Record the displayed admin utility path and device UUID. Have the Diamond administrator provision a dedicated revocable tars.worker key and authorize that UUID, key prefix, mode and company on the server. No enrollment endpoint exists.
 3. Enter the complete /api/v1/tars-worker HTTPS URL and DISCOVERY. Paste the credential only into the masked prompt. The service starts independently of login. Keep AnyDesk closed during acceptance.
 4. From the installed directory run .\Admin.ps1 Status and .\Admin.ps1 TestAPI. Require a fresh ONLINE heartbeat, browser OK and a running service. UNVERIFIED means no region proof. Portal sessions exist only inside DEMO. Counters cover this engine instance.
+
+## Registration checks
+
+After installation, upgrade or rollback, inspect the sc.exe qc output. The binary path must be a single quoted absolute path to the selected host.exe. The account must be NT SERVICE\DiamondUAEWorker with delayed automatic startup. The installer checks these fields before starting the service. It supplies no password for this virtual account.
+
+If RC2 left only a GUID folder in Program Files, a fresh install stages a separate directory. Do not select the old copy for rollback. If a service or ProgramData configuration already exists, inspect it before running fresh acceptance.
 
 ## Administration
 

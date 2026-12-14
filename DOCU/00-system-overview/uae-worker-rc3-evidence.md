@@ -1,0 +1,67 @@
+# Windows installer correction and RC3 test evidence
+
+14 December 2026. Branch feat/diamond-uae-worker. Parent e772f99d43c6e5fd6689e4a5813a2b1484d1e9a8. Unsigned Windows x64 release 1.0.0-rc.3. Elevated acceptance pending.
+
+## RC2 diagnosis
+
+The elevated operator passed manifest verification and confirmed installation. Windows PowerShell 5.1 reported the exception at the generic exit-code check on Install.ps1 line 43. The source and distributed installer script hashes matched. The failed registration used these arguments.
+
+~~~powershell
+$bin='\"'+$dest+'\host.exe\"'
+Invoke-ServiceConfig create $name binPath= $bin start= delayed-auto obj= "NT SERVICE\$name"
+~~~
+
+The helper forwarded @args to sc.exe. A native argv probe on Windows PowerShell 5.1.19041.6456 received the following two separate path fragments, each containing one literal quote.
+
+~~~text
+"C:\Program
+Files\DiamondUAEWorker\46f1792e-6655-4e1a-beb7-a44cbd88ecfa\host.exe"
+~~~
+
+The obj= value was a single correct argument. RC2 omitted password=. An explicit empty PowerShell string in a diagnostic probe disappeared, leaving a dangling password= option. Virtual accounts require a null password, so RC3 continues to omit the option. See [Microsoft CreateServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicew).
+
+Before RC3 acceptance, sc.exe qc returned 1060. No corresponding service, registry key or ProgramData directory existed. The GUID directory in Program Files held 571 files matching the RC2 manifest plus that manifest. It was left intact. A fresh install uses a new directory. No previous release pointer should be fabricated from that failed attempt.
+
+## Correction
+
+The verified ServiceControl.ps1 uses ProcessStartInfo with UseShellExecute disabled and an explicit command line passed to the system sc.exe. The outer quotes group the path and the escaped inner quotes remain in the registered ImagePath. The service name, account and command verbs are fixed. Create, upgrade and rollback share the same path rules. The rollback pointer uses UTF-8. Recovery, SID configuration, query and removal also use the shared launcher. The synthetic harness uses a separate native argv array for sc.exe start with no path argument.
+
+After installation, upgrade and rollback the installer or admin tool runs sc.exe qc DiamondUAEWorker and checks the path, virtual account, start mode and delayed startup flag using CIM and the registry. A mismatch stops the operation before service start. No service credentials are supplied. The engine reports RC3 and the device-health schema accepts RC1 through RC3. No portal flow or authorization policy changed.
+
+## Test results
+
+- Windows PowerShell 5.1 passed ten native argument vectors on the source helper and on the extracted ZIP. CREATE and CONFIG covered simple, spaced, Arabic and punctuation-containing paths. Four unsafe path inputs were rejected. A separate simulated configuration test covered qc dispatch, the quoted path, account, startup mode and delayed flag.
+- A deliberately invalid service name containing a slash ensured no service could be reconfigured. The RC2 config command printed usage and exited 1639. The corrected command reached service lookup and returned 123 for the invalid name. Unelevated create cannot open SCM for writing. These checks do not prove an elevated install.
+- The self-extracting installer passed --verify-only. The ZIP passed verification after extraction to a new path containing spaces and Arabic text. All three SHA-256 entries were recalculated for each release. RC2 remained unchanged.
+- Windows Forms check constructed 44 widgets. Go vet and host tests passed with the extracted runtime, including DPAPI, Chromium and Job Object checks. TypeScript typecheck and backend build passed. Version validation accepted RC1, RC2 and RC3 and rejected RC4.
+- TARS unit command passed 115 cases, skipped one integration-dependent provider test and failed none. No RC3 portal E2E or Session 0 result is inferred from the RC2 report.
+- Full backend unit run had 1,144 passes, 5 failures, 3 skips. Failures covered the frontend CORS origin, index rename drift, integration Prisma guard and two Whapi assertions. The three CORS tests passed on a separate rerun with CORS_ORIGINS=http://localhost:3100. The guard test expected a nonzero exit while the parent already used a synthetic database. No unrelated code changed.
+- Backend lint reported 112 errors and 7 warnings across the tree, including existing no-undef errors in gate.cjs, validate.cjs and smoke.cjs. OpenAPI export failed with FST_ERR_INVALID_SCHEMA on {"type":"null","description":"Deleted"}. These checks remain unresolved.
+
+## Release hashes
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Diamond-UAE-Worker-1.0.0-rc.3-win-x64-Setup.exe | 163046295 | 2488931f6cbaf9ffcf881afe396cac1e1afdb5b2d34e5fad27d1c2aac0d854b0 |
+| Diamond-UAE-Worker-1.0.0-rc.3-win-x64.zip | 160734615 | b8541b42ff64917669d51a52113f4812486c4c57ff746cc493ec348740326bdb |
+| payload/SHA256SUMS | 77104 | ddf4d2ceeb6f13bb1ca4b4393b0b81a461bb55b3d9a7e9da4412deafbffd77bd |
+
+## Commands
+
+From APP/backend with [build prerequisites](uae-worker.md) and a fresh output directory, run the following.
+
+~~~powershell
+.\uae\installer.test.ps1
+node uae/build.cjs ../../../Diamond-UAE-Worker-1.0.0-rc.3 ../../../UAE-build-scratch/NODE-LICENSE
+& '..\..\..\Diamond-UAE-Worker-1.0.0-rc.3\Diamond-UAE-Worker-1.0.0-rc.3-win-x64-Setup.exe' --verify-only
+~~~
+
+On the isolated development host, use elevated 64-bit Windows PowerShell with the dedicated test cluster stopped. Confirm INSTALL only after verifying the release. The harness performs forced recovery tests on the new synthetic service and retains the installation for inspection.
+
+~~~powershell
+Set-Location 'D:\projects\DiamondElite\fullproject\UAE\APP\backend'
+.\uae\accept-service.ps1 -Payload '..\..\..\Diamond-UAE-Worker-1.0.0-rc.3\payload' -Expected 'ddf4d2ceeb6f13bb1ca4b4393b0b81a461bb55b3d9a7e9da4412deafbffd77bd'
+sc.exe qc DiamondUAEWorker
+~~~
+
+Require a quoted host.exe path in the new GUID directory, NT SERVICE\DiamondUAEWorker and delayed automatic start. Repeat the check after upgrade and rollback on a disposable snapshot. Live access remains disabled.

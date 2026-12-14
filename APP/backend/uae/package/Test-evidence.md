@@ -1,11 +1,9 @@
-# RC2 pre-live evidence
+# RC3 installer verification
 
-Native Windows x64 development host, 14 December 2026. Pre-live only. Run Setup.exe --verify-only for package verification.
+This unsigned internal release corrects service registration in Windows PowerShell 5.1. The developer acceptance session for RC2 verified the manifest and confirmed installation, then sc.exe displayed usage. A native argument probe reproduced the split at the space in Program Files. The equivalent RC2 config invocation returned 1639 before looking up the service.
 
-The initial console-mode executable test used a real Fastify listener, an isolated PostgreSQL 12 schema, a fixed loopback fake portal, DPAPI, host.exe and the staged Node/Chromium runtime. Eleven jobs succeeded including TARS and Salik egress, OTP login and session reuse, create with synthetic renter challenge, update, return, settlement, cancellation and both ingestion jobs. A twelfth job carrying prior submission intent ended in UNKNOWN_OUTCOME as expected. This scenario checks manual reconciliation routing. No external records are reconciled automatically.
+The corrected create and config commands were inspected in a native child process under Windows PowerShell 5.1. Six path cases covered paths with and without spaces plus Unicode and punctuation. The quoted image path and dedicated virtual account each occupied one argument. No password option was supplied. The remaining four service command vectors and four invalid paths passed. The real sc.exe config parser reached the intentional invalid-name check and returned 123.
 
-The dashboard construction check instantiated 44 controls. Go concurrent containment and backoff stress passed three rounds of 16 jobs. No GCC compiler was found for the Go race detector. No race-detector pass is claimed.
+After service changes, the installer runs sc.exe qc and checks the quoted path, account, automatic start and delayed flag. These checks require administrator consent and actual installation. Record their result in the Windows acceptance report. No successful SCM installation or live portal operation is claimed here.
 
-Service Control Manager installation, Session 0 Chromium, crash/reboot, actual network disconnect, upgrade, rollback and uninstall are pending administrator acceptance. No live RTA access or real UAE egress was tested. Read the accompanying final test report for the archive rerun and regression totals.
-
-The first archive test reached the default API limit during the Salik pull. The revised transport reserves 800 ms between packaged requests and observes a bounded cooldown on HTTP 429. It never automatically resubmits a failed mutation. The final archive test is reported separately.
+RC2 synthetic runtime results are historical. See the accompanying RC3 evidence for final artifact verification.
