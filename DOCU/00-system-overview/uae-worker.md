@@ -45,3 +45,5 @@ node uae/browser-recovery.cjs <disposable-extracted-payload>
 The build script compiles the service-specific TypeScript entry with the lockfile esbuild. The Windows ZIP and self-extracting EXE share the same manifest. Output timestamps may differ. See APP/backend/uae/package/README.md, Acceptance.md and Discovery.md. Use a disposable machine for elevated tests.
 
 See [RC3 installer correction and evidence](uae-worker-rc3-evidence.md), [RC2 evidence](uae-worker-rc2-evidence.md) and [RC1 evidence](uae-worker-evidence.md).
+
+See the [source review](uae-worker-review.md), [remaining Windows acceptance](uae-worker-rc3-followup.md) and [manual discovery kit](../../APP/backend/uae/discovery/AnyDesk.md).
