@@ -76,7 +76,7 @@ test(
       const healthBody = {
         workerId,
         mode: "LIVE_READ_ONLY",
-        version: "1.0.0-rc.6.1",
+        version: "1.0.0-rc.6.1.1",
         browser: "OK",
         ok: 0,
         failed: 0,

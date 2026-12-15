@@ -5,20 +5,10 @@ import {
   readGrantFromPayload,
   realReadPermitted,
 } from "src/modules/integrations/tars/uae-policy";
-
-type HarnessMatch = {
-  company: number;
-  agreement: string;
-  did: string;
-  receipt: string;
-  active: boolean;
-};
+import { readAgreementMatches } from "src/tars-worker/flows/lookup-agreement.read";
 
 export async function runLookupAgreementFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
-  const payload = job.payload as {
-    agreement?: string;
-    harnessMatches?: HarnessMatch[];
-  };
+  const payload = job.payload as { agreement?: string; harnessMatches?: unknown };
   const agreement = payload.agreement?.trim();
   if (!agreement) return { result: {}, errorCode: "AGREEMENT_REQUIRED" };
   const grant = readGrantFromPayload(job.payload);
@@ -27,12 +17,8 @@ export async function runLookupAgreementFlow(job: TarsPortalJob, ctx: PortalFlow
     return { result: {}, errorCode: "REAL_MUTATION_NOT_AUTHORIZED" };
   }
 
-  const read = async (number: string) => {
-    if (process.env.TARS_ACCEPTANCE_HARNESS === "true" && payload.harnessMatches) {
-      return payload.harnessMatches.filter((row) => row.agreement === number);
-    }
-    return [];
-  };
+  const read = (number: string) =>
+    readAgreementMatches(payload as Parameters<typeof readAgreementMatches>[0], number);
 
   try {
     const outcome = await lookupAgreement(

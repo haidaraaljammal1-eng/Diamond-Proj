@@ -10,7 +10,7 @@ const acceptance = process.argv[4] === "--acceptance";
 if (process.argv[4] && !["--discovery-only", "--acceptance", "stage"].includes(process.argv[4]))
   throw Error("Invalid package type");
 if ((discovery || acceptance) && process.argv[3] === "final") throw Error("Fresh output required");
-const workerVersion = acceptance ? "1.0.0-rc.6.1" : "1.0.0-rc.6";
+const workerVersion = acceptance ? "1.0.0-rc.6.1.1" : "1.0.0-rc.6";
 const name =
   "Diamond-UAE-Worker-" +
   workerVersion +
@@ -55,7 +55,15 @@ const result = require("esbuild").buildSync({
   bundle: true,
   target: "node24",
   outfile: path.join(dir, "engine.cjs"),
-  alias: { "@prisma/client": "./uae/prisma-errors.cjs" },
+  alias: {
+    "@prisma/client": "./uae/prisma-errors.cjs",
+    ...(acceptance
+      ? {
+          "src/tars-worker/flows/lookup-agreement.read":
+            "./uae/acceptance-lookup-read.cjs",
+        }
+      : {}),
+  },
   external: ["playwright"],
   metafile: true,
 });
@@ -100,6 +108,9 @@ if (discovery) {
   if (!inputs.some((i) => i.endsWith("login.flow.ts") || i.endsWith("login.flow.js")))
     throw Error("Real adapter missing");
   if (!inputs.some((i) => i.includes("tars.selectors"))) throw Error("Selector registry missing");
+  const engineText = fs.readFileSync(path.join(dir, "engine.cjs"), "utf8");
+  if (engineText.includes("TARS_ACCEPTANCE_HARNESS") || engineText.includes("harnessMatches"))
+    throw Error("Test harness path in acceptance build");
   fs.writeFileSync(path.join(dir, "acceptance-only"), "Real adapter. Mutations disabled.");
   const gate = path.join(dir, "gate.cjs");
   fs.writeFileSync(
