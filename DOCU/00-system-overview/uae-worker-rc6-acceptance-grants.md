@@ -22,6 +22,10 @@ Authorized jobs use `dedupeKey` prefix `uae-accept:` and carry `acceptanceGrantI
 
 `20261215120000_uae_acceptance_lookup` adds `LOOKUP_AGREEMENT` to `TarsPortalJobKind` and creates `tars_uae_acceptance_grants`.
 
+## Office engine boundary
+
+Acceptance `engine.cjs` is built with an esbuild alias that replaces `lookup-agreement.read` with a compile-time no-op. The build fails if the bundle still contains `TARS_ACCEPTANCE_HARNESS` or `harnessMatches`. Backend harness rows remain gated by `NODE_ENV=test`.
+
 ## Package
 
-Corrected acceptance candidate: `Diamond-UAE-Worker-1.0.0-rc.6.1-acceptance-win-x64`. Prior RC6 acceptance ZIPs are preserved unchanged.
+Shipped acceptance candidate: `Diamond-UAE-Worker-1.0.0-rc.6.1.1-acceptance-win-x64`. Prior `1.0.0-rc.6.1` and earlier RC6 ZIPs on disk are preserved unchanged.
