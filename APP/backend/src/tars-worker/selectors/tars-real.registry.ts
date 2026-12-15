@@ -26,6 +26,8 @@ export const TARS_REAL_SELECTOR_REGISTRY: SelectorRegistryEntry[] = [
   { key: "dashboardHeading", evidence: "candidate" },
   { key: "logoutControl", evidence: "candidate" },
   { key: "contractSearch", evidence: "candidate" },
+  { key: "contractListReceipt", evidence: "unverified", note: "List column for receipt/ref not office-verified" },
+  { key: "contractListStatus", evidence: "unverified", note: "List column for contract status not office-verified" },
   { key: "createNewB2cLink", evidence: "candidate" },
   { key: "vehicleSearch", evidence: "candidate" },
   { key: "createAddNewCustomer", evidence: "candidate" },

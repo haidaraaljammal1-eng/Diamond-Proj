@@ -21,6 +21,7 @@ import {
 } from "src/modules/integrations/tars-portal/portal-job.constants";
 import { isPortalClaimEnvironmentReady } from "src/modules/integrations/tars-portal/portal-claim.policy";
 import { readPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import { validateAcceptanceJobForClaim } from "src/modules/integrations/tars/uae-acceptance-claim";
 
 export interface EnqueuePortalJobInput {
   companyId: number;
@@ -141,10 +142,15 @@ export function createPortalJobQueue(prisma: PrismaClient) {
 
   async function claimNext(
     workerId: string,
-    scope: { demoCompany?: number; acceptanceCompany?: number } = {},
+    scope: {
+      demoCompany?: number;
+      acceptanceCompany?: number;
+      acceptanceDeviceId?: string;
+    } = {},
   ): Promise<TarsPortalJob | null> {
     const demoCompany = scope.demoCompany ?? null;
     const acceptanceCompany = scope.acceptanceCompany ?? null;
+    const acceptanceDeviceId = scope.acceptanceDeviceId ?? null;
     if (!isPortalClaimEnvironmentReady()) return null;
     return withTransaction(prisma, async (tx) => {
       const now = new Date();
@@ -163,7 +169,25 @@ export function createPortalJobQueue(prisma: PrismaClient) {
           WHERE q.status = 'QUEUED'::"TarsPortalJobStatus"
             AND (
               (${demoCompany}::int IS NOT NULL AND q."companyId" = ${demoCompany} AND q.portal = 'TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','CREATE_RENTAL','UPDATE_RENTAL','RETURN_RENTAL','SETTLE_RENTAL','CANCEL_RENTAL','PULL_FINES') AND q."dedupeKey" LIKE 'uae-demo:%')
-              OR (${acceptanceCompany}::int IS NOT NULL AND q."companyId" = ${acceptanceCompany} AND q.portal = 'TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','LOOKUP_AGREEMENT') AND q."dedupeKey" LIKE 'uae-accept:%')
+              OR (
+                ${acceptanceCompany}::int IS NOT NULL
+                AND ${acceptanceDeviceId}::uuid IS NOT NULL
+                AND q."companyId" = ${acceptanceCompany}
+                AND q.portal = 'TARS'
+                AND q.kind IN ('LOGIN','EGRESS_CHECK','LOOKUP_AGREEMENT')
+                AND q."dedupeKey" LIKE 'uae-accept:%'
+                AND (q.payload->>'acceptanceGrantId') IS NOT NULL
+                AND EXISTS (
+                  SELECT 1 FROM tars_uae_acceptance_grants g
+                  WHERE g.id = (q.payload->>'acceptanceGrantId')::uuid
+                    AND g."companyId" = q."companyId"
+                    AND g."deviceId" = ${acceptanceDeviceId}::uuid
+                    AND g.purpose = 'READ_ONLY_ACCEPTANCE'
+                    AND g."revokedAt" IS NULL
+                    AND g."expiresAt" > ${now}
+                    AND g.operations @> ARRAY[q.kind::text]
+                )
+              )
               OR (${demoCompany}::int IS NULL AND ${acceptanceCompany}::int IS NULL)
             )
             AND q."availableAt" <= ${now}
@@ -206,6 +230,24 @@ export function createPortalJobQueue(prisma: PrismaClient) {
       `;
       const claimed = rows[0];
       if (!claimed) return null;
+      if (
+        acceptanceCompany &&
+        acceptanceDeviceId &&
+        claimed.dedupeKey.startsWith("uae-accept:") &&
+        !(await validateAcceptanceJobForClaim(tx, claimed, acceptanceDeviceId))
+      ) {
+        await tx.tarsPortalJob.update({
+          where: { id: claimed.id },
+          data: {
+            status: "QUEUED",
+            lockedBy: null,
+            lockedAt: null,
+            heartbeatAt: null,
+            availableAt: new Date(now.getTime() + portalJobBackoffMs(claimed.attempt)),
+          },
+        });
+        return null;
+      }
       const leased = await tryAcquirePortalAccountLease(tx, {
         companyId: claimed.companyId,
         portal: claimed.portal,

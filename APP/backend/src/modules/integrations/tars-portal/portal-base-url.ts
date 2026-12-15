@@ -14,7 +14,7 @@ function parseAllowlist(): Set<string> {
   );
 }
 
-function isAllowedTestOverride(urlString: string): boolean {
+export function isAllowedTestOverride(urlString: string): boolean {
   if (process.env.NODE_ENV === "production" || env.NODE_ENV === "production") return false;
   const allowFlag =
     process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE === "true" ||
@@ -30,7 +30,7 @@ function isAllowedTestOverride(urlString: string): boolean {
   }
 }
 
-function trustedCompanyPortalUrl(companyCode: string): string | null {
+export function trustedCompanyPortalUrl(companyCode: string): string | null {
   const code = companyCode.trim().toUpperCase();
   if (code === "UNIQUE") {
     const url =

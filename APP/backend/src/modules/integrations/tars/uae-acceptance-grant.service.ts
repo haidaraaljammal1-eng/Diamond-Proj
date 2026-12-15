@@ -1,6 +1,10 @@
 import type { Prisma, PrismaClient, TarsPortalJobKind } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { LiveGrant } from "src/modules/integrations/tars/uae-policy";
+import {
+  assertAcceptanceGrantOrigin,
+  resolveAcceptancePortalBaseUrl,
+} from "src/modules/integrations/tars/uae-portal-destination";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 
 export const UAE_ACCEPTANCE_DEDUPE_PREFIX = "uae-accept:";
@@ -55,7 +59,7 @@ export function createUaeAcceptanceGrantService(prisma: PrismaClient) {
     operations: readonly string[];
     expiresAt: Date;
   }) {
-    if (!input.origin.startsWith("https://")) throw new Error("ORIGIN_NOT_TRUSTED");
+    assertAcceptanceGrantOrigin(input.origin);
     for (const op of input.operations) {
       if (!(READ_ONLY_OPERATIONS as readonly string[]).includes(op)) {
         throw new Error("OPERATION_NOT_READ_ONLY");
@@ -119,6 +123,16 @@ export function createUaeAcceptanceGrantService(prisma: PrismaClient) {
   }) {
     const grant = await resolveBoundGrant(input.grantId, input.companyId, input.deviceId);
     if (!grant || !grant.operations.includes(input.kind)) throw new Error("GRANT_NOT_AUTHORIZED");
+    const company = await prisma.operatingCompany.findUniqueOrThrow({
+      where: { id: grant.companyId },
+      select: { code: true },
+    });
+    const boundPortal = resolveAcceptancePortalBaseUrl(
+      company.code,
+      grant.origin,
+      input.portalBaseUrl,
+    );
+    if (!boundPortal) throw new Error("PORTAL_DESTINATION_MISMATCH");
     const live = grantRowToLiveGrant(grant);
     const payload = {
       acceptanceGrantId: grant.id,

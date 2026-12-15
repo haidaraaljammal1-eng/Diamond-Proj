@@ -55,7 +55,11 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
   return {
     async claim(
       workerId: string,
-      scope: { demoCompany?: number; acceptanceCompany?: number } = {},
+      scope: {
+        demoCompany?: number;
+        acceptanceCompany?: number;
+        acceptanceDeviceId?: string;
+      } = {},
     ) {
       const job = await queue.claimNext(workerId, scope);
       return { job };

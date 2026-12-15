@@ -18,6 +18,8 @@ export const TARS_PORTAL_SELECTORS: PortalSelectors = {
   dashboardHeading: "role:heading|Dashboard|",
   logoutControl: "text:/^Log out$/i",
   contractSearch: "#page_search",
+  contractListReceipt: "PLACEHOLDER_PENDING_SCREENSHOTS",
+  contractListStatus: "PLACEHOLDER_PENDING_SCREENSHOTS",
   createNewB2cLink: 'a[href="/apps/business/en/rentals/new"]',
   vehicleContainer: "#vehicle",
   vehicleSearch: "input#vehicle_select",

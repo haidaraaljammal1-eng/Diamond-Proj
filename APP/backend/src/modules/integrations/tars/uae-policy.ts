@@ -1,3 +1,5 @@
+import { TARS_REAL_PORTAL_ORIGIN } from "src/tars-worker/selectors/tars-real.registry";
+
 // No reviewed portal profile is compiled into this candidate. This set cannot
 // be populated by local configuration or a worker health report.
 // Close Contract is bound to RETURN_RENTAL (Car-In data). SETTLE_RENTAL is not a
@@ -27,6 +29,7 @@ export function liveCapability(
     request.device !== grant.device ||
     request.origin !== grant.origin ||
     !grant.origin.startsWith("https://") ||
+    (grant.purpose === "READ_ONLY_ACCEPTANCE" && grant.origin !== TARS_REAL_PORTAL_ORIGIN) ||
     !Number.isFinite(grant.expires) ||
     Date.now() >= grant.expires
   )

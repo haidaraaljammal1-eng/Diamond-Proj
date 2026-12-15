@@ -1,6 +1,3 @@
 "use strict";
-/** Compiled into office acceptance engine only. No test harness or env gates. */
-async function readAgreementMatches() {
-  return [];
-}
-exports.readAgreementMatches = readAgreementMatches;
+/** Superseded by esbuild alias to lookup-agreement.read.office.ts in acceptance builds. */
+throw new Error("acceptance-lookup-read.cjs is not bundled; use engine.cjs acceptance build");

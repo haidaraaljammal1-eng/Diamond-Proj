@@ -121,7 +121,7 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         : d!.mode === "DEMO"
           ? { demoCompany: d!.company }
           : d!.mode === "LIVE_READ_ONLY"
-            ? { acceptanceCompany: d!.company }
+            ? { acceptanceCompany: d!.company, acceptanceDeviceId: d!.device }
             : {};
       return {
         data: await svc.claim(request.body.workerId, scope),

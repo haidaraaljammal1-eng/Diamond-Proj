@@ -10,7 +10,7 @@ const acceptance = process.argv[4] === "--acceptance";
 if (process.argv[4] && !["--discovery-only", "--acceptance", "stage"].includes(process.argv[4]))
   throw Error("Invalid package type");
 if ((discovery || acceptance) && process.argv[3] === "final") throw Error("Fresh output required");
-const workerVersion = acceptance ? "1.0.0-rc.6.1.1" : "1.0.0-rc.6";
+const workerVersion = acceptance ? "1.0.0-rc.6.1.2" : "1.0.0-rc.6";
 const name =
   "Diamond-UAE-Worker-" +
   workerVersion +
@@ -60,7 +60,7 @@ const result = require("esbuild").buildSync({
     ...(acceptance
       ? {
           "src/tars-worker/flows/lookup-agreement.read":
-            "./uae/acceptance-lookup-read.cjs",
+            "./src/tars-worker/flows/lookup-agreement.read.office.ts",
         }
       : {}),
   },

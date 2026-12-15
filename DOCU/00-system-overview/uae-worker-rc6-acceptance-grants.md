@@ -24,8 +24,16 @@ Authorized jobs use `dedupeKey` prefix `uae-accept:` and carry `acceptanceGrantI
 
 ## Office engine boundary
 
-Acceptance `engine.cjs` is built with an esbuild alias that replaces `lookup-agreement.read` with a compile-time no-op. The build fails if the bundle still contains `TARS_ACCEPTANCE_HARNESS` or `harnessMatches`. Backend harness rows remain gated by `NODE_ENV=test`.
+Acceptance `engine.cjs` aliases `lookup-agreement.read` to `lookup-agreement.read.office.ts` (Playwright list read on `/apps/business/en/rentals` via `#page_search`). Unverified list columns (`contractListReceipt`, `contractListStatus`) fail closed with `UNRESOLVED_EVIDENCE`. The build fails if the bundle still contains `TARS_ACCEPTANCE_HARNESS` or `harnessMatches`. Backend harness rows remain gated by `NODE_ENV=test`.
+
+## Claim isolation
+
+`claimNext` scopes acceptance jobs by `acceptanceDeviceId` and the active grant row referenced in `acceptanceGrantId`. Same-company devices cannot claim each other's grants.
+
+## Destination binding
+
+Grants require `origin === https://tars.rta.ae`. Enqueue and login resolve `portalBaseUrl` against company trusted URLs; mismatched overrides fail before credentials are used.
 
 ## Package
 
-Shipped acceptance candidate: `Diamond-UAE-Worker-1.0.0-rc.6.1.1-acceptance-win-x64`. Prior `1.0.0-rc.6.1` and earlier RC6 ZIPs on disk are preserved unchanged.
+Prior `1.0.0-rc.6.1.1-acceptance` artifacts are preserved. Engine changes ship as `1.0.0-rc.6.1.2-acceptance-win-x64` (or later).

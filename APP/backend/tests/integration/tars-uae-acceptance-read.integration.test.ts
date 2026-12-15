@@ -24,6 +24,7 @@ test(
   { skip: !RUN },
   async () => {
     process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+    process.env.TARS_ELITE_BASE_URL = ORIGIN;
     process.env.TARS_ACCEPTANCE_HARNESS = "true";
     process.env.TARS_PORTAL_ENABLED = "true";
     delete process.env.TARS_LEGACY_FIXTURES;
@@ -76,7 +77,7 @@ test(
       const healthBody = {
         workerId,
         mode: "LIVE_READ_ONLY",
-        version: "1.0.0-rc.6.1.1",
+        version: "1.0.0-rc.6.1.2",
         browser: "OK",
         ok: 0,
         failed: 0,
@@ -145,6 +146,37 @@ test(
         did: "portal-did",
         receipt: "ref-1",
       });
+      const deviceB = randomUUID();
+      const workerB = deviceB + "." + randomUUID();
+      await seedFreshPortalEgress(app.prisma, company, "TARS", workerB);
+      await acceptance.enqueueAuthorizedReadJob({
+        grantId: grant.id,
+        companyId: company,
+        deviceId: device,
+        kind: "LOOKUP_AGREEMENT",
+        agreement: "00999",
+        harnessMatches: [
+          {
+            company,
+            agreement: "00999",
+            did: "other-did",
+            receipt: "ref-2",
+            active: true,
+          },
+        ],
+      });
+      assert.equal(
+        await queue.claimNext(workerB, {
+          acceptanceCompany: company,
+          acceptanceDeviceId: deviceB,
+        }),
+        null,
+      );
+      const isolated = await queue.claimNext(workerId, {
+        acceptanceCompany: company,
+        acceptanceDeviceId: device,
+      });
+      assert.equal(isolated?.payload?.agreement, "00999");
       await acceptance.issueReadOnlyGrant({
         companyId: company,
         deviceId: device,
