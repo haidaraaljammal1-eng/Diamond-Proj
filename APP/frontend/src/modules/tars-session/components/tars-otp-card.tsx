@@ -1,4 +1,5 @@
 "use client";
+import styles from "./staff-otp.module.css";
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -8,7 +9,7 @@ import type { TarsSessionRow } from "../types/tars-session.types";
 
 interface Props {
   session: TarsSessionRow;
-  onSubmit: (code: string) => Promise<void>;
+  onSubmit: (code: string, challengeId: string) => Promise<void>;
 }
 
 export function TarsOtpCard({ session, onSubmit }: Props) {
@@ -16,10 +17,10 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const expiryMs = session.loginOtpExpiresAt
-    ? new Date(session.loginOtpExpiresAt).getTime()
-    : null;
-  const [tick, setTick] = useState(0);
+  const expiryMs = session.loginOtpExpiresAt ? new Date(session.loginOtpExpiresAt).getTime() : null;
+  const [tick, setTick] = useState(() =>
+    Math.max(0, Math.floor(((expiryMs ?? 0) - Date.now()) / 1000)),
+  );
 
   useEffect(() => {
     if (expiryMs == null) return;
@@ -32,41 +33,62 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
     };
   }, [expiryMs]);
 
+  const [submitted, setSubmitted] = useState(false);
+  const verifying = submitted || session.otpState === "verifying";
   async function handleSubmit() {
+    if (!session.challengeId || busy || verifying || !expiryMs || Date.now() >= expiryMs) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(code);
+      await onSubmit(code, session.challengeId);
+      setSubmitted(true);
       setCode("");
     } catch {
       setError(t("otp.error"));
     } finally {
+      setCode("");
       setBusy(false);
     }
   }
 
   return (
-    <Card className="p-4 space-y-3">
+    <Card className={styles.panel}>
       <div>
         <p className="font-medium">{t("otp.title")}</p>
         <p className="text-sm text-muted-foreground">
           {session.companyName} · {session.portal}
         </p>
+        <bdi dir="ltr">{session.maskedDestination}</bdi>
+        {!verifying && tick > 0 ? <p>{t("otp.countdown", { seconds: tick })}</p> : null}
       </div>
-      {expiryMs != null ? <p className="text-sm">{t("otp.countdown", { seconds: tick })}</p> : null}
-      <input
-        className="w-full rounded-md border px-3 py-2"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        maxLength={10}
-        value={code}
-        onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-        aria-label={t("otp.inputLabel")}
-      />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Button variant="primary" disabled={busy || code.length < 4} onClick={() => void handleSubmit()}>
-        {t("otp.submit")}
-      </Button>
+      {verifying ? (
+        <p role="status">{t("otp.verifying")}</p>
+      ) : !tick || !session.challengeId ? (
+        <p role="status">{t("otp.expired")}</p>
+      ) : (
+        <>
+          <input
+            className="w-full rounded-md border px-3 py-2"
+            type="password"
+            dir="ltr"
+            autoComplete="off"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={10}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            aria-label={t("otp.inputLabel")}
+          />
+          {error ? <p role="alert">{error}</p> : null}
+          <Button
+            variant="primary"
+            disabled={busy || code.length < 4}
+            onClick={() => void handleSubmit()}
+          >
+            {t("otp.submit")}
+          </Button>
+        </>
+      )}
     </Card>
   );
 }

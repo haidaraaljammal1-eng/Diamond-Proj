@@ -7,7 +7,7 @@ Portal automation sits beside the official `TarsProvider` HTTP adapter. Contract
 ```
 Diamond API (Postgres)
   ├─ enqueue TarsPortalJob + TarsOperation (lifecycle poller / fines poller / staff retry)
-  ├─ staff routes: renter OTP, retry, SSE, evidence read (tars.manage)
+  ├─ staff routes: staff login challenge, safe input resumption, SSE, evidence read (tars.manage)
   └─ /api/v1/tars-worker/*  (scope tars.worker, API key, optional IP allow-list)
 
 Worker process (Playwright)
@@ -26,7 +26,7 @@ QUEUED → RUNNING → SUCCEEDED | FAILED | WAITING_INPUT | WAITING_OTP
 |------|--------|------|
 | `LOGIN` | TARS/SALIK | Session + staff OTP handoff |
 | `EGRESS_CHECK` | TARS | Geo probe + evidence |
-| `CREATE_RENTAL` | TARS | Two-phase: **OPEN** (shell DID) → **ATTACH_RENTER** + renter OTP |
+| `CREATE_RENTAL` | TARS | Car-Out triggers one five-step wizard with no renter OTP |
 | `UPDATE_RENTAL` | TARS | Signed/active updates |
 | `RETURN_RENTAL` | TARS | Car-In custody |
 | `SETTLE_RENTAL` | TARS | Close/settle |
@@ -43,7 +43,6 @@ Dry-run: account `dryRun` or `TARS_PORTAL_DRY_RUN_DEFAULT` stops before final su
 | `TARS_PORTAL_ENABLED` | false | Kill switch |
 | `TARS_PORTAL_FINES_ENABLED` | false | Salik/fines pollers |
 | `TARS_PORTAL_DRY_RUN_DEFAULT` | true | Global dry-run unless account overrides |
-| `TARS_PORTAL_REQUIRE_RENTER_OTP` | false | Signing gate + staff-assisted OTP UX |
 | `TARS_WORKER_TRANSPORT` | db | `http` on UAE worker |
 | `TARS_WORKER_STANDALONE` | false | true + http ⇒ no `DATABASE_URL` |
 | `TARS_WORKER_API_URL` / `TARS_WORKER_API_KEY` | empty | Remote worker |
@@ -65,7 +64,7 @@ Dry-run: account `dryRun` or `TARS_PORTAL_DRY_RUN_DEFAULT` stops before final su
 - Lifecycle poller enqueues CREATE/UPDATE/RETURN/SETTLE from contract state (electronic + cash).
 - `DELETE` pending rental after CREATE success → `CANCEL_RENTAL` (no contract FK).
 - Staff `POST …/operations/:type/retry` with idempotency.
-- Renter OTP: staff verify stores encrypted OTP on job payload for ATTACH phase.
+- Only staff portal login uses an encrypted, single-consumption challenge. [RC5 mapping](../00-system-overview/uae-worker-rc5-mapping.md) covers the single-submit flow.
 - Fines/Salik: scheduled `PULL_*` jobs; ingest via road-liability pipeline (TARS vs RTA `sourceKey` dedupe).
 
 ## Plate identity (P1)

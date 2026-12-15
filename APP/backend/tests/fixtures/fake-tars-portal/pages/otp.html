@@ -1,8 +1,12 @@
 <!DOCTYPE html><html><body><h1>Fake OTP</h1>
 <p id="otp-error" hidden data-testid="otp-error">Invalid code</p>
+<label><input type="radio" name="method" id="staff-sms" data-masked-suffix="00">SMS</label>
+<label><input type="radio" name="method" id="staff-email">Email</label>
+<button id="staff-send" type="button" onclick="if(document.querySelector('input:checked')){this.disabled=true;document.querySelector('#verify').hidden=false}">Send OTP</button>
+<section hidden id="verify">
 <input data-testid="otp-input" name="otp" type="password" value="">
 <button type="button" data-testid="otp-submit">Verify</button>
-<script>
+</section><script>
   const EXPECTED = "123456";
   document.querySelector('[data-testid="otp-submit"]').addEventListener("click", () => {
     const value = document.querySelector('[data-testid="otp-input"]').value;

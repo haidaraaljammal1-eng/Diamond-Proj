@@ -1,18 +1,19 @@
+import type { AuthUser } from "src/lib/context/auth-context";
+import { hasPermission } from "src/lib/context/auth-context";
+import { PERMISSIONS } from "src/constants/permissions";
+import { assertTarsCompanyAccess, assignedCompanies } from "./tars-portal-company-access";
+import { readPortalSubmissionIntent } from "./portal-external-mutation";
+import { workerRecentlySeen } from "./worker-presence";
 import type { FastifyInstance } from "fastify";
 import type { TarsPortalJobKind } from "@prisma/client";
-import type { TarsOperationTypeKey } from "src/modules/integrations/tars/tars.constants";
+
 import { AppError } from "src/lib/errors/app-error";
 import { ErrorCode } from "src/constants/error-codes";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { createTarsIntegrationService } from "src/modules/integrations/tars/tars.service";
-import {
-  TARS_CONTRACT_INCLUDE,
-  mapCreateRentalInput,
-} from "src/modules/integrations/tars/tars.mapper";
-import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
-import { TARS_OFFICIAL_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
+import { TARS_CONTRACT_INCLUDE, mapCreateRentalInput } from "src/modules/integrations/tars/tars.mapper";
 
-const RETRYABLE_JOB = new Set(["FAILED", "WAITING_OTP", "WAITING_INPUT"]);
+import { TARS_OFFICIAL_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
 
 const OFFICIAL_KIND: Record<string, TarsPortalJobKind> = {
   CREATE_RENTAL: "CREATE_RENTAL",
@@ -25,7 +26,7 @@ const OFFICIAL_KIND: Record<string, TarsPortalJobKind> = {
 export function createTarsPortalContractAdminService(app: FastifyInstance) {
   const prisma = app.prisma;
   const integration = createTarsIntegrationService(app);
-  const orchestrator = createTarsWorkflowOrchestrator(app);
+
   const queue = createPortalJobQueue(prisma);
 
   async function loadContractCompany(contractId: string) {
@@ -57,6 +58,8 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
         attempt: true,
         errorCode: true,
         evidenceKey: true,
+        result: true,
+        companyId: true,
         operationId: true,
       },
     });
@@ -68,6 +71,8 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
     const operationDetails: Record<
       string,
       {
+        missing: string[];
+        workerSilent: boolean;
         portalJobId: string | null;
         status: string;
         attempt: number;
@@ -78,16 +83,24 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
     > = {};
     for (const [opType, key] of Object.entries(TARS_OFFICIAL_PROJECTION_KEYS)) {
       const job = latestByKind.get(opType);
+      const fields = (job?.result as { missing?: unknown } | null)?.missing;
       operationDetails[key] = {
+        missing:
+          job?.status === "WAITING_INPUT" && Array.isArray(fields)
+            ? fields
+                .filter((v): v is string => typeof v === "string" && /^[a-zA-Z.]{2,64}$/.test(v))
+                .slice(0, 40)
+            : [],
+        workerSilent: job?.status === "QUEUED" && !workerRecentlySeen(job.companyId),
         portalJobId: job?.id ?? null,
         status: job?.status ?? operations[key] ?? "NOT_STARTED",
         attempt: job?.attempt ?? 0,
         lastErrorCode: job?.errorCode ?? null,
         waitingFor:
           job?.status === "WAITING_OTP"
-            ? job.stage ?? "PORTAL_OTP"
+            ? (job.stage ?? "PORTAL_OTP")
             : job?.status === "WAITING_INPUT"
-              ? job.stage ?? "PORTAL_INPUT"
+              ? (job.stage ?? "PORTAL_INPUT")
               : null,
         evidenceKey: job?.evidenceKey ?? null,
       };
@@ -98,48 +111,76 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
   async function retryOperation(
     contractId: string,
     operationType: string,
-    idempotencyKey: string,
+    user: AuthUser,
+    input: { jobId: string; employeeName?: string },
   ) {
+    const company = await loadContractCompany(contractId);
+    await assertTarsCompanyAccess(prisma, user, company.companyId);
     const kind = OFFICIAL_KIND[operationType];
-    if (!kind) {
-      throw new AppError({
+    const conflict = () =>
+      new AppError({
         code: ErrorCode.VALIDATION_ERROR,
-        message: "Unsupported TARS operation retry",
-        statusCode: 400,
-      });
-    }
-  const job = await prisma.tarsPortalJob.findFirst({
-      where: { contractId, kind },
-      orderBy: { createdAt: "desc" },
-    });
-    if (!job || !RETRYABLE_JOB.has(job.status)) {
-      throw new AppError({
-        code: ErrorCode.VALIDATION_ERROR,
-        message: "Operation is not in a retryable state",
+        message: "Cannot resume this job",
         statusCode: 409,
       });
-    }
-    if (job.status === "WAITING_OTP" || job.status === "WAITING_INPUT") {
-      // Server-owned hydration: the worker never refetches Diamond state, so a
-      // retried CREATE_RENTAL job gets its typed payload rebuilt from current
-      // data (staff may have fixed whatever was missing) before requeueing.
-      let payloadPatch: Record<string, never> | { payload: object } = {};
-      if (kind === "CREATE_RENTAL") {
-        const row = await prisma.contract.findUnique({
-          where: { id: contractId },
-          include: TARS_CONTRACT_INCLUDE,
+    if (kind !== "CREATE_RENTAL") throw conflict();
+    return prisma.$transaction(
+      async (tx) => {
+        const job = await tx.tarsPortalJob.findFirst({
+          where: { contractId, companyId: company.companyId, kind, portal: "TARS" },
+          orderBy: { createdAt: "desc" },
         });
-        if (row) payloadPatch = { payload: mapCreateRentalInput(row) as unknown as object };
-      }
-      await prisma.tarsPortalJob.update({
-        where: { id: job.id },
-        data: { status: "QUEUED", availableAt: new Date(), errorCode: null, ...payloadPatch },
-      });
-      return { portalJobId: job.id, queued: true };
-    }
-    return orchestrator.executeOperation(contractId, operationType as TarsOperationTypeKey, {
-      idempotencyKey,
-    });
+        if (
+          !job ||
+          job.id !== input.jobId ||
+          job.status !== "WAITING_INPUT" ||
+          job.externalRentalDid ||
+          job.errorCode === "UNKNOWN_OUTCOME" ||
+          readPortalSubmissionIntent(job)
+        )
+          throw conflict();
+        let patch: { payload?: object } = {};
+        if (kind === "CREATE_RENTAL") {
+          const row = await tx.contract.findUniqueOrThrow({
+            where: { id: contractId, companyId: company.companyId },
+            include: TARS_CONTRACT_INCLUDE,
+          });
+          if (row.status !== "ACTIVE" || row.contractNumber !== job.contractNumber) throw conflict();
+          const employee = row.carOut?.performedBy;
+          if (input.employeeName) {
+            const missing = (job.result as { missing?: unknown } | null)?.missing;
+            if (!Array.isArray(missing) || !missing.includes("employeeTarsName")) throw conflict();
+            if (!hasPermission(user, PERMISSIONS.TARS_MANAGE) || !employee) throw AppError.forbidden();
+            const companies = assignedCompanies(employee.id);
+            if (companies.length !== 1 || companies[0] !== company.companyId) throw conflict();
+            if (
+              await tx.user.count({
+                where: {
+                  id: { not: employee.id },
+                  tarsEmployeeName: { equals: input.employeeName, mode: "insensitive" },
+                },
+              })
+            )
+              throw conflict();
+            const saved = await tx.user.updateMany({
+              where: { id: employee.id, status: "ACTIVE", tarsEmployeeName: employee.tarsEmployeeName },
+              data: { tarsEmployeeName: input.employeeName },
+            });
+            if (!saved.count) throw conflict();
+            employee.tarsEmployeeName = input.employeeName;
+          }
+          const payload = mapCreateRentalInput(row);
+          patch = { payload: payload as unknown as object };
+        }
+        const updated = await tx.tarsPortalJob.updateMany({
+          where: { id: job.id, updatedAt: job.updatedAt, status: "WAITING_INPUT", lockedBy: null },
+          data: { status: "QUEUED", stage: null, availableAt: new Date(), errorCode: null, ...patch },
+        });
+        if (!updated.count) throw conflict();
+        return { portalJobId: job.id, queued: true };
+      },
+      { isolationLevel: "Serializable" },
+    );
   }
 
   return {

@@ -20,7 +20,7 @@ export const report = z
   .object({
     workerId: instance,
     mode,
-    version: z.enum(["1.0.0-rc.1", "1.0.0-rc.2", "1.0.0-rc.3", "1.0.0-rc.4"]),
+    version: z.enum(["1.0.0-rc.1", "1.0.0-rc.2", "1.0.0-rc.3", "1.0.0-rc.4", "1.0.0-rc.5"]),
     browser: z.enum(["OK", "FAILED"]),
     ok: z.number().int().nonnegative(),
     failed: z.number().int().nonnegative(),
@@ -58,10 +58,7 @@ export function devicePolicy(request: FastifyRequest) {
     process.env.RUN_INTEGRATION === "true" &&
     process.env.TEST_DATABASE_URL === process.env.DATABASE_URL &&
     new URL(process.env.DATABASE_URL!).pathname === "/haidara_test";
-  if (
-    d.mode === "DEMO" &&
-    (!demo || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.ip))
-  )
+  if (d.mode === "DEMO" && (!demo || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.ip)))
     reject();
   return { ...d, workerId: id.data, poll: demo && portalGloballyEnabled() };
 }
@@ -105,6 +102,7 @@ export async function authorizeDevice(app: FastifyInstance, request: FastifyRequ
   });
   if (
     !job ||
+    job.portal !== "TARS" ||
     (body.attempt !== undefined && body.attempt !== job.attempt) ||
     (body.companyId !== undefined && body.companyId !== d.company) ||
     (body.portal !== undefined && body.portal !== job.portal) ||
@@ -119,8 +117,7 @@ export async function authorizeDevice(app: FastifyInstance, request: FastifyRequ
     }))
   )
     reject();
-  const pull =
-    job.kind === "PULL_SALIK" ? "SALIK" : job.kind === "PULL_FINES" ? "FINES" : null;
+  const pull = job.kind === "PULL_SALIK" ? "SALIK" : job.kind === "PULL_FINES" ? "FINES" : null;
   const mutation = [
     "CREATE_RENTAL",
     "UPDATE_RENTAL",
@@ -129,40 +126,25 @@ export async function authorizeDevice(app: FastifyInstance, request: FastifyRequ
     "CANCEL_RENTAL",
   ].includes(job.kind);
   if (!["EGRESS_CHECK", "LOGIN"].includes(job.kind) && !mutation && !pull) reject();
-  if (
-    ((mutation || job.kind === "PULL_FINES") && job.portal !== "TARS") ||
-    (job.kind === "PULL_SALIK" && job.portal !== "SALIK")
-  )
+  if (((mutation || job.kind === "PULL_FINES") && job.portal !== "TARS") || job.kind === "PULL_SALIK")
     reject();
   if (path === "complete" && mutation) {
-    const did = (body.result as { externalRentalDid?: unknown } | undefined)
-      ?.externalRentalDid;
+    const did = (body.result as { externalRentalDid?: unknown } | undefined)?.externalRentalDid;
     if (
       readPortalSubmissionIntent(job)?.phase !== job.kind.replace("_RENTAL", "") &&
-      !(
-        job.kind === "CREATE_RENTAL" &&
-        job.externalRentalDid &&
-        job.externalRentalDid === did
-      )
+      !(job.kind === "CREATE_RENTAL" && job.externalRentalDid && job.externalRentalDid === did)
     )
       reject();
   }
   if (["heartbeat", "complete", "fail", "evidence"].includes(path)) return;
   if (job.kind === "EGRESS_CHECK") reject();
   if (["portal-account", "session"].includes(path)) return;
-  if (job.kind === "LOGIN" || pull || job.kind === "CREATE_RENTAL") {
-    if (["jobs/mark-waiting-otp", "login-otp/wait", "login-otp/clear"].includes(path))
-      return;
-    if (
-      job.kind !== "CREATE_RENTAL" &&
-      ["portal-account/session-status", "account-secrets", "login-otp/notify"].includes(
-        path,
-      )
-    )
-      return;
+  if (job.kind === "LOGIN" || pull || mutation) {
+    if (["jobs/mark-waiting-otp", "login-otp/wait", "login-otp/clear"].includes(path)) return;
+    if (["portal-account/session-status", "account-secrets", "login-otp/notify"].includes(path)) return;
   }
-  if (path === "submission-intent" && mutation && body.phase + "_RENTAL" === job.kind)
-    return;
+  if (path === "submission-intent" && mutation && body.phase + "_RENTAL" === job.kind) return;
+  if (path === "jobs/document" && job.kind === "CREATE_RENTAL" && job.contractId) return;
   if (path === "jobs/pause-waiting-input" && job.kind === "CREATE_RENTAL") return;
   if (
     path === "contract-integration" &&

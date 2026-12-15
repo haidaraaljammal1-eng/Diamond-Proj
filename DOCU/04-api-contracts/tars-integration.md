@@ -1,5 +1,9 @@
 # TARS Integration Foundation (Official)
 
+## UAE portal pre-discovery • RC5
+
+Portal creation starts after completed Car-Out. The company login challenge belongs to authorized staff only. The renter never receives a TARS challenge in this workflow. The separate official API history and manual registration rules below remain intact. [Field map](../00-system-overview/uae-worker-rc5-mapping.md) and [offline evidence](../00-system-overview/uae-worker-rc5-evidence.md) describe scope, corrections and limits. No live permission is enabled.
+
 Backend foundation aligned with **official RTA/TARS documentation**. Diamond does **not** call live TARS APIs in production today: credentials and some staging semantics remain unverified. No endpoint, field name or success assumption is invented beyond what the official docs establish.
 
 Module: `APP/backend/src/modules/integrations/tars/`. Prisma: `APP/backend/prisma/schema/tars.prisma`.

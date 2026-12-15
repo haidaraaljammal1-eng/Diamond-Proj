@@ -1,9 +1,7 @@
 /**
  * Read-only TARS integration state for one Contract.
  *
- * Mirrors the Backend staff projection (`GET /contracts/:id/tars`). Diamond
- * never executes a TARS operation from the frontend, so there is no payload,
- * no command and no retry shape here — only what the employee is shown.
+ * Mirrors the Backend staff projection (`GET /contracts/:id/tars`). Only paused jobs may be resumed after correction.
  */
 
 import type { OperatingCompanyIdentity } from "@/modules/operating-companies";
@@ -39,6 +37,8 @@ export interface TarsOperationDetailDto {
   status: string;
   attempt: number;
   lastErrorCode: string | null;
+  missing?: string[];
+  workerSilent?: boolean;
   waitingFor: string | null;
   evidenceKey: string | null;
 }

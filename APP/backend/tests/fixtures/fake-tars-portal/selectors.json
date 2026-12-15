@@ -56,7 +56,7 @@
   "createPlateNumber": "[data-testid=createPlateNumber]",
   "createPlateCode": "[data-testid=createPlateCode]",
   "createMileageOut": "[data-testid=createMileageOut]",
-  "createContractPdfRef": "[data-testid=createContractPdfRef]",
+  "createRentalFile": "[data-testid=createRentalFile]",
   "createAddNewDriver": "[data-testid=createAddNewDriver]",
   "createRentalSubmit": "[data-testid=createRentalSubmit]",
   "rentalEndDate": "[data-testid=rentalEndDate]",

@@ -1,3 +1,4 @@
+import { fixtureDocuments } from "tests/fixtures/uae-documents";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -18,8 +19,7 @@ import {
 import { readCreateRentalJobPayload } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { seedFreshPortalEgress } from "tests/helpers/portal-egress-seed";
 
-const RUN =
-  process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
 
 if (!RUN) {
   test("tars car-out create rental skipped (RUN_INTEGRATION + TEST_DATABASE_URL)", {
@@ -43,6 +43,8 @@ if (!RUN) {
     "contracts.manage",
     "contracts.car_out",
     "contracts.activate",
+    "tars.operate",
+    "tars.manage",
   ];
   const CAR_OUT_ANGLES = ["FRONT", "REAR", "LEFT", "RIGHT"] as const;
 
@@ -84,8 +86,9 @@ if (!RUN) {
       prisma = app.prisma;
 
       companyIdNum = await resolveCompanyId(prisma, "UNIQUE");
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(prisma);
+      const accounts = (
+        await import("src/modules/integrations/tars-portal/portal-account.service")
+      ).createPortalAccountService(prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
       await seedFreshPortalEgress(prisma, companyIdNum, "TARS", workerId);
       await accounts.saveSession(companyIdNum, "TARS", JSON.stringify({ cookies: [], origins: [] }));
@@ -124,6 +127,7 @@ if (!RUN) {
         },
       });
       adminUserId = user.id;
+      process.env.TARS_OPERATOR_COMPANIES = JSON.stringify({ [user.id]: [companyIdNum] });
       await prisma.userRole.upsert({
         where: { userId_roleId: { userId: user.id, roleId: role.id } },
         update: {},
@@ -167,7 +171,7 @@ if (!RUN) {
         payload: {
           companyId: companyIdNum,
           vehicleName: `TCO-${run}`,
-          plateNumber: `TCO ${run}`.slice(0, 20),
+          plateNumber: "TCO 55211",
           dailyRate: 350,
         },
       });
@@ -177,7 +181,7 @@ if (!RUN) {
       const customer = await prisma.customer.create({
         data: {
           name: `TCO Renter ${run}`,
-          mobile: `+9715${run.slice(-7)}`,
+          mobile: "+971500000001",
           nationality: "IN",
           address: "12 Marina Walk",
         },
@@ -259,6 +263,8 @@ if (!RUN) {
         },
       });
 
+      await prisma.officialContractReviewDraft.create({ data: { contractId, plateCode: "A" } });
+      await fixtureDocuments(app, companyIdNum, contractId);
       // Sign/pay must NOT have triggered anything TARS-related.
       assert.equal(
         await prisma.tarsPortalJob.count({ where: { contractId, kind: "CREATE_RENTAL" } }),
@@ -315,11 +321,11 @@ if (!RUN) {
       assert.equal(payload.customer.passportNumber, "P7654321");
       assert.equal(payload.customer.licenseNumber, "DL-TCO-1");
       assert.equal(payload.customer.mobile, customer.mobile);
-      assert.equal(payload.vehicle.plateNumber, `TCO ${run}`.slice(0, 20));
+      assert.equal(payload.vehicle.plateNumber, "TCO 55211");
       assert.equal(payload.fuelOutEighths, 6); // 3/4 on the x/8 slider
       assert.equal(payload.mileageOut, 12345);
       assert.equal(payload.employeeTarsName, "Omar Staff");
-      assert.equal(payload.contractPdf.path, `/contracts/${contractId}/pdf`);
+      assert.equal(payload.contractPdf.contractNumber, payload.contract.contractNumber);
 
       const contract = await prisma.contract.findUniqueOrThrow({ where: { id: contractId } });
       assert.ok(contract.activatedAt);
@@ -338,6 +344,35 @@ if (!RUN) {
         1,
       );
 
+      // Simulate an employee mapping removed after handover. Fix it through
+      // the protected route and verify that the very same job resumes once.
+      await prisma.user.update({ where: { id: adminUserId }, data: { tarsEmployeeName: null } });
+      await prisma.tarsPortalJob.update({
+        where: { id: job.id },
+        data: {
+          status: "WAITING_INPUT",
+          stage: "MISSING_INPUT",
+          result: { missing: ["employeeTarsName"] },
+        },
+      });
+      const resume = () =>
+        app.inject({
+          method: "POST",
+          url: "/contracts/" + contractId + "/tars/operations/CREATE_RENTAL/retry",
+          headers: { ...auth(), "idempotency-key": crypto.randomUUID() },
+          payload: { jobId: job.id, employeeName: "Omar Staff" },
+        });
+      process.env.TARS_OPERATOR_COMPANIES = JSON.stringify({ [adminUserId]: [companyIdNum + 100] });
+      assert.equal((await resume()).statusCode, 403);
+      process.env.TARS_OPERATOR_COMPANIES = JSON.stringify({ [adminUserId]: [companyIdNum] });
+      const resumed = await resume();
+      assert.equal(resumed.statusCode, 200, resumed.body);
+      assert.equal(resumed.json().data.portalJobId, job.id);
+      assert.equal((await resume()).statusCode, 409);
+      assert.equal(
+        (await prisma.user.findUniqueOrThrow({ where: { id: adminUserId } })).tarsEmployeeName,
+        "Omar Staff",
+      );
       // The worker runs the single-wizard flow against the fake portal.
       const runner = createWorkerRunner({
         transport: createDbWorkerTransport(app),
@@ -349,7 +384,7 @@ if (!RUN) {
       assert.equal(await runner.runOnce(), true);
 
       const finished = await prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
-      assert.equal(finished.status, "SUCCEEDED");
+      assert.equal(finished.status, "SUCCEEDED", finished.errorCode ?? finished.status);
       const result = finished.result as {
         externalRentalDid?: string;
         externalReference?: string;

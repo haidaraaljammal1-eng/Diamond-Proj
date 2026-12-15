@@ -1,3 +1,7 @@
+# RC5 scope
+
+Synthetic TARS only. Consult the separate RC5 evidence report for actual runs. Prior results below are historical. Reboot and pre-login execution remain deferred.
+
 # RC4 acceptance scope
 
 RC4 includes the corrected Config.ps1 writer. Windows PowerShell 5.1 can serialize Get-Content provider properties around the device UUID. Reading and trimming the file directly keeps the validated ID a JSON string. Require a strict identity match on save and on the next authenticated heartbeat. The installer and dashboard share the corrected writer.

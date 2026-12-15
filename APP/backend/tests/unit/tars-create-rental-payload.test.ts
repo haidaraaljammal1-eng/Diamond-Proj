@@ -42,8 +42,8 @@ function basePayload(): TarsCreateRentalPayload {
     agreement: { startAt: "2026-12-12T09:00:00.000Z", endAt: "2026-12-14T09:00:00.000Z" },
     fuelOutEighths: 6,
     mileageOut: 100,
-    contractPdf: { path: "/contracts/c-1/pdf", contractNumber: "DE-1" },
-    employeeTarsName: null,
+    contractPdf: { contractNumber: "DE-1" },
+    employeeTarsName: "Omar Staff",
     missing: [],
   };
 }
@@ -109,7 +109,7 @@ describe("missing-field computation", () => {
     p.customer.passportExpiryDate = null;
     p.customer.passportIssuer = null;
     p.customer.emiratesId = null;
-    assert.deepEqual(createRentalMissingFields(p), ["customer.emiratesId"]);
+    assert.deepEqual(createRentalMissingFields(p), ["customer.emiratesId", "categoryPolicy"]);
   });
 
   test("agreement start (activatedAt) and fuel are required", () => {
@@ -119,10 +119,10 @@ describe("missing-field computation", () => {
     assert.deepEqual(createRentalMissingFields(p), ["agreement.startAt", "fuelOutEighths"]);
   });
 
-  test("employee TARS name is optional (staff pick fallback)", () => {
+  test("employee TARS name is required", () => {
     const p = basePayload();
     p.employeeTarsName = null;
-    assert.deepEqual(createRentalMissingFields(p), []);
+    assert.deepEqual(createRentalMissingFields(p), ["employeeTarsName"]);
   });
 });
 

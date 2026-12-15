@@ -77,11 +77,9 @@ export interface TarsCreateRentalPayload {
   /** Car-Out fuel reading mapped to the portal's x/8 slider (0-8). */
   fuelOutEighths: number | null;
   mileageOut: number | null;
-  contractPdf: { path: string; contractNumber: string };
-  /**
-   * Employee name as registered on the TARS portal (User.tarsEmployeeName).
-   * Null means the portal field is left for staff to pick.
-   */
+  contractPdf: { contractNumber: string };
+  additionalDriver?: { name: string | null; nationality: string | null; license: string | null };
+  employeeUserId?: number;
   employeeTarsName: string | null;
   /** Precise list of required fields that could not be hydrated. */
   missing: string[];
@@ -161,11 +159,17 @@ function blank(value: unknown): boolean {
 /**
  * Required fields for the single create wizard. Passport details are required
  * for tourists only; an Emirates ID is required for residents (it is also what
- * classifies them). The employee TARS name is optional: the portal field is
- * left for staff to pick when Diamond has no mapping.
+ * classifies them). Unknown category requirements block execution.
  */
 export function createRentalMissingFields(payload: TarsCreateRentalPayload): string[] {
   const required: Array<[string, unknown]> = [
+    ["contract.contractNumber", payload.contract.contractNumber],
+    ["employeeTarsName", payload.employeeTarsName],
+    ["customer.nationality", payload.customer.nationality],
+    ["customer.address", payload.customer.address],
+    ["customer.licensePlaceOfIssue", payload.customer.licensePlaceOfIssue],
+    ["agreement.endAt", payload.agreement.endAt],
+    ["vehicle.plateCode", payload.vehicle.plateCode],
     ["customer.firstName", payload.customer.firstName],
     ["customer.lastName", payload.customer.lastName],
     ["customer.gender", payload.customer.gender],
@@ -179,6 +183,7 @@ export function createRentalMissingFields(payload: TarsCreateRentalPayload): str
   ];
   if (payload.customer.category === "TOURIST") {
     required.push(
+      ["customer.passportIssueDate", payload.customer.passportIssueDate],
       ["customer.passportNumber", payload.customer.passportNumber],
       ["customer.passportExpiryDate", payload.customer.passportExpiryDate],
       ["customer.passportIssuer", payload.customer.passportIssuer],
@@ -187,7 +192,22 @@ export function createRentalMissingFields(payload: TarsCreateRentalPayload): str
   if (payload.customer.category === "RESIDENT") {
     required.push(["customer.emiratesId", payload.customer.emiratesId]);
   }
-  return required.filter(([, value]) => blank(value)).map(([field]) => field);
+  const missing = required.filter(([, value]) => blank(value)).map(([field]) => field);
+  if (payload.customer.category !== "TOURIST") missing.push("categoryPolicy");
+  const d = payload.additionalDriver;
+  if (d && (!d.name?.trim() || !d.nationality?.trim() || !d.license?.trim()))
+    missing.push("additionalDriver");
+  const fuel = payload.fuelOutEighths;
+  if (fuel !== null && (!Number.isInteger(fuel) || fuel < 1 || fuel > 8))
+    missing.push("fuelOutEighths");
+  if (payload.customer.mobile && !uaeMobile(payload.customer.mobile)) missing.push("customer.mobile");
+  const { startAt, endAt } = payload.agreement;
+  if (startAt && endAt && !(Date.parse(endAt) > Date.parse(startAt))) missing.push("agreement.endAt");
+  return [...new Set(missing)];
+}
+export function uaeMobile(input: string) {
+  const clean = input.replace(/[()\s-]/g, "");
+  return /^(?:\+971|00971|971|0)?(5\d{8})$/.exec(clean)?.[1] ?? null;
 }
 
 /** Parses a stored portal-job payload back into the typed shape (null when foreign). */
@@ -209,6 +229,9 @@ export function readCreateRentalJobPayload(raw: unknown): TarsCreateRentalPayloa
   const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
   const num = (value: unknown): number | null => (typeof value === "number" ? value : null);
   const category = customer.category;
+  if (!["TOURIST", "RESIDENT", "GCC"].includes(String(category)) || typeof category !== "string")
+    return null;
+  const d = row.additionalDriver as Record<string, unknown> | undefined;
   const missing = Array.isArray(row.missing) ? row.missing.filter((m) => typeof m === "string") : [];
   return {
     schema: CREATE_RENTAL_PAYLOAD_SCHEMA,
@@ -223,10 +246,7 @@ export function readCreateRentalJobPayload(raw: unknown): TarsCreateRentalPayloa
       gender: str(customer.gender),
       dateOfBirth: str(customer.dateOfBirth),
       nationality: str(customer.nationality),
-      category:
-        category === "TOURIST" || category === "RESIDENT" || category === "GCC"
-          ? category
-          : "TOURIST",
+      category: category as TarsRenterCategory,
       mobile: str(customer.mobile),
       address: str(customer.address),
       city: str(customer.city),
@@ -247,12 +267,21 @@ export function readCreateRentalJobPayload(raw: unknown): TarsCreateRentalPayloa
     fuelOutEighths: num(row.fuelOutEighths),
     mileageOut: num(row.mileageOut),
     contractPdf: {
-      path: typeof contractPdf.path === "string" ? contractPdf.path : "",
       contractNumber:
         typeof contractPdf.contractNumber === "string"
           ? contractPdf.contractNumber
           : contract.contractNumber,
     },
+    ...(d
+      ? {
+          additionalDriver: {
+            name: str(d.name),
+            nationality: str(d.nationality),
+            license: str(d.license),
+          },
+        }
+      : {}),
+    ...(typeof row.employeeUserId === "number" ? { employeeUserId: row.employeeUserId } : {}),
     employeeTarsName: str(row.employeeTarsName),
     missing: missing as string[],
   };

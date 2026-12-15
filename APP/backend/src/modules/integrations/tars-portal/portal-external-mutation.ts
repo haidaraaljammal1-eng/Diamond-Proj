@@ -44,12 +44,30 @@ export async function persistPortalSubmissionIntent(
 ): Promise<void> {
   const job = await db.tarsPortalJob.findUnique({
     where: { id: jobId },
-    select: { payload: true, updatedAt: true, companyId:true, portal:true, lockedBy:true, kind:true },
+    select: {
+      payload: true,
+      updatedAt: true,
+      companyId: true,
+      portal: true,
+      lockedBy: true,
+      kind: true,
+    },
   });
-  if (!job || readPortalSubmissionIntent(job)?.phase === intent.phase) throw new Error("Missing or previously armed job");
-  if (!portalGloballyEnabled() || job.lockedBy !== workerId || job.kind !== intent.phase+"_RENTAL" ||
-      !await db.tarsPortalAccount.findFirst({where:{companyId:job.companyId,portal:job.portal,
-        enabled:true,leaseOwner:workerId,leaseExpiresAt:{gt:new Date()}}})) {
+  if (!job || readPortalSubmissionIntent(job)) throw new Error("Missing or previously armed job");
+  if (
+    !portalGloballyEnabled() ||
+    job.lockedBy !== workerId ||
+    job.kind !== intent.phase + "_RENTAL" ||
+    !(await db.tarsPortalAccount.findFirst({
+      where: {
+        companyId: job.companyId,
+        portal: job.portal,
+        enabled: true,
+        leaseOwner: workerId,
+        leaseExpiresAt: { gt: new Date() },
+      },
+    }))
+  ) {
     throw new Error("Portal disabled or lease invalid");
   }
   const payload =
@@ -65,7 +83,13 @@ export async function persistPortalSubmissionIntent(
     } satisfies PortalSubmissionIntent,
   };
   await db.tarsPortalJob.update({
-    where: { id: jobId, updatedAt: job.updatedAt, lockedBy:workerId, status:{in:["RUNNING","WAITING_OTP"]}, heartbeatAt:{gt:new Date(Date.now()-PORTAL_JOB_STALE_MS)} },
+    where: {
+      id: jobId,
+      updatedAt: job.updatedAt,
+      lockedBy: workerId,
+      status: { in: ["RUNNING", "WAITING_OTP"] },
+      heartbeatAt: { gt: new Date(Date.now() - PORTAL_JOB_STALE_MS) },
+    },
     data: { payload: next },
   });
 }
@@ -86,13 +110,7 @@ export function readPortalSubmissionIntent(
   };
 }
 
-const MUTATION_PHASES = new Set([
-  "CREATE",
-  "UPDATE",
-  "RETURN",
-  "SETTLE",
-  "CANCEL",
-]);
+const MUTATION_PHASES = new Set(["CREATE", "UPDATE", "RETURN", "SETTLE", "CANCEL"]);
 
 export async function armExternalMutation(
   ctx: {
@@ -113,11 +131,8 @@ export async function armExternalMutation(
   if (!MUTATION_PHASES.has(phase)) {
     throw new Error(`unsupported mutation phase ${phase}`);
   }
-  // Submission intent is phase-scoped: a prior intent only blocks re-arming
-  // the same mutation phase, so a job whose submit response was lost fails
-  // closed (UNKNOWN_OUTCOME) instead of double-submitting to the portal.
-  const priorIntent = readPortalSubmissionIntent(job);
-  if (priorIntent && priorIntent.phase === phase) return PORTAL_UNKNOWN_OUTCOME;
+  // Any prior intent for this job requires reconciliation before another attempt.
+  if (readPortalSubmissionIntent(job)) return PORTAL_UNKNOWN_OUTCOME;
   if (ctx.prisma) {
     await persistPortalSubmissionIntent(ctx.prisma, job.id, ctx.workerId, { phase, contractNumber });
   } else {

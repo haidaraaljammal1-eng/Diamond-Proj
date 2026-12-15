@@ -6,9 +6,11 @@ import {
   fetchJson,
   setServiceCredential,
 } from "./transport/http.transport";
-import { shutdownBrowserContexts } from "./browser/context-manager";
-import { createWorkerRunner } from "./runner";
-import { readPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
+declare const DIAMOND_DISCOVERY_ONLY: boolean;
+const synthetic =
+  typeof DIAMOND_DISCOVERY_ONLY !== "undefined" && DIAMOND_DISCOVERY_ONLY
+    ? null
+    : (require("./windows-synthetic") as typeof import("./windows-synthetic"));
 import type { TarsPortalJob } from "@prisma/client";
 
 const allowed = {
@@ -22,7 +24,7 @@ const allowed = {
     "CANCEL_RENTAL",
     "PULL_FINES",
   ],
-  SALIK: ["EGRESS_CHECK", "LOGIN", "PULL_SALIK"],
+  SALIK: [] as string[],
 };
 export async function run(
   device: string,
@@ -32,6 +34,7 @@ export async function run(
   signal: AbortSignal,
   probe: () => Promise<void>,
 ) {
+  if (!synthetic && mode !== "DISCOVERY") throw Error("DISCOVERY_ONLY");
   setServiceCredential(key);
   const workerId = process.env.DIAMOND_INSTANCE!;
   const http = createHttpWorkerTransport();
@@ -39,7 +42,7 @@ export async function run(
     device,
     mode,
     workerId,
-    version: "1.0.0-rc.4",
+    version: "1.0.0-rc.5",
     connectivity: "STARTING",
     lastHeartbeat: "",
     browser: "PENDING",
@@ -70,6 +73,7 @@ export async function run(
   }
   async function execute(job: TarsPortalJob, company: number) {
     if (
+      !synthetic ||
       mode !== "DEMO" ||
       !Number.isSafeInteger(company) ||
       job.companyId !== company ||
@@ -104,10 +108,11 @@ export async function run(
         status.session = portal + " " + patch.sessionStatus;
         await save();
       },
-      async markWaitingOtp(id, owner, stage) {
-        await http.markWaitingOtp!(id, owner, stage);
-        status.job = stage === "RENTER_OTP" ? "RENTER_OTP" : "STAFF_OTP";
+      async markWaitingOtp(id, owner, destination) {
+        const pending = await http.markWaitingOtp!(id, owner, destination);
+        status.job = "STAFF_OTP";
         await save();
+        return pending;
       },
       async complete(input) {
         acknowledged = await http.complete(input);
@@ -119,7 +124,7 @@ export async function run(
       },
       async fail(input) {
         const uncertain =
-          !!readPortalSubmissionIntent(job) || input.errorCode === "UNKNOWN_OUTCOME";
+          !!synthetic?.readPortalSubmissionIntent(job) || input.errorCode === "UNKNOWN_OUTCOME";
         acknowledged = await http.fail(
           uncertain ? { ...input, errorCode: "UNKNOWN_OUTCOME", retry: false } : input,
         );
@@ -138,21 +143,21 @@ export async function run(
       },
     };
     try {
-      await createWorkerRunner({ transport, workerId }).processJob(job);
+      await synthetic.createWorkerRunner({ transport, workerId }).processJob(job);
     } finally {
       if (!acknowledged) {
         status.error = "ACK_MISSING";
-        if (readPortalSubmissionIntent(job)) status.uncertain++;
+        if (synthetic?.readPortalSubmissionIntent(job)) status.uncertain++;
       }
       bindHttpJob();
       status.job = "IDLE";
-      await shutdownBrowserContexts();
+      await synthetic?.shutdownBrowserContexts();
       await save();
     }
   }
   let failures = 0,
     checked = 0;
-  signal.addEventListener("abort", () => void shutdownBrowserContexts(), { once: true });
+  signal.addEventListener("abort", () => void synthetic?.shutdownBrowserContexts(), { once: true });
   while (!signal.aborted) {
     if (status.browser !== "OK" || Date.now() - checked > 300000) {
       try {
@@ -187,6 +192,7 @@ export async function run(
       status.lastHeartbeat = new Date().toISOString();
       if (["AUTH_DENIED", "API_UNAVAILABLE"].includes(status.error)) status.error = "";
       if (
+        synthetic &&
         mode === "DEMO" &&
         data.poll === true &&
         status.browser === "OK" &&
@@ -203,9 +209,7 @@ export async function run(
     } else {
       failures++;
       status.connectivity = "OFFLINE";
-      status.error = [401, 403].includes(result.status)
-        ? "AUTH_DENIED"
-        : "API_UNAVAILABLE";
+      status.error = [401, 403].includes(result.status) ? "AUTH_DENIED" : "API_UNAVAILABLE";
     }
     await save();
     await sleep(
@@ -216,5 +220,5 @@ export async function run(
       { signal },
     ).catch(() => {});
   }
-  await shutdownBrowserContexts();
+  await synthetic?.shutdownBrowserContexts();
 }

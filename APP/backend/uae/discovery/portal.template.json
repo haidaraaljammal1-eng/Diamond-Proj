@@ -1,0 +1,143 @@
+{
+  "trusted": {
+    "portalOrigin": "",
+    "identityProviderOrigin": ""
+  },
+  "paths": {
+    "login": "",
+    "challenge": "",
+    "dashboard": "",
+    "agency": "",
+    "create": "",
+    "agreementLookup": "",
+    "update": "",
+    "return": "",
+    "settle": "",
+    "cancel": "",
+    "fines": ""
+  },
+  "authentication": {
+    "username": "",
+    "password": "",
+    "continue": "",
+    "sms": "",
+    "email": "",
+    "maskedSuffix": "",
+    "send": "",
+    "otp": "",
+    "verify": "",
+    "authenticated": "",
+    "expired": "",
+    "invalid": "",
+    "locked": "",
+    "rateLimit": "",
+    "humanRequired": "",
+    "agency": "",
+    "challengeSeconds": null
+  },
+  "wizard": {
+    "vehicleOptions": "",
+    "registered": "",
+    "available": "",
+    "customerCategory": "",
+    "passportSplit": "",
+    "licenseSplit": "",
+    "employeeOptions": "",
+    "driverRows": "",
+    "summary": "",
+    "declaration": "",
+    "submit": ""
+  },
+  "uploads": {
+    "contract": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    },
+    "passport": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    },
+    "license": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    },
+    "identity": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    },
+    "driverIdentity": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    },
+    "driverLicense": {
+      "input": "",
+      "accepted": "",
+      "maxBytes": null,
+      "confirmation": "",
+      "rejection": ""
+    }
+  },
+  "confirmation": {
+    "agreement": "",
+    "company": "",
+    "active": "",
+    "rentalDid": "",
+    "receipt": "",
+    "rejected": "",
+    "exactLookup": "",
+    "zeroResults": "",
+    "multipleResults": ""
+  },
+  "operations": {
+    "update": {
+      "entry": "",
+      "confirmation": "",
+      "success": "",
+      "failure": "",
+      "reconciliation": ""
+    },
+    "return": {
+      "entry": "",
+      "confirmation": "",
+      "success": "",
+      "failure": "",
+      "reconciliation": ""
+    },
+    "settle": {
+      "entry": "",
+      "confirmation": "",
+      "success": "",
+      "failure": "",
+      "reconciliation": ""
+    },
+    "cancel": {
+      "entry": "",
+      "confirmation": "",
+      "success": "",
+      "failure": "",
+      "reconciliation": ""
+    },
+    "fines": {
+      "entry": "",
+      "confirmation": "",
+      "success": "",
+      "failure": "",
+      "reconciliation": ""
+    }
+  }
+}

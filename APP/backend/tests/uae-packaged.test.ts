@@ -1,3 +1,4 @@
+import { fixtureDocuments } from "tests/fixtures/uae-documents";
 import { env } from "src/config/env";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +15,10 @@ import { buildWorkerDbApp } from "src/tars-worker/transport/db.transport";
 import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
-import { storeStaffLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
+import {
+  currentChallenge,
+  storeStaffLoginOtp,
+} from "src/modules/integrations/tars-portal/portal-login-otp";
 import { typedPayload } from "tests/fixtures/uae-create";
 import type { TarsPortalJobKind } from "@prisma/client";
 
@@ -26,7 +30,7 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
   delete process.env.TARS_LEGACY_FIXTURES;
   process.env.TARS_UAE_SYNTHETIC = "true";
   const root = path.resolve(
-    process.env.DIAMOND_TEST_PAYLOAD ?? "../../../Diamond-UAE-Worker-1.0.0-rc.4/payload",
+    process.env.DIAMOND_TEST_PAYLOAD ?? "../../../Diamond-UAE-Worker-1.0.0-rc.5/payload",
   );
   const scm = process.env.DIAMOND_TEST_SCM === "true";
   const home = scm
@@ -38,21 +42,19 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
       "SCM acceptance requires a fresh staged install",
     );
   } else mkdirSync(path.join(home, "state"));
-  const device = scm
-      ? readFileSync(path.join(home, "device.txt"), "utf8").trim()
-      : randomUUID(),
+  const device = scm ? readFileSync(path.join(home, "device.txt"), "utf8").trim() : randomUUID(),
     prefix = "cxk_" + randomBytes(4).toString("hex"),
     key = prefix + "." + randomBytes(24).toString("hex");
 
   const app = await buildWorkerDbApp(),
     db = app.prisma;
   const portal = await startFakeTarsPortal(18787);
+  const ui = process.env.DIAMOND_STAFF_BROWSER === "true" && !scm;
+  let staff: Awaited<ReturnType<typeof import("./fixtures/uae-staff-ui").staffBrowser>> | undefined;
   let child: ReturnType<typeof spawn> | undefined;
   try {
     const company = await companyId(db, "ELITE");
-    process.env.TARS_UAE_DEVICES = JSON.stringify([
-      { device, prefix, company, mode: "DEMO" },
-    ]);
+    process.env.TARS_UAE_DEVICES = JSON.stringify([{ device, prefix, company, mode: "DEMO" }]);
     await db.apiKey.create({
       data: {
         name: "synthetic-" + prefix,
@@ -64,14 +66,15 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
     });
     const accounts = createPortalAccountService(db),
       queue = createPortalJobQueue(db);
-    for (const kind of ["TARS", "SALIK"] as const) {
+    for (const kind of ["TARS"] as const) {
       await accounts.upsertAccount(company, kind, { enabled: true, dryRun: false });
       await accounts.setCredentials(company, kind, {
         username: "synthetic",
         password: "synthetic",
       });
     }
-    const url = await app.listen({ port: 0, host: "127.0.0.1" });
+    const url = await app.listen({ port: ui ? 56961 : 0, host: "127.0.0.1" });
+    if (ui) staff = await (await import("./fixtures/uae-staff-ui")).staffBrowser(db, company);
     execFileSync(
       "powershell.exe",
       [
@@ -108,13 +111,14 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
     async function run(
       kind: TarsPortalJobKind,
       channel: "TARS" | "SALIK" = "TARS",
-      renter = false,
+
       uncertain = false,
     ) {
       const create = kind === "CREATE_RENTAL";
       const id = randomUUID();
       const payload = create
         ? typedPayload({
+            additionalDriver: { name: "Test Driver", nationality: "Test", license: "SYN-2" },
             company: { companyId: company, companyCode: "ELITE" },
             contract: { contractId: id, contractNumber: "P8-TEST" },
           })
@@ -126,6 +130,7 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
             rangeFrom: "2026-06-15T00:00:00Z",
             rangeTo: "2026-06-16T00:00:00Z",
           };
+      if (create) await fixtureDocuments(app, company, id);
       const job = await queue.enqueue({
         companyId: company,
         portal: channel,
@@ -133,7 +138,7 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
         dedupeKey: "uae-demo:" + id,
         contractId: create ? id : null,
         contractNumber: "P8-TEST",
-        stage: renter ? "RENTER_OTP" : null,
+        stage: null,
         maxAttempts: 1,
         payload: {
           ...payload,
@@ -155,34 +160,23 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
         if (child) assert.equal(child.exitCode, null, "Host exited");
         const row = await db.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
         const account = await accounts.getAccount(company, channel);
-        if (
-          !sent &&
-          (row.status === "WAITING_OTP" || account?.sessionStatus === "WAITING_OTP")
-        ) {
-          await storeStaffLoginOtp(db, company, channel, renter ? "654321" : "123456");
+        if (!sent && (row.status === "WAITING_OTP" || account?.sessionStatus === "WAITING_OTP")) {
+          assert.equal(create, false);
+          const challenge = await currentChallenge(db, company, channel);
+          assert.ok(challenge);
+          if (staff) await staff.submit();
+          else await storeStaffLoginOtp(db, company, channel, "123456", challenge.challengeId);
           sent = true;
         }
         if (!["QUEUED", "RUNNING", "WAITING_OTP"].includes(row.status)) {
-          console.log(
-            "CASE",
-            kind,
-            channel,
-            row.status,
-            row.errorCode ?? "OK",
-            sent ? "OTP" : "",
-          );
+          console.log("CASE", kind, channel, row.status, row.errorCode ?? "OK", sent ? "OTP" : "");
           assert.equal(row.status, uncertain ? "FAILED" : "SUCCEEDED");
           if (uncertain) assert.equal(row.errorCode, "UNKNOWN_OUTCOME");
-          if (renter) assert.ok(sent);
+          if (create) assert.equal(sent, false);
           if (kind === "EGRESS_CHECK") {
             assert.ok(row.evidenceKey);
             const html = readFileSync(
-              path.join(
-                env.FILE_STORAGE_DIR,
-                "tars-evidence",
-                row.evidenceKey,
-                "page.html",
-              ),
+              path.join(env.FILE_STORAGE_DIR, "tars-evidence", row.evidenceKey, "page.html"),
               "utf8",
             );
             assert.match(html, /^<p>Synthetic checkpoint [a-z/]+<\/p>$/);
@@ -196,57 +190,37 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
     await run("EGRESS_CHECK");
     await run("LOGIN");
     assert.equal((await run("LOGIN")).reused, true);
-    assert.equal(
-      (await run("CREATE_RENTAL", "TARS", true)).externalRentalDid,
-      "did-fake-P8-TEST",
-    );
-    for (const op of [
-      "UPDATE_RENTAL",
-      "RETURN_RENTAL",
-      "SETTLE_RENTAL",
-      "CANCEL_RENTAL",
-    ] as const)
+    assert.equal((await run("CREATE_RENTAL", "TARS")).externalRentalDid, "did-fake-P8-TEST");
+    for (const op of ["UPDATE_RENTAL", "RETURN_RENTAL", "SETTLE_RENTAL", "CANCEL_RENTAL"] as const)
       await run(op);
     const fines = await run("PULL_FINES");
     assert.ok(Number(fines.created ?? 0) + Number(fines.duplicated ?? 0) > 0);
-    await run("EGRESS_CHECK", "SALIK");
-    const salik = await run("PULL_SALIK", "SALIK");
-    assert.ok(Number(salik.created ?? 0) + Number(salik.duplicated ?? 0) > 0);
-    await run("UPDATE_RENTAL", "TARS", false, true);
+    await run("UPDATE_RENTAL", "TARS", true);
     await sleep(750);
     assert.equal(health().uncertain, 1);
-    assert.equal(health().ok, 11);
+    assert.equal(health().ok, 9);
     assert.ok(!readFileSync(file, "utf8").includes(key));
     if (child) {
       child.stdin!.end();
       assert.equal((await exit!)[0], 0);
     } else {
-      const acceptance=spawn(
+      const acceptance = spawn(
         "powershell.exe",
-        [
-          "-NoProfile",
-          "-File",
-          path.join(root, "Acceptance.ps1"),
-          "-RestartCheck",
-          "-CrashCheck",
-        ],
+        ["-NoProfile", "-File", path.join(root, "Acceptance.ps1"), "-RestartCheck", "-CrashCheck"],
         { stdio: "inherit" },
       );
       // Keep the API event loop responsive while the SCM checks poll it.
-      assert.equal((await once(acceptance,"exit"))[0],0);
+      assert.equal((await once(acceptance, "exit"))[0], 0);
     }
   } finally {
     if (scm)
-      execFileSync("powershell.exe", [
-        "-NoProfile",
-        "-Command",
-        "Stop-Service DiamondUAEWorker",
-      ]);
+      execFileSync("powershell.exe", ["-NoProfile", "-Command", "Stop-Service DiamondUAEWorker"]);
     child?.stdin?.end();
     if (child && child.exitCode === null) {
       await sleep(1500);
       if (child.exitCode === null) child.kill();
     }
+    await staff?.close();
     await portal.close();
     await app.close();
   }

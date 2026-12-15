@@ -5,13 +5,15 @@ import type { ApiRequestError } from "@/infrastructure/api/errors";
 import { useContractTarsStore } from "../stores/contract-tars.store";
 import type { ContractTarsLoadStatus } from "../stores/contract-tars.store";
 import type { ContractTarsStateDto } from "../types/tars.types";
-import { openContractTarsStream } from "../api/tars.api";
+import type { TarsOfficialOperationKey } from "../types/tars.types";
+import { retryContractTarsOperation, openContractTarsStream } from "../api/tars.api";
 import { contractTarsNeedsActivePolling } from "../utils/tars-polling";
 
 export interface UseContractTarsResult {
   tars: ContractTarsStateDto | null;
   status: ContractTarsLoadStatus;
   error: ApiRequestError | null;
+  resume: (key: TarsOfficialOperationKey, employeeName?: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -47,6 +49,12 @@ export function useContractTars(contractId: string | null): UseContractTarsResul
     tars: isCurrent ? state : null,
     status: isCurrent ? status : "loading",
     error: isCurrent ? error : null,
+    async resume(key, employeeName) {
+      const jobId = state?.operationDetails?.[key]?.portalJobId;
+      if (!isCurrent || !contractId || !jobId) throw Error("STALE_JOB");
+      await retryContractTarsOperation(contractId, key, jobId, employeeName);
+      await refresh();
+    },
     refresh,
   };
 }

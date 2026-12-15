@@ -15,6 +15,7 @@ function Save-WorkerConfig([string]$url,[string]$mode,[SecureString]$secret){
 
   if($url -notmatch '^https://[a-z0-9.-]+(:[0-9]+)?/api/v1/tars-worker$|^http://127\.0\.0\.1:[0-9]+/api/v1/tars-worker$'){throw 'Invalid URL'}
 
+  if((Test-Path -LiteralPath "$PSScriptRoot\discovery-only") -and ($mode -cne 'DISCOVERY' -or !$url.StartsWith('https://'))){throw 'HTTPS discovery only'}
   if($mode -cnotin 'DISCOVERY','LIVE_READ_ONLY','DEMO'){throw 'Mode unavailable'}
   if($mode -eq 'DEMO' -and !$url.StartsWith('http://127.0.0.1:')){throw 'Use isolated local test backend'}
 

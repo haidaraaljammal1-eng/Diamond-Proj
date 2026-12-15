@@ -5,6 +5,7 @@ export interface LoginOtpSource {
   waitForCode(input: {
     companyId: number;
     portal: TarsPortalKind;
+    binding: import("../modules/integrations/tars-portal/portal-login-otp").OtpBinding;
     timeoutMs: number;
     pollIntervalMs: number;
   }): Promise<string | null>;

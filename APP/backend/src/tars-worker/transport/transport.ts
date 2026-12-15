@@ -68,7 +68,14 @@ export interface TarsWorkerTransport {
       sessionExpiresAt?: string | null;
     },
   ): Promise<void>;
-  markWaitingOtp?(jobId: string, workerId: string, stage?: string | null): Promise<void | boolean>;
+  document?(
+    input: import("../../modules/integrations/tars/portal-document").FileRequest,
+  ): Promise<import("../../modules/integrations/tars/portal-document").JobFile>;
+  markWaitingOtp?(
+    jobId: string,
+    workerId: string,
+    destination?: string,
+  ): Promise<{ challengeId: string; expiresAt: string }>;
   pauseWaitingInput?(
     jobId: string,
     workerId: string,
@@ -105,8 +112,14 @@ export interface TarsWorkerTransport {
     workerId: string,
     timeoutMs: number,
     pollIntervalMs: number,
+    binding: { jobId: string; challengeId: string },
   ): Promise<string | null>;
-  clearLoginOtp?(companyId: number, portal: TarsPortalKind, workerId: string): Promise<void>;
+  clearLoginOtp?(
+    companyId: number,
+    portal: TarsPortalKind,
+    workerId: string,
+    binding: { jobId: string; challengeId: string },
+  ): Promise<void>;
   recordFinesSyncError?(
     companyId: number,
     kind: TarsFineSyncKind,

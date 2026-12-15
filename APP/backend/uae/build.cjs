@@ -5,27 +5,18 @@ const fs = require("fs"),
   { execFileSync: exec } = require("child_process");
 const out = path.resolve(process.argv[2]),
   dir = path.join(out, "payload");
-const name = "Diamond-UAE-Worker-1.0.0-rc.4-win-x64";
-if (
-  process.version !== "v24.18.0" ||
-  process.platform !== "win32" ||
-  process.arch !== "x64"
-)
+const discovery = process.argv[4] === "--discovery-only";
+if (process.argv[4] && !["--discovery-only", "stage"].includes(process.argv[4]))
+  throw Error("Invalid package type");
+if (discovery && process.argv[3] === "final") throw Error("Fresh output required");
+const name = "Diamond-UAE-Worker-1.0.0-rc.5" + (discovery ? "-discovery" : "") + "-win-x64";
+if (process.version !== "v24.18.0" || process.platform !== "win32" || process.arch !== "x64")
   throw Error("Use Node v24.18.0 Windows x64");
 const copy = (from, to) => fs.cpSync(from, path.join(dir, to), { recursive: true });
 const go = (target, file, flags = "") =>
   exec(
     "go",
-    [
-      "build",
-      "-trimpath",
-      "-buildvcs=false",
-      "-ldflags",
-      "-s -w " + flags,
-      "-o",
-      file,
-      "./" + target,
-    ],
+    ["build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w " + flags, "-o", file, "./" + target],
     { cwd: "uae", stdio: "inherit" },
   );
 const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
@@ -34,30 +25,23 @@ if (process.argv[3] !== "final") {
   copy("uae/package", ".");
   copy(process.execPath, "node.exe");
   copy(process.argv[3], "licenses/node.txt");
+  copy(path.join(exec("go", ["env", "GOROOT"]).toString().trim(), "LICENSE"), "licenses/go.txt");
   copy(
-    path.join(exec("go", ["env", "GOROOT"]).toString().trim(), "LICENSE"),
-    "licenses/go.txt",
-  );
-  copy(
-    path.join(
-      exec("go", ["env", "GOMODCACHE"]).toString().trim(),
-      "golang.org/x/sys@v0.42.0/LICENSE",
-    ),
+    path.join(exec("go", ["env", "GOMODCACHE"]).toString().trim(), "golang.org/x/sys@v0.42.0/LICENSE"),
     "licenses/sys.txt",
   );
-  for (const p of ["playwright", "playwright-core"])
-    copy("node_modules/" + p, "node_modules/" + p);
+  for (const p of ["playwright", "playwright-core"]) copy("node_modules/" + p, "node_modules/" + p);
   const revision = require("../node_modules/playwright-core/browsers.json").browsers.find(
     (b) => b.name === "chromium-headless-shell",
   ).revision;
   const shell = "chromium_headless_shell-" + revision;
   copy(path.join(process.env.LOCALAPPDATA, "ms-playwright", shell), "browsers/" + shell);
-
 }
-go("host", path.join(dir,"host.exe"));
+go("host", path.join(dir, "host.exe"));
 copy("uae/package", ".");
 const result = require("esbuild").buildSync({
   entryPoints: ["src/tars-worker/windows.ts"],
+  define: { DIAMOND_DISCOVERY_ONLY: String(discovery) },
   platform: "node",
   bundle: true,
   target: "node24",
@@ -82,12 +66,35 @@ for (const root of new Set(
     "package.json";
   copy(root + "/" + notice, "licenses/" + id.replaceAll("/", "_") + ".txt");
 }
-copy("tests/fixtures/fake-tars-portal/selectors.json", "synthetic-selectors.json");
+if (discovery) {
+  if (
+    Object.keys(result.metafile.inputs).some((i) =>
+      /\/(flows|selectors|fixtures)\/|windows-synthetic/.test(i),
+    )
+  )
+    throw Error("Synthetic dependency in discovery build");
+  fs.writeFileSync(path.join(dir, "discovery-only"), "Health only");
+  for (const file of ["Dashboard.ps1", "Admin.ps1", "gate.cjs"]) {
+    const dest = path.join(dir, file);
+    let text = fs.readFileSync(dest, "utf8");
+    if (file === "gate.cjs")
+      text = text.replace(
+        /    if \(Mode === "DEMO"\)[\s\S]*?    for \(const name/,
+        "    for (const name",
+      );
+    else
+      text = text
+        .replace(",'LIVE_READ_ONLY','DEMO'", "")
+        .replace("DISCOVERY, LIVE_READ_ONLY or DEMO", "DISCOVERY");
+    fs.writeFileSync(dest, text);
+  }
+} else copy("tests/fixtures/fake-tars-portal/selectors.json", "synthetic-selectors.json");
 fs.writeFileSync(
   path.join(dir, "build.json"),
   JSON.stringify(
     {
       name,
+      discoveryOnly: discovery,
       go: exec("go", ["version"]).toString().trim(),
       node: process.version,
       playwright: require("playwright/package.json").version,
@@ -124,7 +131,7 @@ fs.writeFileSync(
 // Allow only reviewed toolkit sources. Never ship an operator's local worksheet.
 // In a two-step build, initialize the exclusive output once at finalization.
 if (process.argv[4] !== "stage") {
-  for (const file of ["AnyDesk.md", "evidence.cjs"])
+  for (const file of ["AnyDesk.md", "evidence.cjs", "portal.template.json", "check-profile.cjs"])
     copy("uae/discovery/" + file, "discovery/" + file);
   copy(path.join(dir, "selectors.template.json"), "discovery/selectors.template.json");
   exec(process.execPath, [
@@ -152,13 +159,13 @@ const all = fs
   .readdirSync(dir, { recursive: true })
   .filter((i) => i !== "SHA256SUMS" && fs.statSync(path.join(dir, i)).isFile())
   .sort();
-if (all.some((f) => /\.(log|env|bak|db|sqlite|sqlite3)$/i.test(f))) throw Error("Runtime data in payload");
-if(fs.readdirSync(dir).some(f=>f.includes("%")))throw Error("Unexpanded path in runtime");
+if (all.some((f) => /\.(log|env|bak|db|sqlite|sqlite3)$/i.test(f)))
+  throw Error("Runtime data in payload");
+if (fs.readdirSync(dir).some((f) => f.includes("%"))) throw Error("Unexpanded path in runtime");
 const manifest = path.join(dir, "SHA256SUMS");
 fs.writeFileSync(
   manifest,
-  all.map((i) => sha(path.join(dir, i)) + "  " + i.replaceAll("\\", "/")).join("\n") +
-    "\n",
+  all.map((i) => sha(path.join(dir, i)) + "  " + i.replaceAll("\\", "/")).join("\n") + "\n",
 );
 const zip = path.join(out, name + ".zip"),
   exe = path.join(out, name + "-Setup.exe");
@@ -169,6 +176,5 @@ exec("tar.exe", ["-a", "-cf", zip, "-C", dir, ...fs.readdirSync(dir)], {
 fs.appendFileSync(exe, fs.readFileSync(zip));
 fs.writeFileSync(
   path.join(out, "SHA256SUMS"),
-  [manifest, zip, exe].map((f) => sha(f) + "  " + path.relative(out, f)).join("\n") +
-    "\n",
+  [manifest, zip, exe].map((f) => sha(f) + "  " + path.relative(out, f)).join("\n") + "\n",
 );

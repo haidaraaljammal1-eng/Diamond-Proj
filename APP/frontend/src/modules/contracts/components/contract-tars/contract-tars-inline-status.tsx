@@ -1,5 +1,6 @@
 "use client";
 
+import { portalLabel } from "../../utils/tars-operation-api";
 import { useTranslations } from "next-intl";
 import { IntegrationStatusRow } from "@/shared/components/integration-status-row";
 import { applyTarsSimulation, useDemoSimulation } from "@/modules/demo-simulation";
@@ -37,6 +38,9 @@ export function ContractTarsInlineStatus({
   );
   if (!tars) return null;
 
+  const label = portalLabel(
+    tars.operationDetails?.[operation as keyof NonNullable<typeof tars.operationDetails>],
+  );
   const presentation = getTarsStatusPresentation(tars.operations?.[operation]);
 
   return (
@@ -44,7 +48,7 @@ export function ContractTarsInlineStatus({
       compact
       className={className}
       label={t(`inline.${operation}`)}
-      status={t(`status.${presentation.status}`)}
+      status={label ? t(`portal.${label}`) : t(`status.${presentation.status}`)}
       tone={presentation.tone}
       syncing={presentation.syncing}
     />

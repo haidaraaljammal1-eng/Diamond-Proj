@@ -1,5 +1,7 @@
 "use client";
 
+import { usePermissions } from "@/modules/auth/hooks/use-permissions";
+import { useTarsSessionBanner } from "../hooks/use-tars-session";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/shared/components/ui/card";
@@ -10,8 +12,11 @@ import { TarsOtpCard } from "./tars-otp-card";
 import type { TarsSessionRow } from "../types/tars-session.types";
 
 export function TarsIntegrationsScreen() {
+  const { actionable } = useTarsSessionBanner();
+  const { hasPermission } = usePermissions();
+  const manage = hasPermission("tars.manage");
   const t = useTranslations("TarsSession");
-  const { sessions, loading, error, loginNow, submitOtp, saveAccount } = useTarsSessions();
+  const { sessions, loading, error, loginNow, submitOtp, saveAccount } = useTarsSessions(false);
   const [dialogRow, setDialogRow] = useState<TarsSessionRow | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -23,12 +28,12 @@ export function TarsIntegrationsScreen() {
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{t("page.title")}</h1>
       {sessions
-        .filter((s) => s.sessionStatus === "WAITING_OTP")
+        .filter((s) => s !== actionable && !!s.challengeId && s.sessionStatus === "WAITING_OTP")
         .map((s) => (
           <TarsOtpCard
-            key={`${s.companyId}:${s.portal}`}
+            key={s.challengeId}
             session={s}
-            onSubmit={(code) => submitOtp(s.companyId, s.portal, code)}
+            onSubmit={(code, id) => submitOtp(s.companyId, s.portal, code, id)}
           />
         ))}
       <div className="grid gap-3">
@@ -41,26 +46,42 @@ export function TarsIntegrationsScreen() {
               </div>
               <p className="text-sm">{t(`status.${row.sessionStatus}`)}</p>
             </div>
-            <ToggleRow
-              label={t("page.enabled")}
-              checked={row.enabled}
-              onChange={(v: boolean) => void saveAccount(row.companyId, row.portal, { enabled: v })}
-            />
-            <ToggleRow
-              label={t("page.dryRun")}
-              checked={row.dryRun}
-              onChange={(v: boolean) => void saveAccount(row.companyId, row.portal, { dryRun: v })}
-            />
-            <p className="text-sm">
-              {t("page.username")}: {row.loginUsername ?? t("page.notSet")}
-            </p>
+            {manage && (
+              <>
+                <ToggleRow
+                  label={t("page.enabled")}
+                  checked={row.enabled}
+                  onChange={(v: boolean) => void saveAccount(row.companyId, row.portal, { enabled: v })}
+                />
+                <ToggleRow
+                  label={t("page.dryRun")}
+                  checked={row.dryRun}
+                  onChange={(v: boolean) => void saveAccount(row.companyId, row.portal, { dryRun: v })}
+                />
+                <p className="text-sm">
+                  {t("page.username")}: {row.loginUsername ?? t("page.notSet")}
+                </p>
+              </>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => setDialogRow(row)}>
-                {t("page.setCredentials")}
-              </Button>
-              <Button variant="primary" onClick={() => void loginNow(row.companyId, row.portal)}>
-                {t("page.loginNow")}
-              </Button>
+              {manage && (
+                <Button variant="secondary" onClick={() => setDialogRow(row)}>
+                  {t("page.setCredentials")}
+                </Button>
+              )}
+              {hasPermission("tars.operate") && (
+                <Button
+                  disabled={
+                    !row.enabled ||
+                    !!row.activeLoginJobId ||
+                    ["LOGGING_IN", "WAITING_OTP", "ACTIVE"].includes(row.sessionStatus)
+                  }
+                  variant="primary"
+                  onClick={() => void loginNow(row.companyId, row.portal)}
+                >
+                  {t("page.loginNow")}
+                </Button>
+              )}
             </div>
           </Card>
         ))}
@@ -68,7 +89,11 @@ export function TarsIntegrationsScreen() {
       {dialogRow ? (
         <Card className="p-4 space-y-3">
           <p className="font-medium">{t("page.credentialsDialog")}</p>
-          <input className="w-full rounded-md border px-3 py-2" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input
+            className="w-full rounded-md border px-3 py-2"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
           <input
             className="w-full rounded-md border px-3 py-2"
             type="password"

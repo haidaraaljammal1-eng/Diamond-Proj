@@ -20,14 +20,22 @@ export async function assertTarsCompanyAccess(
       message: "Operating company not found",
     });
   }
-  if (user.isSystemAdmin || hasPermission(user, PERMISSIONS.TARS_MANAGE)) return;
-  if (!hasPermission(user, PERMISSIONS.TARS_OPERATE)) {
-    throw AppError.forbidden();
+  if (!accessibleCompanyIdsForTars(user, [companyId]).length) throw AppError.forbidden();
+}
+// No user-to-operating-company relation exists in this schema. Explicit server assignments
+// narrow existing RBAC. They never grant an operation or management permission.
+export function assignedCompanies(userId: number): number[] {
+  try {
+    const list = JSON.parse(process.env.TARS_OPERATOR_COMPANIES ?? "{}")[String(userId)];
+    return Array.isArray(list) && list.every((n) => Number.isSafeInteger(n) && n > 0) ? list : [];
+  } catch {
+    return [];
   }
 }
-
-export function accessibleCompanyIdsForTars(user: AuthUser, allCompanyIds: number[]): number[] {
-  if (user.isSystemAdmin || hasPermission(user, PERMISSIONS.TARS_MANAGE)) return allCompanyIds;
-  if (hasPermission(user, PERMISSIONS.TARS_OPERATE)) return allCompanyIds;
-  return [];
+export function accessibleCompanyIdsForTars(user: AuthUser, ids: number[]) {
+  if (user.isSystemAdmin) return ids;
+  if (!hasPermission(user, PERMISSIONS.TARS_MANAGE) && !hasPermission(user, PERMISSIONS.TARS_OPERATE))
+    return [];
+  const allowed = assignedCompanies(user.id);
+  return ids.filter((id) => allowed.includes(id));
 }

@@ -37,7 +37,7 @@ async function login(page: Page, landingPath: string) {
 test.describe("Tars session UI (seeded portal state)", () => {
   test("banner and OTP card render", async ({ page }) => {
     await login(page, "/en/integrations/tars");
-    await expect(page.getByText("Enter portal login OTP")).toHaveCount(2, { timeout: 60_000 });
+    await expect(page.getByText("Enter portal login OTP")).toHaveCount(1, { timeout: 60_000 });
     await expect(page.getByText("Enter portal login OTP").first()).toBeVisible();
   });
 });

@@ -1,9 +1,6 @@
 import { apiRequest, getStaffAccessToken } from "@/infrastructure/api/client";
 import { env } from "@/config/env";
-import type {
-  ContractTarsResponseDto,
-  ContractTarsStateDto,
-} from "../types/tars.types";
+import type { ContractTarsResponseDto, ContractTarsStateDto } from "../types/tars.types";
 import type { TarsOfficialOperationKey } from "../types/tars.types";
 import { TARS_OFFICIAL_API_TYPE } from "../utils/tars-operation-api";
 import { createIdempotencyKey } from "../utils/contract-link";
@@ -19,10 +16,13 @@ export async function getContractTarsState(id: string): Promise<ContractTarsStat
 export async function retryContractTarsOperation(
   contractId: string,
   operation: TarsOfficialOperationKey,
+  jobId: string,
+  employeeName?: string,
 ): Promise<unknown> {
   const type = TARS_OFFICIAL_API_TYPE[operation];
   return apiRequest(`${CONTRACTS_PATH}/${contractId}/tars/operations/${type}/retry`, {
     method: "POST",
+    body: { jobId, employeeName },
     headers: { "Idempotency-Key": createIdempotencyKey() },
   });
 }
@@ -31,10 +31,7 @@ export function contractTarsEvidenceUrl(evidenceKey: string): string {
   return `${env.apiUrl}${TARS_PORTAL_PATH}/evidence/${encodeURIComponent(evidenceKey)}`;
 }
 
-export function openContractTarsStream(
-  contractId: string,
-  onTick: () => void,
-): () => void {
+export function openContractTarsStream(contractId: string, onTick: () => void): () => void {
   const base = env.apiUrl;
   const url = `${base}${CONTRACTS_PATH}/${contractId}/tars/stream`;
   const controller = new AbortController();

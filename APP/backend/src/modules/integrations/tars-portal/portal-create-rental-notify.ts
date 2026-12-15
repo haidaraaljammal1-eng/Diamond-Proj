@@ -1,5 +1,4 @@
 import type { PrismaClient } from "@prisma/client";
-import { notificationService } from "src/modules/notification-delivery/notification.service";
 import type { NotifyService } from "src/plugins/notifications";
 import { tarsOperateUserIds } from "src/modules/integrations/tars-portal/portal-login-notify";
 
@@ -10,7 +9,7 @@ export type CreateRentalAttentionReason = "MISSING_INPUT" | "ENQUEUE_FAILED";
 /**
  * Loud alerting for the single-job CREATE_RENTAL path. A TARS failure must
  * never block or fail Car-Out, so failures surface here instead: in-app +
- * notification-service alerts to every TARS_OPERATE user.
+ * notification-service alerts to assigned TARS_OPERATE users.
  */
 export async function notifyTarsCreateRentalAttention(
   prisma: PrismaClient,
@@ -25,7 +24,7 @@ export async function notifyTarsCreateRentalAttention(
     errorCode?: string | null;
   },
 ): Promise<void> {
-  const userIds = await tarsOperateUserIds(prisma);
+  const userIds = await tarsOperateUserIds(prisma, input.companyId);
   if (userIds.length === 0) return;
 
   const label = input.contractNumber ?? input.contractId;
@@ -56,6 +55,4 @@ export async function notifyTarsCreateRentalAttention(
       dedupeKeyPrefix: dedupe,
     });
   }
-
-  void notificationService.send({ title, message: body, inAppDedupeKey: dedupe });
 }

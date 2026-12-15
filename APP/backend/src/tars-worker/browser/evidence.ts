@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { readFile } from "node:fs/promises";
 import type { Page } from "playwright";
 import { env } from "src/config/env";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
@@ -31,24 +30,28 @@ export async function captureEvidence(
     if (!ctx?.transport.uploadEvidence) throw Error("No evidence channel");
     // Synthetic diagnostics contain only an allowlisted path, never DOM, query or pixels.
     const path = new URL(page.url()).pathname;
-    const label = ["/","/otp","/contract","/home","/geo","/fines","/salik-trips"].includes(path)?path:"unknown";
-    await ctx.transport.uploadEvidence({workerId:ctx.workerId,evidenceKey:key,html:"<p>Synthetic checkpoint "+label+"</p>"});
-    return { evidenceKey:key, dir:"" };
+    const label = ["/", "/otp", "/contract", "/home", "/geo", "/fines", "/salik-trips"].includes(path)
+      ? path
+      : "unknown";
+    await ctx.transport.uploadEvidence({
+      workerId: ctx.workerId,
+      evidenceKey: key,
+      html: "<p>Synthetic checkpoint " + label + "</p>",
+    });
+    return { evidenceKey: key, dir: "" };
   }
   const base = path.join(storageRoot(), "tars-evidence", key);
   await mkdir(base, { recursive: true });
-  const shot = path.join(base, "screenshot.png");
-  await page.screenshot({ path: shot, fullPage: false });
-  const html = maskInputsInHtml(await page.content());
+  // Retain a structural count only. Page text, pixels and field values can all carry PII.
+  const inputs = await page.locator("input").count();
+  const html = "<p>Checkpoint</p>" + '<input disabled value="***">'.repeat(Math.min(inputs, 100));
   const htmlPath = path.join(base, "page.html");
   await writeFile(htmlPath, html, "utf8");
   if (ctx?.transport.uploadEvidence) {
-    const screenshotBase64 = (await readFile(shot)).toString("base64");
     await ctx.transport.uploadEvidence({
       evidenceKey: key,
       workerId: ctx.workerId,
       html,
-      screenshotBase64,
     });
   }
   return { evidenceKey: key, dir: base };

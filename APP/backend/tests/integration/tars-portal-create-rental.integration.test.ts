@@ -1,3 +1,4 @@
+import { fixtureDocuments } from "tests/fixtures/uae-documents";
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -8,7 +9,10 @@ import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
 import { buildWorkerDbApp, createDbWorkerTransport } from "src/tars-worker/transport/db.transport";
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
-import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
+import {
+  getCompanyPortalContext,
+  shutdownBrowserContexts,
+} from "src/tars-worker/browser/context-manager";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import {
   CREATE_RENTAL_PAYLOAD_SCHEMA,
@@ -17,8 +21,7 @@ import {
 } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { seedFreshPortalEgress } from "tests/helpers/portal-egress-seed";
 
-const RUN =
-  process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
 
 if (!RUN) {
   test("tars portal create rental skipped", { skip: true });
@@ -65,8 +68,8 @@ if (!RUN) {
       },
       fuelOutEighths: 8,
       mileageOut: 15420,
-      contractPdf: { path: "/contracts/p8-contract/pdf", contractNumber: "P8-TEST" },
-      employeeTarsName: null,
+      contractPdf: { contractNumber: "P8-TEST" },
+      employeeTarsName: "Omar Staff",
       missing: [],
       ...overrides,
     };
@@ -84,6 +87,8 @@ if (!RUN) {
       payload: TarsCreateRentalPayload,
       extra: { dedupeKey: string; externalRentalDid?: string | null },
     ) {
+      payload.company.companyId = companyIdNum;
+      await fixtureDocuments(app, companyIdNum, payload.contract.contractId);
       return queue.enqueue({
         companyId: companyIdNum,
         portal: "TARS",
@@ -120,12 +125,15 @@ if (!RUN) {
       fake = await startFakeTarsPortal();
       app = await buildWorkerDbApp();
       companyIdNum = await resolveCompanyId(app.prisma, "ELITE");
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(app.prisma);
+      const accounts = (
+        await import("src/modules/integrations/tars-portal/portal-account.service")
+      ).createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
       await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", createWorker);
       await accounts.saveSession(companyIdNum, "TARS", JSON.stringify({ cookies: [], origins: [] }));
-      await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, kind: "CREATE_RENTAL" } });
+      await app.prisma.tarsPortalJob.deleteMany({
+        where: { companyId: companyIdNum, kind: "CREATE_RENTAL" },
+      });
     });
 
     after(async () => {
@@ -173,7 +181,11 @@ if (!RUN) {
           .getByTestId("createRentalUploadZone")
           .getByText("Drag and drop your files anywhere to upload", { exact: true })
           .waitFor();
-        await page.locator('[data-testid="createContractPdfRef"]').fill("/contracts/p8/pdf");
+        await page.locator('[data-testid="createRentalFile"]').setInputFiles({
+          name: "synthetic.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4 synthetic %%EOF"),
+        });
         await page.locator('[data-testid="createRentalUploadButton"]').click();
         const chip = page.locator('[data-testid="createRentalUploadChip"]');
         await chip.waitFor();
@@ -190,8 +202,13 @@ if (!RUN) {
         await page.locator('[data-testid="createStep4Confirm"]').click();
         // Step 5: summary with attachment counters + declaration toggle.
         await page.locator('[data-testid="summaryCustomerAttachments"]').waitFor();
-        assert.equal(await page.locator('[data-testid="summaryRentalAttachments"]').textContent(), "Rental (1)");
-        await page.locator("text=I hereby declare that I have provided the accurate information").waitFor();
+        assert.equal(
+          await page.locator('[data-testid="summaryRentalAttachments"]').textContent(),
+          "Rental (1)",
+        );
+        await page
+          .locator("text=I hereby declare that I have provided the accurate information")
+          .waitFor();
       } finally {
         await browser.close();
       }
@@ -236,9 +253,59 @@ if (!RUN) {
       assert.equal(result.resumed, true);
     });
 
+    for (const fault of ["lost-ack", "lost-receipt"]) {
+      test("no second submit on " + fault, async () => {
+        const queue = createPortalJobQueue(app.prisma);
+        const job = await enqueueCreate(
+          queue,
+          typedPayload({ contract: { contractId: "p8-" + fault, contractNumber: "P8-" + fault } }),
+          { dedupeKey: "fault:" + fault },
+        );
+        const context = await getCompanyPortalContext({ companyId: companyIdNum, portal: "TARS" });
+        let clicks = 0,
+          arms = 0;
+        try {
+          await context.exposeBinding("reportSyntheticSubmit", () => {
+            clicks++;
+          });
+          await context.addInitScript({
+            content: `
+            window.addEventListener("click",event=>{
+              if(event.target.dataset.testid!=="createRentalSubmit")return;
+              window.reportSyntheticSubmit();
+              document.querySelector('[data-testid="external-reference"]').hidden=true;
+            });
+          `,
+          });
+          const transport = createDbWorkerTransport(app);
+          const worker = createWorkerRunner({
+            workerId: createWorker,
+            transport: {
+              ...transport,
+              async recordSubmissionIntent(id, owner, intent) {
+                await assert.rejects(transport.recordSubmissionIntent!(id, owner + "-stale", intent));
+                arms++;
+                await transport.recordSubmissionIntent!(id, owner, intent);
+                if (fault === "lost-ack") throw Error("injected ACK loss");
+              },
+            },
+          });
+          assert.equal(await worker.runOnce(), true);
+          const row = await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } });
+          assert.equal(arms, 1);
+          assert.equal(clicks, fault === "lost-ack" ? 0 : 1);
+          assert.equal(row.status, "FAILED");
+          assert.equal(row.errorCode, "UNKNOWN_OUTCOME");
+          assert.equal(await worker.runOnce(), false);
+        } finally {
+          await shutdownBrowserContexts();
+        }
+      });
+    }
     test("dry-run stops before the single submit with masked evidence", async () => {
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(app.prisma);
+      const accounts = (
+        await import("src/modules/integrations/tars-portal/portal-account.service")
+      ).createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: true });
       await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", createWorker);
       const queue = createPortalJobQueue(app.prisma);

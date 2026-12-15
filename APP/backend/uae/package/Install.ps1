@@ -23,7 +23,7 @@ function Test-Payload($root){
  if($items.Count){throw 'Missing files'}
 }
 if($Setup){Test-Publisher $Setup}
-Write-Host "Diamond UAE Worker 1.0.0-rc.4 | unsigned internal publisher | manifest SHA256 $Expected"
+Write-Host "Diamond UAE Worker 1.0.0-rc.5 | unsigned internal publisher | manifest SHA256 $Expected"
 Test-Payload $PSScriptRoot
 Write-Host "Payload verified"
 if($VerifyOnly){return}
@@ -32,6 +32,9 @@ if((Read-Host 'Type INSTALL to install or upgrade the delayed automatic Windows 
 $name='DiamondUAEWorker'
 $base=Join-Path $env:ProgramFiles $name
 $data=Join-Path $env:ProgramData $name
+if((Test-Path -LiteralPath "$PSScriptRoot\discovery-only") -and (Test-Path -LiteralPath "$data\config.json")){
+ throw 'Discovery build requires fresh enrolment. Remove inherited configuration through approved maintenance.'
+}
 $dest=Join-Path $base ([guid]::NewGuid().ToString())
 $svc=Get-Service $name -ErrorAction SilentlyContinue
 if(!$svc -and (Test-Path -LiteralPath $data)){throw 'Existing data directory. Inspect ownership before installation.'}

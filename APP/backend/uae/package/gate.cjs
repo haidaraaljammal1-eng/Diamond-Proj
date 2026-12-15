@@ -29,6 +29,7 @@ if (process.argv[2] === "browser") {
       State,
       Key,
     } = JSON.parse(line);
+    if(require("node:fs").existsSync(join(__dirname,"discovery-only"))&&(Mode!=="DISCOVERY"||!Url.startsWith("https://")))process.exit(2);
     if (
       !["DEMO", "DISCOVERY", "LIVE_READ_ONLY"].includes(Mode) ||
       !/^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/127\.0\.0\.1:\d+)\/api\/v1\/tars-worker$/i.test(

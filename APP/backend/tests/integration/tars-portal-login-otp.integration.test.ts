@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { companyId as resolveCompanyId } from "tests/helpers/operating-company";
 import {
   consumeLoginOtp,
-  peekLoginOtp,
+  beginLoginChallenge,
+  currentChallenge,
+  clearLoginOtp,
   storeStaffLoginOtp,
 } from "src/modules/integrations/tars-portal/portal-login-otp";
 
-const RUN =
-  process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
 
 if (!RUN) {
   test("tars portal login otp skipped", { skip: true });
@@ -26,8 +27,9 @@ if (!RUN) {
       const app = await buildApp({ disableScheduler: true });
       prisma = app.prisma;
       companyIdNum = await resolveCompanyId(prisma, "ELITE");
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(prisma);
+      const accounts = (
+        await import("src/modules/integrations/tars-portal/portal-account.service")
+      ).createPortalAccountService(prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true });
     });
 
@@ -35,38 +37,67 @@ if (!RUN) {
       await prisma.$disconnect();
     });
 
-    test("expired OTP is cleared and not consumable", async () => {
-      await storeStaffLoginOtp(prisma, companyIdNum, "TARS", "999999");
-      await prisma.tarsPortalAccount.update({
-        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
-        data: { loginOtpExpiresAt: new Date(Date.now() - 60_000) },
+    async function open() {
+      const workerId = crypto.randomUUID();
+      const job = await prisma.tarsPortalJob.create({
+        data: {
+          companyId: companyIdNum,
+          portal: "TARS",
+          kind: "LOGIN",
+          status: "RUNNING",
+          payload: {},
+          lockedBy: workerId,
+          heartbeatAt: new Date(),
+          dedupeKey: crypto.randomUUID(),
+        },
       });
-      assert.equal(await peekLoginOtp(prisma, companyIdNum, "TARS"), null);
-      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS"), null);
-      const row = await prisma.tarsPortalAccount.findUniqueOrThrow({
-        where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
+      await prisma.tarsPortalAccount.updateMany({
+        where: { companyId: companyIdNum, portal: "TARS" },
+        data: { leaseOwner: workerId, leaseExpiresAt: new Date(Date.now() + 300000) },
       });
-      assert.equal(row.loginOtpEncrypted, null);
+      return { jobId: job.id, workerId, ...(await beginLoginChallenge(prisma, job.id, workerId)) };
+    }
+    const submit = (id: string) => storeStaffLoginOtp(prisma, companyIdNum, "TARS", "123456", id);
+    test("unsolicited, cross-tenant, replaced and expired codes fail closed", async () => {
+      await assert.rejects(submit(crypto.randomUUID()));
+      const old = await open();
+      const next = await open();
+      await assert.rejects(submit(old.challengeId));
+      await assert.rejects(
+        storeStaffLoginOtp(prisma, companyIdNum + 1, "TARS", "123456", next.challengeId),
+      );
+      await clearLoginOtp(prisma, companyIdNum, "TARS", old);
+      assert.equal(
+        (await currentChallenge(prisma, companyIdNum, "TARS"))?.challengeId,
+        next.challengeId,
+      );
+      await prisma.tarsPortalAccount.updateMany({
+        where: { companyId: companyIdNum },
+        data: { loginOtpExpiresAt: new Date(0) },
+      });
+      await assert.rejects(submit(next.challengeId));
+      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS", next), null);
     });
-
-    test("concurrent consume grants the code once only", async () => {
-      await storeStaffLoginOtp(prisma, companyIdNum, "TARS", "555555");
-      const results = await Promise.all([
-        consumeLoginOtp(prisma, companyIdNum, "TARS"),
-        consumeLoginOtp(prisma, companyIdNum, "TARS"),
-      ]);
-      const granted = results.filter((r) => r !== null);
-      assert.equal(granted.length, 1);
-      assert.equal(granted[0], "555555");
-      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS"), null);
+    test("exactly one submit and one consume without extending the deadline", async () => {
+      const c = await open();
+      const results = await Promise.allSettled([submit(c.challengeId), submit(c.challengeId)]);
+      assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+      const view = await currentChallenge(prisma, companyIdNum, "TARS");
+      assert.equal(view?.expiresAt, c.expiresAt);
+      assert.equal(view?.state, "verifying");
+      assert.equal(
+        await consumeLoginOtp(prisma, companyIdNum, "TARS", { ...c, workerId: "other" }),
+        null,
+      );
+      const take = () => consumeLoginOtp(prisma, companyIdNum, "TARS", c);
+      assert.equal((await Promise.all([take(), take()])).filter(Boolean).length, 1);
+      await assert.rejects(submit(c.challengeId));
     });
-
-    test("peek does not consume and store overwrites prior OTP", async () => {
-      await storeStaffLoginOtp(prisma, companyIdNum, "TARS", "111111");
-      assert.equal(await peekLoginOtp(prisma, companyIdNum, "TARS"), "111111");
-      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS"), "111111");
-      await storeStaffLoginOtp(prisma, companyIdNum, "TARS", "222222");
-      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS"), "222222");
+    test("a terminated job cannot consume a pending code", async () => {
+      const c = await open();
+      await submit(c.challengeId);
+      await prisma.tarsPortalJob.update({ where: { id: c.jobId }, data: { status: "FAILED" } });
+      assert.equal(await consumeLoginOtp(prisma, companyIdNum, "TARS", c), null);
     });
   });
 }

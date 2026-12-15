@@ -21,11 +21,15 @@ export const TarsSessionRowSchema = z.object({
   credentialsConfigured: z.boolean(),
   loginUsername: z.string().nullable(),
   passwordHint: z.string().nullable(),
+  maskedDestination: z.string().nullable().optional(),
+  challengeId: z.string().uuid().nullable().optional(),
+  otpState: z.enum(["pending", "verifying"]).nullable().optional(),
   loginOtpExpiresAt: z.string().nullable(),
   activeLoginJobId: z.string().uuid().nullable(),
 });
 
 export const SubmitLoginOtpBodySchema = z.object({
+  challengeId: z.string().uuid(),
   code: z.string().regex(/^\d{4,10}$/),
 });
 

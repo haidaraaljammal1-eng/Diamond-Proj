@@ -67,21 +67,13 @@ export async function setPortalSessionStatus(
   }
 }
 
-export async function markJobWaitingOtp(
-  ctx: PortalFlowContext,
-  jobId: string,
-  stage?: string | null,
-): Promise<void> {
-  if (ctx.prisma) {
-    const queue = createPortalJobQueue(ctx.prisma);
-    await queue.markWaitingOtp(jobId, ctx.workerId, stage);
-    return;
-  }
-  if (ctx.transport.markWaitingOtp) {
-    await ctx.transport.markWaitingOtp(jobId, ctx.workerId, stage);
-  }
+export async function markJobWaitingOtp(ctx: PortalFlowContext, jobId: string, destination?: string) {
+  const challenge = ctx.prisma
+    ? await createPortalJobQueue(ctx.prisma).markWaitingOtp(jobId, ctx.workerId, destination)
+    : await ctx.transport.markWaitingOtp?.(jobId, ctx.workerId, destination);
+  if (!challenge) throw Error("CHALLENGE_DENIED");
+  return { ...challenge, jobId, workerId: ctx.workerId };
 }
-
 export async function pauseJobWaitingInput(
   ctx: PortalFlowContext,
   job: TarsPortalJob,
@@ -171,10 +163,11 @@ export async function waitForLoginOtp(
   portal: TarsPortalKind,
   timeoutMs: number,
   pollIntervalMs: number,
+  binding: import("../modules/integrations/tars-portal/portal-login-otp").OtpBinding,
 ): Promise<string | null> {
   if (ctx.prisma) {
     const source = ctx.otpSource ?? createLoginOtpSource(ctx.prisma);
-    return source.waitForCode({ companyId, portal, timeoutMs, pollIntervalMs });
+    return source.waitForCode({ companyId, portal, timeoutMs, pollIntervalMs, binding });
   }
   if (ctx.transport.waitLoginOtp) {
     const deadline = Date.now() + timeoutMs;
@@ -187,6 +180,7 @@ export async function waitForLoginOtp(
         ctx.workerId,
         slice,
         pollIntervalMs,
+        { jobId: binding.jobId, challengeId: binding.challengeId },
       );
       if (code) return code;
     }
@@ -199,13 +193,17 @@ export async function clearPortalLoginOtp(
   ctx: PortalFlowContext,
   companyId: number,
   portal: TarsPortalKind,
+  binding: import("../modules/integrations/tars-portal/portal-login-otp").OtpBinding,
 ): Promise<void> {
   if (ctx.prisma) {
-    await clearLoginOtp(ctx.prisma, companyId, portal).catch(() => undefined);
+    await clearLoginOtp(ctx.prisma, companyId, portal, binding).catch(() => undefined);
     return;
   }
   if (ctx.transport.clearLoginOtp) {
-    await ctx.transport.clearLoginOtp(companyId, portal, ctx.workerId);
+    await ctx.transport.clearLoginOtp(companyId, portal, ctx.workerId, {
+      jobId: binding.jobId,
+      challengeId: binding.challengeId,
+    });
   }
 }
 

@@ -8,15 +8,9 @@ import { CompanyIdentity } from "@/shared/components/company-identity";
 import { IntegrationStatusRow } from "@/shared/components/integration-status-row";
 import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useContractTars } from "../../hooks/use-contract-tars";
-import {
-  TARS_OFFICIAL_OPERATION_ORDER,
-  getTarsSectionView,
-} from "../../utils/tars-status";
-import {
-  contractTarsEvidenceUrl,
-  retryContractTarsOperation,
-} from "../../api/tars.api";
-import { isRetryablePortalDetail } from "../../utils/tars-operation-api";
+import { TARS_OFFICIAL_OPERATION_ORDER, getTarsSectionView } from "../../utils/tars-status";
+import { contractTarsEvidenceUrl } from "../../api/tars.api";
+import { portalLabel, isRetryablePortalDetail } from "../../utils/tars-operation-api";
 import type { TarsOfficialOperationKey } from "../../types/tars.types";
 import styles from "./contract-tars-status.module.css";
 
@@ -30,15 +24,27 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
   const { hasPermission } = usePermissions();
   const canOperate = hasPermission("tars.operate");
   const canManage = hasPermission("tars.manage");
-  const { tars, status, refresh } = useContractTars(contractId);
+  const { tars, status, resume } = useContractTars(contractId);
   const view = getTarsSectionView(status, tars);
   const [retryBusy, setRetryBusy] = useState<string | null>(null);
 
+  const [employee, setEmployee] = useState<{ job: string; name: string } | null>(null);
+  const [failed, setFailed] = useState(false);
   async function onRetry(key: TarsOfficialOperationKey) {
     setRetryBusy(key);
     try {
-      await retryContractTarsOperation(contractId, key);
-      await refresh();
+      setFailed(false);
+      await resume(
+        key,
+        canManage &&
+          key === "createRental" &&
+          employee?.job === tars?.operationDetails?.[key]?.portalJobId
+          ? employee?.name.trim() || undefined
+          : undefined,
+      );
+      setEmployee(null);
+    } catch {
+      setFailed(true);
     } finally {
       setRetryBusy(null);
     }
@@ -83,9 +89,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
 
       {view.kind === "ready" ? (
         <>
-          {view.summary.configured ? null : (
-            <p className={styles.hint}>{t("notConnectedHint")}</p>
-          )}
+          {view.summary.configured ? null : <p className={styles.hint}>{t("notConnectedHint")}</p>}
 
           {view.summary.externalRentalDid ? (
             <div className={styles.kv}>
@@ -111,10 +115,10 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
               const row = view.summary.rows.find((r) => r.key === key);
               if (!row) return null;
               const detail = tars?.operationDetails?.[key];
-              const hint =
-                detail?.waitingFor != null
-                  ? t(`waitingFor.${detail.waitingFor as "OPEN" | "PORTAL_OTP"}`)
-                  : null;
+              const label = portalLabel(detail);
+              const hint = detail?.missing?.length
+                ? t("portal.fields", { fields: detail.missing.join(", ") })
+                : null;
               const meta = [
                 detail && detail.attempt > 0 ? t("attempt", { count: detail.attempt }) : null,
                 detail?.lastErrorCode ? t("lastError", { code: detail.lastErrorCode }) : null,
@@ -123,17 +127,38 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
                 .filter(Boolean)
                 .join(" · ");
               const showRetry =
-                canOperate && detail != null && isRetryablePortalDetail(detail.status);
+                key === "createRental" &&
+                canOperate &&
+                detail?.portalJobId &&
+                label === "input" &&
+                isRetryablePortalDetail(detail.status);
               return (
                 <div key={key} className={styles.rowBlock}>
                   <IntegrationStatusRow
                     label={t(`operation.${key}`)}
-                    status={t(`status.${row.presentation.status}`)}
+                    status={label ? t(`portal.${label}`) : t(`status.${row.presentation.status}`)}
                     tone={row.presentation.tone}
                     syncing={row.presentation.syncing}
                   />
                   {meta ? <p className={styles.meta}>{meta}</p> : null}
                   <div className={styles.rowActions}>
+                    {failed && showRetry ? <p role="alert">{t("portal.retryFailed")}</p> : null}
+                    {showRetry &&
+                    canManage &&
+                    key === "createRental" &&
+                    detail?.missing?.includes("employeeTarsName") ? (
+                      <label>
+                        {t("portal.employee")}
+                        <input
+                          className="w-full rounded-md border px-3 py-2"
+                          maxLength={120}
+                          value={employee?.job === detail.portalJobId ? (employee?.name ?? "") : ""}
+                          onChange={(event) =>
+                            setEmployee({ job: detail.portalJobId!, name: event.target.value })
+                          }
+                        />
+                      </label>
+                    ) : null}
                     {showRetry ? (
                       <Button
                         type="button"
@@ -151,7 +176,11 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
                         size="sm"
                         variant="secondary"
                         onClick={() =>
-                          window.open(contractTarsEvidenceUrl(detail.evidenceKey!), "_blank", "noopener")
+                          window.open(
+                            contractTarsEvidenceUrl(detail.evidenceKey!),
+                            "_blank",
+                            "noopener",
+                          )
                         }
                       >
                         {t("evidenceLink")}

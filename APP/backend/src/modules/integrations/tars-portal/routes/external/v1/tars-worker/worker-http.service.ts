@@ -70,13 +70,9 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
       const key = `${input.workerId}:${input.jobId}:${input.attempt}`;
       if (idempotentComplete.has(key)) return { ok: true, deduped: true };
-      const row = await queue.complete(
-        input.jobId,
-        input.workerId,
-        input.attempt,
-        input.result,
-        { evidenceKey: input.evidenceKey },
-      );
+      const row = await queue.complete(input.jobId, input.workerId, input.attempt, input.result, {
+        evidenceKey: input.evidenceKey,
+      });
       if (row) {
         idempotentComplete.add(key);
         if (row.kind === "EGRESS_CHECK") {
@@ -109,9 +105,7 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       assertConfinedEvidenceKey(input.evidenceKey, input.jobId);
       const key = `${input.workerId}:${input.jobId}:${input.attempt}`;
       if (idempotentFail.has(key)) return { ok: true, deduped: true };
-      const retry =
-        input.retry ??
-        classifyPortalJobError(input.errorCode) === "retry";
+      const retry = input.retry ?? classifyPortalJobError(input.errorCode) === "retry";
       const row = await queue.fail(input.jobId, input.workerId, input.attempt, {
         errorCode: input.errorCode,
         retry,
@@ -288,8 +282,8 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       });
       return { ok: true };
     },
-    async markWaitingOtp(jobId: string, workerId: string, stage?: string | null) {
-      return { ok: await queue.markWaitingOtp(jobId, workerId, stage) };
+    async markWaitingOtp(jobId: string, workerId: string, destination?: string) {
+      return queue.markWaitingOtp(jobId, workerId, destination);
     },
     async pauseWaitingInput(
       jobId: string,
@@ -342,7 +336,12 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       },
     ) {
       const running = await prisma.tarsPortalJob.findFirst({
-        where: { companyId: input.companyId, portal: input.portal, lockedBy: workerId, status: "RUNNING" },
+        where: {
+          companyId: input.companyId,
+          portal: input.portal,
+          lockedBy: workerId,
+          status: "RUNNING",
+        },
       });
       if (!running) {
         throw new AppError({ code: ErrorCode.FORBIDDEN, message: "Forbidden" });
@@ -380,20 +379,31 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
       workerId: string,
       timeoutMs: number,
       pollIntervalMs: number,
+      binding: { jobId: string; challengeId: string },
     ) {
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       const source = createStaffHandoffOtpSource(prisma);
       const code = await source.waitForCode({
         companyId,
         portal,
+        binding: { ...binding, workerId },
         timeoutMs: Math.min(timeoutMs, 25_000),
         pollIntervalMs,
       });
       return { code };
     },
-    async clearLoginOtpCode(companyId: number, portal: TarsPortalKind, workerId: string) {
+    async clearLoginOtpCode(
+      companyId: number,
+      portal: TarsPortalKind,
+      workerId: string,
+      binding: { jobId: string; challengeId: string },
+    ) {
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
-      await clearLoginOtp(prisma, companyId, portal);
+      await clearLoginOtp(prisma, companyId, portal, {
+        jobId: binding.jobId,
+        challengeId: binding.challengeId,
+        workerId,
+      });
       return { ok: true };
     },
     async finesSyncError(

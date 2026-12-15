@@ -1,3 +1,14 @@
+import {
+  calendarDate,
+  dubaiFields,
+  exactDatalist,
+  exactSelect,
+  MissingInput,
+  setDate,
+  setFuel,
+  uploadFile,
+} from "../field-adapters";
+import type { DocumentSlot } from "../../modules/integrations/tars/portal-document";
 import type { TarsPortalJob } from "@prisma/client";
 import { saveContextStorage } from "src/tars-worker/browser/context-manager";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
@@ -10,6 +21,8 @@ import {
 import { loadExternalRentalDid } from "src/tars-worker/portal-flow-runtime";
 import {
   CREATE_RENTAL_MISSING_INPUT_STAGE,
+  createRentalMissingFields,
+  uaeMobile,
   readCreateRentalJobPayload,
   type TarsCreateRentalPayload,
 } from "src/modules/integrations/tars/tars-create-rental.payload";
@@ -31,25 +44,11 @@ async function fillIfPresent(
   value: string | number | null,
 ): Promise<void> {
   if (value === null || value === "") return;
-  await page.locator(selector(selectors, key)).fill(String(value));
-}
-
-/** Splits an ISO timestamp into the portal's separate date and time fields. */
-function splitIsoDateTime(iso: string | null): { date: string | null; time: string | null } {
-  if (!iso) return { date: null, time: null };
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  if (!match) return { date: iso, time: null };
-  return { date: match[1] ?? null, time: match[2] ?? null };
-}
-
-/**
- * Strips the UAE country code for the portal's composite phone field
- * (flag + fixed +971 prefix + national number, as observed).
- */
-function nationalMobile(mobile: string | null): string | null {
-  if (!mobile) return null;
-  const stripped = mobile.replace(/^\+?971/, "").replace(/\D/g, "");
-  return stripped || mobile;
+  const field = page.locator(selector(selectors, key));
+  if (key === "createCountry") return exactDatalist(field, String(value));
+  if (/Date$|DateOfBirth$/.test(key)) return setDate(field, calendarDate(String(value)));
+  await field.fill(String(value));
+  if ((await field.inputValue()) !== String(value)) throw new MissingInput(key);
 }
 
 /**
@@ -61,10 +60,36 @@ async function fillCreateWizard(
   page: Page,
   selectors: Selectors,
   payload: TarsCreateRentalPayload,
+  job: TarsPortalJob,
+  ctx: PortalFlowContext,
 ): Promise<void> {
   const c = payload.customer;
 
-  // Step 1: Enter vehicle details.
+  const upload = async (slot: DocumentSlot, section: "Customer" | "Driver" | "Rental") => {
+    if (!ctx.transport.document) throw new MissingInput("documents." + slot);
+    const id = "create" + section;
+    try {
+      const file = await ctx.transport.document({ workerId: ctx.workerId, jobId: job.id, slot });
+      await uploadFile(
+        page.getByTestId(id + "File"),
+        page.getByTestId(id + "UploadButton"),
+        page.getByTestId(id + "UploadChip"),
+        file,
+        { slot, jobId: job.id, contractId: payload.contract.contractId },
+        slot === "contract" ? ["application/pdf"] : ["image/png", "image/jpeg", "application/pdf"],
+      );
+    } catch {
+      throw new MissingInput("documents." + slot);
+    }
+  };
+  const vehicles = page.locator("#vehicles");
+  await exactSelect(
+    vehicles,
+    payload.vehicle.plateNumber + " | " + payload.vehicle.plateCode,
+    "vehicle.plateNumber",
+  );
+  if ((await vehicles.locator("option:checked").getAttribute("data-available")) !== "yes")
+    throw new MissingInput("vehicle.availability");
   await fillIfPresent(page, selectors, "createPlateNumber", payload.vehicle.plateNumber);
   await fillIfPresent(page, selectors, "createPlateCode", payload.vehicle.plateCode);
   await fillIfPresent(page, selectors, "createMileageOut", payload.mileageOut);
@@ -103,52 +128,62 @@ async function fillCreateWizard(
   await fillIfPresent(page, selectors, "createAddress", c.address);
   await fillIfPresent(page, selectors, "createCity", c.city);
   await fillIfPresent(page, selectors, "createCountry", c.country);
-  await fillIfPresent(page, selectors, "createPhoneNumber", nationalMobile(c.mobile));
+  await fillIfPresent(page, selectors, "createPhoneNumber", uaeMobile(c.mobile!));
+  if (c.region) await exactSelect(page.getByTestId("createEmirate"), c.region, "customer.region");
+  if ((await page.getByTestId("createPhonePrefix").textContent())?.trim() !== "+971")
+    throw new MissingInput("customer.mobile");
+  await upload("passport", "Customer");
+  await upload("license", "Customer");
   await clickSelector(page, selector(selectors, "createStepNext2"));
 
   // Step 3: Enter contract details.
   await fillIfPresent(page, selectors, "contractNumber", payload.contract.contractNumber);
   await fillIfPresent(page, selectors, "createAgreementNumber", payload.contract.contractNumber);
-  const start = splitIsoDateTime(payload.agreement.startAt);
+  const start = dubaiFields(payload.agreement.startAt!);
   await fillIfPresent(page, selectors, "createAgreementStartDate", start.date);
   await fillIfPresent(page, selectors, "createAgreementStartTime", start.time);
-  const end = splitIsoDateTime(payload.agreement.endAt);
+  const end = dubaiFields(payload.agreement.endAt!);
   await fillIfPresent(page, selectors, "createExpectedReturnDate", end.date);
   await fillIfPresent(page, selectors, "createExpectedReturnTime", end.time);
-  // Select Employee dropdown: pick by label when the portal lists the employee;
-  // otherwise leave it for staff to pick (null is deliberate).
-  if (payload.employeeTarsName) {
-    try {
-      await page
-        .locator(selector(selectors, "createEmployeeName"))
-        .selectOption({ label: payload.employeeTarsName });
-    } catch {
-      /* employee not listed on the portal: left for staff pick */
-    }
-  }
-  // Fuel / Battery Charge Level slider spans 1/8..8/8 on the portal; Diamond's
-  // "E" (0) has no slider stop, so it clamps to 1/8.
-  if (payload.fuelOutEighths !== null) {
-    const eighths = Math.min(8, Math.max(1, payload.fuelOutEighths));
-    await page.locator(selector(selectors, "createFuelEighths")).fill(String(eighths));
-  }
-  // Signed-contract upload: stage the file ref, then press Upload File.
-  await fillIfPresent(page, selectors, "createContractPdfRef", payload.contractPdf.path);
-  if (payload.contractPdf.path) {
-    await clickSelector(page, selector(selectors, "createRentalUploadButton"));
-  }
+  await exactSelect(
+    page.locator(selector(selectors, "createEmployeeName")),
+    payload.employeeTarsName!,
+    "employeeTarsName",
+  );
+  await setFuel(page.locator(selector(selectors, "createFuelEighths")), payload.fuelOutEighths!);
+  await upload("contract", "Rental");
   await clickSelector(page, selector(selectors, "createStepNext3"));
-
-  // Step 4: additional details. The customer is auto-added as the default
-  // driver row by the portal itself; extra drivers are out of scope for the
-  // single-job payload today.
+  const extra = payload.additionalDriver;
+  if (extra) {
+    await page.getByTestId("createAddNewDriver").click();
+    for (const [key, value] of Object.entries(extra)) await page.locator("#extra-" + key).fill(value!);
+    await upload("driverIdentity", "Driver");
+    await upload("driverLicense", "Driver");
+  }
   await clickSelector(page, selector(selectors, "createStepNext4"));
   // UNVERIFIED: a dark, unreadable modal appears between steps 4 and 5 on the
   // real portal. The fake portal models it as a confirm dialog.
   await clickSelector(page, selector(selectors, "createStep4Confirm"));
 
   // Step 5: summary + declaration, then the caller decides submit vs dry-run.
-  await clickSelector(page, selector(selectors, "createDeclarationToggle"));
+  const expected = {
+    summaryCustomerName: c.firstName + " " + c.lastName,
+    summaryPlate: payload.vehicle.plateNumber,
+    summaryAgreement: [payload.contract.contractNumber, start.date, start.time].join(" "),
+    summaryEmployee: payload.employeeTarsName,
+    summaryFuel: payload.fuelOutEighths + "/8",
+    summaryCustomerAttachments: "Customer (2)",
+    summaryRentalAttachments: "Rental (1)",
+    summaryDriverAttachments: extra ? "Driver (2)" : "Driver (0)",
+  };
+  for (const [key, value] of Object.entries(expected))
+    if ((await page.getByTestId(key).textContent())?.trim() !== value)
+      throw new MissingInput("summary");
+  if (
+    process.env.NODE_ENV !== "test" ||
+    !["localhost", "127.0.0.1"].includes(new URL(page.url()).hostname)
+  )
+    throw new MissingInput("declarationPolicy");
 }
 
 /**
@@ -170,6 +205,13 @@ export async function runCreateRentalFlow(
 
   // Missing required fields: park on the existing WAITING_INPUT path with the
   // precise list (alerting already fired at enqueue time), never a silent fail.
+  if (
+    job.contractId !== payload.contract.contractId ||
+    job.contractNumber !== payload.contract.contractNumber ||
+    job.companyId !== payload.company.companyId
+  )
+    return { result: {}, errorCode: "PORTAL_INPUT_INCOMPLETE" };
+  payload.missing = [...new Set([...payload.missing, ...createRentalMissingFields(payload)])];
   if (payload.missing.length > 0) {
     return {
       result: { missing: payload.missing, phase: "CREATE" },
@@ -185,8 +227,7 @@ export async function runCreateRentalFlow(
     ctx.prisma && contractNumber
       ? await findPortalRentalDidByContractNumber(ctx.prisma, job.companyId, contractNumber)
       : null;
-  const existingDid =
-    job.externalRentalDid ?? integratedDid ?? lookupDid ?? companyLookupDid ?? null;
+  const existingDid = job.externalRentalDid ?? integratedDid ?? lookupDid ?? companyLookupDid ?? null;
 
   // Resume guard: a rental DID already exists for this contract — treat the
   // create as done instead of double-submitting to the portal.
@@ -198,20 +239,17 @@ export async function runCreateRentalFlow(
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
 
+  let checkpoint = "navigation";
   try {
-    const syntheticRenter=!!process.env.DIAMOND_INSTANCE && job.stage==="RENTER_OTP";
     await page.goto(
-      `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}${syntheticRenter?"&syntheticRenter=1":""}`,
+      `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}`,
       { waitUntil: "domcontentloaded", timeout: 30_000 },
     );
-    await fillCreateWizard(page, selectors, payload);
+    checkpoint = "wizard";
+    await fillCreateWizard(page, selectors, payload, job, ctx);
 
     if (dryRun) {
-      const stopped = await dryRunStopBeforeSubmit(
-        page,
-        `${job.id}-create-dry-${job.attempt}`,
-        ctx,
-      );
+      const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-dry-${job.attempt}`, ctx);
       return {
         result: { dryRun: true, phase: "CREATE" },
         evidenceKey: stopped.evidenceKey,
@@ -219,14 +257,8 @@ export async function runCreateRentalFlow(
       };
     }
 
-    // Synthetic challenge only. Real RTA ordering is still unknown.
-    if(syntheticRenter){
-      await ctx.transport.markWaitingOtp!(job.id,ctx.workerId,"RENTER_OTP");
-      const code=await ctx.transport.waitLoginOtp!(job.companyId,job.portal,ctx.workerId,25000,500);
-      if(!code)return {result:{},errorCode:"PORTAL_LOGIN_OTP_TIMEOUT"};
-      await page.locator('[data-testid="synthetic-renter"]').fill(code);
-      if(await page.locator('body[data-renter-verified="true"]').count()!==1)return {result:{},errorCode:"PORTAL_INPUT_INCOMPLETE"};
-    }
+    await clickSelector(page, selector(selectors, "createDeclarationToggle"));
+    checkpoint = "intent";
     const armed = await armExternalMutation(ctx, job, "CREATE", contractNumber || null);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "createRentalSubmit"));
@@ -237,20 +269,34 @@ export async function runCreateRentalFlow(
       .catch(() => null);
     if (portalError?.trim()) {
       return {
-        result: { phase: "CREATE", portalError: portalError.trim() },
+        result: { phase: "CREATE", rejected: true },
         errorCode: "PORTAL_INPUT_INCOMPLETE",
       };
     }
 
     const did =
       (await page.locator('[data-testid="external-rental-did"]').textContent())?.trim() ?? null;
-    if (!did) return { result: {}, errorCode: "PORTAL_UI_CHANGED" };
+    if (!did || !(await page.getByTestId("external-rental-did").isVisible()))
+      return { result: {}, errorCode: "UNKNOWN_OUTCOME" };
     const receipt =
       (await page.locator('[data-testid="external-reference"]').textContent())?.trim() ?? null;
+    if (!receipt || !(await page.getByTestId("external-reference").isVisible()))
+      return { result: {}, errorCode: "UNKNOWN_OUTCOME" };
     return {
       result: { phase: "CREATE", externalRentalDid: did, externalReference: receipt },
     };
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV === "test" && !process.env.DIAMOND_INSTANCE)
+      console.info(
+        "Synthetic create checkpoint",
+        checkpoint,
+        error instanceof Error ? error.name : "unknown",
+      );
+    if (error instanceof MissingInput)
+      return {
+        result: { missing: [error.message], phase: "CREATE" },
+        pauseInput: { stage: CREATE_RENTAL_MISSING_INPUT_STAGE },
+      };
     return {
       result: {},
       errorCode: portalMutationOutcomeAfterSubmit(job),

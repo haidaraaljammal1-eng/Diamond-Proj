@@ -8,7 +8,10 @@ export async function listTarsSessions(): Promise<TarsSessionRow[]> {
   return res.data;
 }
 
-export async function enqueueTarsLogin(companyId: number, portal: TarsPortalKind): Promise<{ jobId: string }> {
+export async function enqueueTarsLogin(
+  companyId: number,
+  portal: TarsPortalKind,
+): Promise<{ jobId: string }> {
   const res = await apiRequest<{ jobId: string }>(`${BASE}/sessions/${companyId}/${portal}/login`, {
     method: "POST",
   });
@@ -19,10 +22,11 @@ export async function submitTarsLoginOtp(
   companyId: number,
   portal: TarsPortalKind,
   code: string,
+  challengeId: string,
 ): Promise<{ expiresAt: string }> {
   const res = await apiRequest<{ expiresAt: string }>(`${BASE}/sessions/${companyId}/${portal}/otp`, {
     method: "POST",
-    body: JSON.stringify({ code }),
+    body: { code, challengeId },
   });
   return res.data;
 }
@@ -39,7 +43,7 @@ export async function updateTarsAccount(
 ): Promise<TarsSessionRow> {
   const res = await apiRequest<TarsSessionRow>(`${BASE}/accounts/${companyId}/${portal}`, {
     method: "PUT",
-    body: JSON.stringify(body),
+    body,
   });
   return res.data;
 }

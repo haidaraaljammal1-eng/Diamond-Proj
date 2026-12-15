@@ -21,7 +21,6 @@ export async function tryAcquirePortalAccountLease(
       AND (
         "leaseExpiresAt" IS NULL
         OR "leaseExpiresAt" < NOW()
-        OR "leaseOwner" = ${input.ownerToken}
       )
     RETURNING id
   `;
@@ -34,7 +33,7 @@ export async function releasePortalAccountLease(
 ): Promise<boolean> {
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
     UPDATE tars_portal_accounts
-    SET "leaseOwner" = NULL, "leaseExpiresAt" = NULL
+    SET "loginOtpEncrypted" = NULL, "loginOtpExpiresAt" = NULL, "leaseOwner" = NULL, "leaseExpiresAt" = NULL
     WHERE "companyId" = ${input.companyId}
       AND portal = ${input.portal}::"TarsPortalKind"
       AND "leaseOwner" = ${input.ownerToken}

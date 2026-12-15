@@ -1,3 +1,4 @@
+import { jobDocument } from "../../modules/integrations/tars-portal/job-document";
 import type { FastifyInstance } from "fastify";
 import { createPortalAccountService } from "src/modules/integrations/tars-portal/portal-account.service";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
@@ -23,16 +24,13 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
   const accounts = createPortalAccountService(prisma);
 
   return {
+    document: (input) => jobDocument(app, input),
     claim: async (workerId) => ({ job: await queue.claimNext(workerId) }),
     heartbeat: (jobId, workerId) => queue.heartbeat(jobId, workerId),
     complete: async (input) => {
-      const row = await queue.complete(
-        input.jobId,
-        input.workerId,
-        input.attempt,
-        input.result,
-        { evidenceKey: input.evidenceKey },
-      );
+      const row = await queue.complete(input.jobId, input.workerId, input.attempt, input.result, {
+        evidenceKey: input.evidenceKey,
+      });
       if (row) {
         if (row.kind === "EGRESS_CHECK") {
           const result = (input.result ?? {}) as { countryCode?: string };
@@ -77,30 +75,26 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
       return Boolean(row);
     },
     getAccountSecrets: async (companyId, portal, workerId) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       return accounts.getCredentials(companyId, portal);
     },
     getSession: async (companyId, portal, workerId) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       return accounts.loadSession(companyId, portal);
     },
     putSession: async (companyId, portal, storageStateJson, workerId) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       await accounts.saveSession(companyId, portal, storageStateJson);
     },
     getPortalAccount: async (companyId, portal, workerId) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       const account = await accounts.getAccount(companyId, portal);
       if (!account) return null;
@@ -117,9 +111,8 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
       };
     },
     setPortalSessionStatus: async (companyId, portal, workerId, patch) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       await accounts.setSessionStatus(companyId, portal, {
         sessionStatus: patch.sessionStatus as import("@prisma/client").TarsPortalSessionStatus,
@@ -138,7 +131,8 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
               : null,
       });
     },
-    markWaitingOtp: (jobId, workerId, stage) => queue.markWaitingOtp(jobId, workerId, stage),
+    markWaitingOtp: (jobId, workerId, destination) =>
+      queue.markWaitingOtp(jobId, workerId, destination),
     pauseWaitingInput: (jobId, workerId, input) => queue.pauseWaitingInput(jobId, workerId, input),
     getContractIntegration: async (contractId) => {
       const row = await prisma.tarsContractIntegration.findUnique({
@@ -160,29 +154,28 @@ export function createDbWorkerTransport(app: FastifyInstance): TarsWorkerTranspo
         companyName: input.companyName,
       });
     },
-    waitLoginOtp: async (companyId, portal, workerId, timeoutMs, pollIntervalMs) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+    waitLoginOtp: async (companyId, portal, workerId, timeoutMs, pollIntervalMs, binding) => {
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
       const source = createStaffHandoffOtpSource(prisma);
-      return source.waitForCode({ companyId, portal, timeoutMs, pollIntervalMs });
+      return source.waitForCode({
+        companyId,
+        portal,
+        timeoutMs,
+        pollIntervalMs,
+        binding: { ...binding, workerId },
+      });
     },
-    clearLoginOtp: async (companyId, portal, workerId) => {
-      const { assertWorkerAuthorizedForPortalAccount } = await import(
-        "src/modules/integrations/tars-portal/worker-portal-auth"
-      );
+    clearLoginOtp: async (companyId, portal, workerId, binding) => {
+      const { assertWorkerAuthorizedForPortalAccount } =
+        await import("src/modules/integrations/tars-portal/worker-portal-auth");
       await assertWorkerAuthorizedForPortalAccount(prisma, { companyId, portal, workerId });
-      await clearLoginOtp(prisma, companyId, portal);
+      await clearLoginOtp(prisma, companyId, portal, { ...binding, workerId });
     },
     recordFinesSyncError: (companyId, kind, errorCode) =>
       recordFinesSyncError(prisma, companyId, kind, errorCode),
     recordSubmissionIntent: async (jobId, workerId, input) => {
-      const job = await prisma.tarsPortalJob.findUnique({
-        where: { id: jobId },
-        select: { lockedBy: true },
-      });
-      if (!job || job.lockedBy !== workerId) return;
       await persistPortalSubmissionIntent(prisma, jobId, workerId, input);
     },
   };

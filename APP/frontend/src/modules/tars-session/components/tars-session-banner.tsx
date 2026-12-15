@@ -1,4 +1,5 @@
 "use client";
+import styles from "./staff-otp.module.css";
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -9,23 +10,33 @@ export function TarsSessionBanner() {
   const locale = useLocale();
   const t = useTranslations("TarsSession");
   const { actionable } = useTarsSessionBanner();
-  const { submitOtp } = useTarsSessions();
+  const { enabled, submitOtp } = useTarsSessions();
 
-  if (!actionable) return null;
+  if (!enabled || !actionable) return null;
 
   return (
     <div className="mb-4 space-y-3">
-      <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
-        <p className="font-medium">{t("banner.title", { company: actionable.companyName, portal: actionable.portal })}</p>
-        <p>{t(`banner.status.${actionable.sessionStatus}`)}</p>
+      <div className={styles.notice}>
+        <p className="font-medium">
+          {t("banner.title", { company: actionable.companyName, portal: actionable.portal })}
+        </p>
+        <p>
+          {actionable.lastFailureCode === "PORTAL_LOGIN_OTP_INVALID"
+            ? t("otp.rejected")
+            : actionable.lastFailureCode === "PORTAL_LOGIN_OTP_TIMEOUT"
+              ? t("otp.expired")
+              : t(`banner.status.${actionable.sessionStatus}`)}
+        </p>
         <Link className="underline" href={`/${locale}/integrations/tars`}>
           {t("banner.action")}
         </Link>
       </div>
-      {actionable.sessionStatus === "WAITING_OTP" ? (
+      {actionable.sessionStatus === "WAITING_OTP" &&
+      (actionable.challengeId || actionable.loginOtpExpiresAt) ? (
         <TarsOtpCard
+          key={actionable.challengeId ?? "closed"}
           session={actionable}
-          onSubmit={(code) => submitOtp(actionable.companyId, actionable.portal, code)}
+          onSubmit={(code, id) => submitOtp(actionable.companyId, actionable.portal, code, id)}
         />
       ) : null}
     </div>

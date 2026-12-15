@@ -13,9 +13,9 @@ async function test() {
   const root = fs.realpathSync(process.argv[2]);
   const installed = process.argv[3] === "--installed";
   const build = JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8"));
-  const version = /^Diamond-UAE-Worker-(1\.0\.0-rc\.[34])-win-x64$/.exec(build.name)?.[1];
+  const version = /^Diamond-UAE-Worker-(1\.0\.0-rc\.[345])-win-x64$/.exec(build.name)?.[1];
   assert(version, "Unknown package");
-  const dashboard = version === "1.0.0-rc.4";
+  const dashboard = version !== "1.0.0-rc.3";
   if (installed) assert(!dashboard, "Installed test only supports retained RC3");
   const compat = process.argv[3] === "--compat";
   if (compat)

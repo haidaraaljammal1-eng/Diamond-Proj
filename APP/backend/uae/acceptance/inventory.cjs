@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const expected = new Set([
+  "6284f0f2d1a0a2a0e13ec686596a8cc199549a35c44d8dd2f62058e401becbcb",
   "ddf4d2ceeb6f13bb1ca4b4393b0b81a461bb55b3d9a7e9da4412deafbffd77bd",
   "beb13ba0ac1de232ae1cb4ad4c50a8545519ae1455350e60696f648683d7f49d",
 ]);

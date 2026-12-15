@@ -63,7 +63,7 @@
         <!-- STEP 1: vehicle -->
         <section class="wizard-step" data-step="1" data-testid="createStep1">
           <h2>Enter vehicle details</h2>
-          <label>Plate # <input data-testid="createPlateNumber" /></label>
+          <select id="vehicles"><option></option><option data-available="yes">DUBAI A 12345 | A</option><option data-available="yes">TCO 55211 | A</option></select><label>Plate # <input data-testid="createPlateNumber" /></label>
           <label>Plate code <input data-testid="createPlateCode" /></label>
           <label>Odometer out <input data-testid="createMileageOut" /></label>
           <button type="button" data-testid="createStepNext1">Next</button>
@@ -158,7 +158,7 @@
           <!-- Customer document uploads (passport / licence) -->
           <div class="upload-zone" data-testid="createCustomerUploadZone">
             <p>Drag and drop your files anywhere to upload</p>
-            <button type="button" class="upload-btn" data-testid="createCustomerUploadButton">Upload File</button>
+            <input type="file" data-testid="createCustomerFile" /><button type="button" class="upload-btn" data-testid="createCustomerUploadButton">Upload File</button>
             <span class="spinner" data-testid="createCustomerUploadSpinner" hidden></span>
             <div class="chips" data-testid="createCustomerUploadChips"></div>
           </div>
@@ -199,8 +199,7 @@
           <div class="upload-zone" data-testid="createRentalUploadZone">
             <p>Drag and drop your files anywhere to upload</p>
             <!-- Signed-contract file ref: stands in for the real portal's file picker. -->
-            <input type="text" data-testid="createContractPdfRef" placeholder="signed contract file" />
-            <button type="button" class="upload-btn" data-testid="createRentalUploadButton">Upload File</button>
+                        <input type="file" data-testid="createRentalFile" /><button type="button" class="upload-btn" data-testid="createRentalUploadButton">Upload File</button>
             <span class="spinner" data-testid="createRentalUploadSpinner" hidden></span>
             <div class="chips" data-testid="createRentalUploadChips"></div>
           </div>
@@ -222,7 +221,7 @@
           <!-- Driver document uploads -->
           <div class="upload-zone" data-testid="createDriverUploadZone">
             <p>Drag and drop your files anywhere to upload</p>
-            <button type="button" class="upload-btn" data-testid="createDriverUploadButton">Upload File</button>
+            <input type="file" data-testid="createDriverFile" /><button type="button" class="upload-btn" data-testid="createDriverUploadButton">Upload File</button>
             <span class="spinner" data-testid="createDriverUploadSpinner" hidden></span>
             <div class="chips" data-testid="createDriverUploadChips"></div>
           </div>
@@ -284,12 +283,6 @@
         document.querySelector('[data-testid="'+flow+'RentalSubmit"]').onclick=()=>{
           document.body.dataset.syntheticReceipt=flow;
         };
-      }
-      if (params.get("syntheticRenter")==="1") {
-        const challenge=document.createElement("input");
-        challenge.type="password";challenge.dataset.testid="synthetic-renter";
-        document.body.append(challenge);
-        challenge.oninput=()=>{document.body.dataset.renterVerified=String(challenge.value==="654321")};
       }
       const contractNumber = params.get("contractNumber") || "";
       const externalRentalDid =
@@ -382,7 +375,7 @@
           nationality: val("createNationality"),
         });
       }
-      el("createAddNewDriver").onclick = () => addDriverRow({ name: "", license: "", nationality: "" });
+      el("createAddNewDriver").onclick = () => {for(const key of ["name","license","nationality"]){const field=document.createElement("input");field.id="extra-"+key;el("createAddNewDriver").after(field)}};
 
       // ---------------- Upload widgets ----------------
       function guid() {
@@ -393,14 +386,13 @@
               return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
             });
       }
-      function wireUpload(zoneTestId, buttonTestId, spinnerTestId, chipsTestId, refTestId) {
+      function wireUpload(zoneTestId, buttonTestId, spinnerTestId, chipsTestId) {
         const zone = el(zoneTestId);
         const button = el(buttonTestId);
         const spinner = el(spinnerTestId);
         const chips = el(chipsTestId);
         function upload(sourceName) {
-          const ref = refTestId ? val(refTestId) : "";
-          const original = ref || sourceName || "document.pdf";
+          if(!sourceName)return; const original=sourceName;
           const ext = original.includes(".") ? original.slice(original.lastIndexOf(".")) : ".pdf";
           spinner.hidden = false;
           button.disabled = true;
@@ -423,7 +415,7 @@
             chips.appendChild(chip);
           }, 300);
         }
-        button.onclick = () => upload(null);
+        button.onclick = () => upload(zone.querySelector("input[type=file]").files[0]?.name);
         zone.addEventListener("dragover", (e) => {
           e.preventDefault();
           zone.classList.add("drag-over");
@@ -436,9 +428,9 @@
           upload(file ? file.name : null);
         });
       }
-      wireUpload("createCustomerUploadZone", "createCustomerUploadButton", "createCustomerUploadSpinner", "createCustomerUploadChips", null);
-      wireUpload("createDriverUploadZone", "createDriverUploadButton", "createDriverUploadSpinner", "createDriverUploadChips", null);
-      wireUpload("createRentalUploadZone", "createRentalUploadButton", "createRentalUploadSpinner", "createRentalUploadChips", "createContractPdfRef");
+      wireUpload("createCustomerUploadZone", "createCustomerUploadButton", "createCustomerUploadSpinner", "createCustomerUploadChips");
+      wireUpload("createDriverUploadZone", "createDriverUploadButton", "createDriverUploadSpinner", "createDriverUploadChips");
+      wireUpload("createRentalUploadZone", "createRentalUploadButton", "createRentalUploadSpinner", "createRentalUploadChips");
 
       // Fuel / Battery Charge Level slider readout (x/8).
       el("createFuelEighths").addEventListener("input", (e) => {

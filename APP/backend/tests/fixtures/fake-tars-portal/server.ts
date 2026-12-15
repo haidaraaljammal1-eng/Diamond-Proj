@@ -4,7 +4,7 @@ import path from "node:path";
 import { buildSalikTripXlsx } from "tests/fixtures/fake-tars-portal/build-salik-xlsx";
 import { enableTestPortalBaseUrl } from "tests/helpers/portal-test-base-url";
 
-export type FakePortalMode = "normal" | "geo-block" | "slow" | "ui-changed";
+export type FakePortalMode = "normal" | "geo-block" | "slow" | "session-expired" | "ui-changed";
 
 export interface FakeTarsPortalServer {
   baseUrl: string;
@@ -78,6 +78,9 @@ export function startFakeTarsPortal(port=0): Promise<FakeTarsPortalServer> {
                 : "login.html";
     const html = readFileSync(path.join(pagesDir, file), "utf8");
     res.writeHead(200, { "content-type": "text/html" });
+    if(mode==="session-expired"&&pathname==="/home"){
+      mode="normal";res.end('<div data-testid="session-expired">expired</div>');return;
+    }
     res.end(mode === "ui-changed" ? "<html><body>changed</body></html>" : html);
   });
 

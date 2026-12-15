@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -13,7 +14,7 @@ import type { TarsPortalKind } from "../types/tars-session.types";
 import { useTarsSessionStore } from "../stores/tars-session.store";
 
 const client = new TarsRealtimeClient();
-let pollingOwner = 0;
+let revision = 0;
 
 async function waitForStaffAccessToken(maxMs = 15_000): Promise<void> {
   const deadline = Date.now() + maxMs;
@@ -37,7 +38,9 @@ async function waitForStaffAccessToken(maxMs = 15_000): Promise<void> {
   }
 }
 
-export function useTarsSessions() {
+export function useTarsSessions(subscribe = true) {
+  const { hasPermission } = usePermissions();
+  const enabled = hasPermission("tars.operate") || hasPermission("tars.manage");
   const t = useTranslations("TarsSession");
   const tRef = useRef(t);
   tRef.current = t;
@@ -49,39 +52,53 @@ export function useTarsSessions() {
   const setError = useTarsSessionStore((s) => s.setError);
 
   const refresh = useCallback(async () => {
+    const seq = ++revision;
     setLoading(true);
     setError(null);
     try {
       await waitForStaffAccessToken();
-      setSessions(await listTarsSessions());
+      const rows = await listTarsSessions();
+      if (seq === revision) setSessions(rows);
     } catch {
-      setError(tRef.current("error.load"));
+      if (seq === revision) {
+        setSessions([]);
+        setError(tRef.current("error.load"));
+      }
     } finally {
       setLoading(false);
     }
   }, [setError, setLoading, setSessions]);
 
   useEffect(() => {
-    const owner = ++pollingOwner;
+    if (!subscribe) return;
+    if (!enabled) {
+      setSessions([]);
+      return;
+    }
     let stopRealtime: (() => void) | undefined;
     let cancelled = false;
     void refresh().then(() => {
-      if (cancelled || owner !== pollingOwner) return;
+      if (cancelled) return;
       stopRealtime = client.addHandler({
-        onSessions: (rows) => setSessions(rows),
+        onSessions: (rows) => {
+          if (!cancelled) {
+            revision++;
+            setSessions(rows);
+          }
+        },
         onStatus: () => undefined,
       });
     });
     const poll = setInterval(() => {
-      if (owner === pollingOwner) void refresh();
+      if (!cancelled) void refresh();
     }, 10_000);
     return () => {
       cancelled = true;
-      if (owner === pollingOwner) pollingOwner += 1;
+      revision++;
       stopRealtime?.();
       clearInterval(poll);
     };
-  }, [refresh, setSessions]);
+  }, [refresh, setSessions, enabled, subscribe]);
 
   const loginNow = useCallback(
     async (companyId: number, portal: TarsPortalKind) => {
@@ -92,9 +109,12 @@ export function useTarsSessions() {
   );
 
   const submitOtp = useCallback(
-    async (companyId: number, portal: TarsPortalKind, code: string) => {
-      await submitTarsLoginOtp(companyId, portal, code);
-      await refresh();
+    async (companyId: number, portal: TarsPortalKind, code: string, challengeId: string) => {
+      try {
+        await submitTarsLoginOtp(companyId, portal, code, challengeId);
+      } finally {
+        await refresh();
+      }
     },
     [refresh],
   );
@@ -111,7 +131,7 @@ export function useTarsSessions() {
     [refresh],
   );
 
-  return { sessions, loading, error, refresh, loginNow, submitOtp, saveAccount };
+  return { enabled, sessions, loading, error, refresh, loginNow, submitOtp, saveAccount };
 }
 
 export function useTarsSessionBanner() {

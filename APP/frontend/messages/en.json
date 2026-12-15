@@ -65,6 +65,9 @@
       }
     },
     "otp": {
+      "rejected": "The portal rejected this code. Check the session before trying again.",
+      "verifying": "Code submitted. Waiting for the portal to verify it.",
+      "expired": "This request expired or closed. Check the session before requesting a new code.",
       "title": "Enter portal login OTP",
       "inputLabel": "One-time code",
       "submit": "Submit OTP",
@@ -1208,6 +1211,19 @@
         "updateRental": "TARS Extend rental",
         "returnRental": "TARS Return",
         "settleRental": "TARS Settle"
+      },
+      "portal": {
+        "reconcile": "Outcome uncertain. Reconcile before any retry.",
+        "offline": "Queued · no recent UAE worker heartbeat",
+        "working": "Processing",
+        "otp": "Waiting for staff verification",
+        "queued": "Queued",
+        "input": "Correct missing details in Diamond",
+        "failed": "Operation failed",
+        "confirmed": "Registered",
+        "fields": "Check the following fields in Diamond — {fields}",
+        "employee": "TARS name for the Car-Out employee (requires a single assigned company)",
+        "retryFailed": "Unable to resume. Check access, assignment and current job status."
       },
       "waitingFor": {
         "OPEN": "Waiting for renter details",

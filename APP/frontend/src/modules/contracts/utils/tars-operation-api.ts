@@ -8,5 +8,26 @@ export const TARS_OFFICIAL_API_TYPE: Record<TarsOfficialOperationKey, string> = 
 };
 
 export function isRetryablePortalDetail(status: string): boolean {
-  return status === "FAILED" || status === "WAITING_OTP" || status === "WAITING_INPUT";
+  return status === "WAITING_INPUT";
+}
+export function portalLabel(detail?: import("../types/tars.types").TarsOperationDetailDto) {
+  if (!detail) return null;
+  if (detail.lastErrorCode === "UNKNOWN_OUTCOME") return "reconcile";
+  if (detail.workerSilent) return "offline";
+  switch (detail.status) {
+    case "WAITING_OTP":
+      return "otp";
+    case "WAITING_INPUT":
+      return "input";
+    case "RUNNING":
+      return "working";
+    case "QUEUED":
+      return "queued";
+    case "FAILED":
+      return "failed";
+    case "SUCCEEDED":
+      return "confirmed";
+    default:
+      return null;
+  }
 }

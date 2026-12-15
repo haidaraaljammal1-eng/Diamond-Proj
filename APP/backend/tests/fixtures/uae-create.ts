@@ -38,8 +38,8 @@ export function typedPayload(
     },
     fuelOutEighths: 8,
     mileageOut: 15420,
-    contractPdf: { path: "/contracts/p8-contract/pdf", contractNumber: "P8-TEST" },
-    employeeTarsName: null,
+    contractPdf: { contractNumber: "P8-TEST" },
+    employeeTarsName: "Omar Staff",
     missing: [],
     ...overrides,
   };

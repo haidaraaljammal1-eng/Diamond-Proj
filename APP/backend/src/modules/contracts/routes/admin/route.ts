@@ -200,11 +200,11 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
     "/:id/tars/operations/:type/retry",
     {
       schema: {
-        summary: "Retry a failed or waiting TARS portal operation for a contract",
+        summary: "Resume a paused portal job after correcting missing input",
         operationId: "retryContractTarsOperation",
         tags: ["Contracts"],
         permissions: [PERMISSIONS.TARS_OPERATE],
-        params: TarsOpParam,
+        params: TarsOpParam,body:z.object({jobId:z.string().uuid(),employeeName:z.string().trim().min(1).max(120).optional()}).strict(),
         response: { 200: dataResponse(z.unknown()), ...commonErrorResponses },
       },
     },
@@ -223,13 +223,13 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
       const data = await tarsPortalContracts.retryOperation(
         request.params.id,
         request.params.type,
-        idempotencyKey,
+        requireAuth(request), request.body,
       );
       request.setAudit({
         action: "contract.tars_operation_retry",
         entityType: "contract",
         entityId: request.params.id,
-        metadata: { operationType: request.params.type },
+        metadata: { operationType: request.params.type,jobId:request.body.jobId,employeeMappingChanged:!!request.body.employeeName },
       });
       return { data };
     },

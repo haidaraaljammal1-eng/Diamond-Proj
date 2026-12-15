@@ -2,9 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { maskInputsInHtml } from "src/tars-worker/browser/evidence";
 import { classifyPortalJobError } from "src/tars-worker/retry";
-import {
-  accessibleCompanyIdsForTars,
-} from "src/modules/integrations/tars-portal/tars-portal-company-access";
+import { accessibleCompanyIdsForTars } from "src/modules/integrations/tars-portal/tars-portal-company-access";
 import type { AuthUser } from "src/lib/context/auth-context";
 
 describe("tars portal login otp helpers", () => {
@@ -25,6 +23,15 @@ describe("tars portal login otp helpers", () => {
       ...base,
       permissions: ["tars.operate"],
     } as AuthUser;
-    assert.deepEqual(accessibleCompanyIdsForTars(operate, [1, 2]), [1, 2]);
+    const prior = process.env.TARS_OPERATOR_COMPANIES;
+    try {
+      process.env.TARS_OPERATOR_COMPANIES = "{}";
+      assert.deepEqual(accessibleCompanyIdsForTars(operate, [1, 2]), []);
+      process.env.TARS_OPERATOR_COMPANIES = '{"1":[2]}';
+      assert.deepEqual(accessibleCompanyIdsForTars(operate, [1, 2]), [2]);
+    } finally {
+      if (prior === undefined) delete process.env.TARS_OPERATOR_COMPANIES;
+      else process.env.TARS_OPERATOR_COMPANIES = prior;
+    }
   });
 });

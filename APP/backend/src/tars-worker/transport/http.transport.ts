@@ -15,10 +15,7 @@ function baseUrl(): string {
     parsed.search ||
     parsed.hash ||
     (parsed.protocol !== "https:" &&
-      !(
-        parsed.protocol === "http:" &&
-        ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)
-      ))
+      !(parsed.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)))
   )
     throw new Error("Unsafe worker URL");
   return url.replace(/\/+$/, "");
@@ -33,11 +30,7 @@ export function setServiceCredential(key: string) {
   credential = key;
 }
 function authHeaders(): Record<string, string> {
-  const key = (
-    credential ??
-    process.env.TARS_WORKER_API_KEY ??
-    env.TARS_WORKER_API_KEY
-  )?.trim();
+  const key = (credential ?? process.env.TARS_WORKER_API_KEY ?? env.TARS_WORKER_API_KEY)?.trim();
   if (!key) throw new Error("TARS_WORKER_API_KEY is required for http transport");
   return { authorization: `Bearer ${key}`, "content-type": "application/json" };
 }
@@ -60,8 +53,7 @@ export async function fetchJson(
     ...authHeaders(),
     ...(init.headers as Record<string, string>),
   };
-  if (process.env.DIAMOND_INSTANCE)
-    headers["x-diamond-instance"] = process.env.DIAMOND_INSTANCE;
+  if (process.env.DIAMOND_INSTANCE) headers["x-diamond-instance"] = process.env.DIAMOND_INSTANCE;
   if (jobId) headers["x-diamond-job"] = jobId;
   if (init.idempotencyKey) headers["idempotency-key"] = init.idempotencyKey;
   if (credential) await paceRequest();
@@ -96,16 +88,23 @@ export async function fetchJson(
   }
 }
 
-async function requireWrite(
-  path: string,
-  init: RequestInit & { idempotencyKey?: string },
-) {
+async function requireWrite(path: string, init: RequestInit & { idempotencyKey?: string }) {
   const response = await fetchJson(path, init);
   if (!response.ok || (response.body as { data?: { ok?: boolean } })?.data?.ok !== true)
     throw Error("Write not acknowledged");
 }
 export function createHttpWorkerTransport(): TarsWorkerTransport {
   return {
+    async document(input) {
+      const res = await fetchJson("/jobs/document", {
+        method: "POST",
+        body: JSON.stringify(input),
+        redirect: "error",
+      });
+      if (!res.ok) throw Error("DOCUMENT_DENIED");
+      return (res.body as { data: import("../../modules/integrations/tars/portal-document").JobFile })
+        .data;
+    },
     claim: async (workerId) => {
       const res = await fetchJson("/claim", {
         method: "POST",
@@ -163,8 +162,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       const res = await fetchJson(`/session?${q.toString()}`, { method: "GET" });
       if (!res.ok) throw Error("Session lookup failed");
       return (
-        (res.body as { data?: { storageStateJson?: string | null } })?.data
-          ?.storageStateJson ?? null
+        (res.body as { data?: { storageStateJson?: string | null } })?.data?.storageStateJson ?? null
       );
     },
     putSession: async (companyId, portal, storageStateJson, workerId) => {
@@ -203,8 +201,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       });
       // Fail closed: without a durable, acknowledged intent the external
       // mutation must not proceed (a lost submit would be unrecoverable).
-      const acked =
-        res.ok && (res.body as { data?: { ok?: boolean } } | null)?.data?.ok === true;
+      const acked = res.ok && (res.body as { data?: { ok?: boolean } } | null)?.data?.ok === true;
       if (!acked) {
         throw new Error(
           `submission intent not acknowledged (status ${res.status}); blocking external mutation`,
@@ -228,9 +225,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       return (
         (
           res.body as {
-            data?:
-              | import("src/tars-worker/transport/portal-account-view").PortalAccountView
-              | null;
+            data?: import("src/tars-worker/transport/portal-account-view").PortalAccountView | null;
           }
         )?.data ?? null
       );
@@ -242,11 +237,15 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         idempotencyKey: `session-status:${companyId}:${portal}`,
       });
     },
-    markWaitingOtp: async (jobId, workerId, stage) => {
-      await requireWrite("/jobs/mark-waiting-otp", {
+    markWaitingOtp: async (jobId, workerId, destination) => {
+      const res = await fetchJson("/jobs/mark-waiting-otp", {
         method: "POST",
-        body: JSON.stringify({ jobId, workerId, stage }),
+        body: JSON.stringify({ jobId, workerId, destination }),
       });
+      const data = (res.body as { data?: { challengeId: string; expiresAt: string } })?.data;
+      if (!res.ok || !data?.challengeId || !Number.isFinite(Date.parse(data.expiresAt)))
+        throw Error("CHALLENGE_DENIED");
+      return data;
     },
     pauseWaitingInput: async (jobId, workerId, input) => {
       const res = await fetchJson("/jobs/pause-waiting-input", {
@@ -261,8 +260,7 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
       const res = await fetchJson(`/contract-integration?${q.toString()}`, {
         method: "GET",
       });
-      if (!res.ok || !(res.body as { data?: unknown })?.data)
-        throw Error("Contract lookup failed");
+      if (!res.ok || !(res.body as { data?: unknown })?.data) throw Error("Contract lookup failed");
       return (res.body as { data?: { externalRentalDid: string | null } })?.data ?? null;
     },
     ingestObservations: async (workerId, input) => {
@@ -271,12 +269,8 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify({ workerId, ...input }),
         idempotencyKey: `ingest:${input.companyId}:${input.syncKind}:${Date.now()}`,
       });
-      if (!res.ok || !(res.body as { data?: unknown })?.data)
-        throw Error("Ingestion not acknowledged");
-      return ((res.body as { data?: Record<string, unknown> })?.data ?? {}) as Record<
-        string,
-        unknown
-      >;
+      if (!res.ok || !(res.body as { data?: unknown })?.data) throw Error("Ingestion not acknowledged");
+      return ((res.body as { data?: Record<string, unknown> })?.data ?? {}) as Record<string, unknown>;
     },
     notifyLoginOtpRequired: async (input) => {
       await requireWrite("/login-otp/notify", {
@@ -284,17 +278,18 @@ export function createHttpWorkerTransport(): TarsWorkerTransport {
         body: JSON.stringify(input),
       });
     },
-    waitLoginOtp: async (companyId, portal, workerId, timeoutMs, pollIntervalMs) => {
+    waitLoginOtp: async (companyId, portal, workerId, timeoutMs, pollIntervalMs, binding) => {
       const res = await fetchJson("/login-otp/wait", {
         method: "POST",
-        body: JSON.stringify({ companyId, portal, workerId, timeoutMs, pollIntervalMs }),
+        body: JSON.stringify({ companyId, portal, workerId, timeoutMs, pollIntervalMs, ...binding }),
       });
+      if (!res.ok) throw Error("CHALLENGE_INTERRUPTED");
       return (res.body as { data?: { code?: string | null } })?.data?.code ?? null;
     },
-    clearLoginOtp: async (companyId, portal, workerId) => {
+    clearLoginOtp: async (companyId, portal, workerId, binding) => {
       await requireWrite("/login-otp/clear", {
         method: "POST",
-        body: JSON.stringify({ companyId, portal, workerId }),
+        body: JSON.stringify({ companyId, portal, workerId, ...binding }),
       });
     },
     recordFinesSyncError: async (companyId, kind, errorCode, workerId) => {

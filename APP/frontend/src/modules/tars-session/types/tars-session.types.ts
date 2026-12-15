@@ -22,6 +22,9 @@ export interface TarsSessionRow {
   credentialsConfigured: boolean;
   loginUsername: string | null;
   passwordHint: string | null;
+  maskedDestination?: string | null;
+  challengeId?: string | null;
+  otpState?: "pending" | "verifying" | null;
   loginOtpExpiresAt: string | null;
   activeLoginJobId: string | null;
 }

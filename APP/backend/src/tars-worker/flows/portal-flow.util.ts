@@ -1,6 +1,6 @@
 import type { TarsPortalJob } from "@prisma/client";
 import { env } from "src/config/env";
-import { getCompanyPortalContext } from "src/tars-worker/browser/context-manager";
+import { ensurePortalSession } from "./session-recovery";
 import { captureEvidence } from "src/tars-worker/browser/evidence";
 import { humanPause } from "src/tars-worker/browser/pacing";
 import type { PortalFlowContext } from "src/tars-worker/flows/flow-context";
@@ -48,13 +48,9 @@ export async function resolveTarsFlowContext(
   if (!baseUrl) return { ok: false, errorCode: "SELECTOR_NOT_CONFIGURED" };
 
   const selectors = loadTarsSelectors();
-  const storageStateJson = await ctx.transport.getSession(job.companyId, job.portal, ctx.workerId);
-  const context = await getCompanyPortalContext({
-    companyId: job.companyId,
-    portal: job.portal,
-    storageStateJson,
-  });
-  const page = await context.newPage();
+  const session = await ensurePortalSession({ job, ctx, account, selectors, baseUrl });
+  if (!session.ok) return session;
+  const { context, page } = session;
   return {
     ok: true,
     baseUrl,

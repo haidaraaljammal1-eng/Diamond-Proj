@@ -8,11 +8,13 @@ import { buildWorkerDbApp, createDbWorkerTransport } from "src/tars-worker/trans
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { createWorkerId } from "src/tars-worker/worker-id";
 import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
-import { storeStaffLoginOtp } from "src/modules/integrations/tars-portal/portal-login-otp";
+import {
+  currentChallenge,
+  storeStaffLoginOtp,
+} from "src/modules/integrations/tars-portal/portal-login-otp";
 import { createStaffHandoffOtpSource } from "src/tars-worker/staff-handoff-otp-source";
 
-const RUN =
-  process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
 
 if (!RUN) {
   test("tars worker login skipped", { skip: true });
@@ -36,13 +38,17 @@ if (!RUN) {
       fake = await startFakeTarsPortal();
       app = await buildWorkerDbApp();
       companyIdNum = await resolveCompanyId(app.prisma, "ELITE");
-      const accounts = (await import("src/modules/integrations/tars-portal/portal-account.service"))
-        .createPortalAccountService(app.prisma);
+      const accounts = (
+        await import("src/modules/integrations/tars-portal/portal-account.service")
+      ).createPortalAccountService(app.prisma);
       await accounts.upsertAccount(companyIdNum, "TARS", { enabled: true, dryRun: false });
       const { seedFreshPortalEgress } = await import("tests/helpers/portal-egress-seed");
       // All cases use the worker whose egress is verified for this account.
       await seedFreshPortalEgress(app.prisma, companyIdNum, "TARS", workerId);
-      await accounts.setCredentials(companyIdNum, "TARS", { username: "portal-user", password: "portal-pass" });
+      await accounts.setCredentials(companyIdNum, "TARS", {
+        username: "portal-user",
+        password: "portal-pass",
+      });
       await app.prisma.tarsPortalJob.deleteMany({ where: { companyId: companyIdNum, portal: "TARS" } });
       await app.prisma.tarsPortalAccount.updateMany({
         where: { companyId: companyIdNum, portal: "TARS" },
@@ -102,7 +108,13 @@ if (!RUN) {
         await new Promise((r) => setTimeout(r, 50));
       }
       assert.ok(deliverOtp);
-      await storeStaffLoginOtp(app.prisma, companyIdNum, "TARS", "123456");
+      await storeStaffLoginOtp(
+        app.prisma,
+        companyIdNum,
+        "TARS",
+        "123456",
+        (await currentChallenge(app.prisma, companyIdNum, "TARS"))!.challengeId,
+      );
       deliverOtp!("123456");
       const ran = await runPromise;
       assert.equal(ran, true);
@@ -148,6 +160,36 @@ if (!RUN) {
       assert.equal(account.sessionStatus, "ACTIVE");
     });
 
+    test("expired saved session triggers one controlled staff challenge", async () => {
+      fake.setMode("session-expired");
+      const queue = createPortalJobQueue(app.prisma);
+      const job = await queue.enqueue({
+        companyId: companyIdNum,
+        portal: "TARS",
+        kind: "LOGIN",
+        dedupeKey: "expired-session",
+        payload: { portalBaseUrl: fake.baseUrl },
+      });
+      let count = 0;
+      const runner = createWorkerRunner({
+        transport: createDbWorkerTransport(app),
+        workerId,
+        prisma: app.prisma,
+        app,
+        otpSource: {
+          waitForCode: async () => {
+            count++;
+            return "123456";
+          },
+        },
+      });
+      await runner.runOnce();
+      assert.equal(count, 1);
+      assert.equal(
+        (await app.prisma.tarsPortalJob.findUniqueOrThrow({ where: { id: job.id } })).status,
+        "SUCCEEDED",
+      );
+    });
     test("invalid OTP fails without persisting staff code in account", async () => {
       await app.prisma.tarsPortalAccount.update({
         where: { companyId_portal: { companyId: companyIdNum, portal: "TARS" } },
@@ -181,7 +223,13 @@ if (!RUN) {
         if (waiting.sessionStatus === "WAITING_OTP") break;
         await new Promise((r) => setTimeout(r, 250));
       }
-      await storeStaffLoginOtp(app.prisma, companyIdNum, "TARS", "000000");
+      await storeStaffLoginOtp(
+        app.prisma,
+        companyIdNum,
+        "TARS",
+        "000000",
+        (await currentChallenge(app.prisma, companyIdNum, "TARS"))!.challengeId,
+      );
       const ran = await runPromise;
       assert.equal(ran, true);
       const account = await app.prisma.tarsPortalAccount.findUniqueOrThrow({

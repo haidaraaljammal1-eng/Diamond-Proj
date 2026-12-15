@@ -41,6 +41,7 @@ const TarsOperationDetailSchema = z.object({
   status: z.string(),
   attempt: z.number().int().nonnegative(),
   lastErrorCode: z.string().nullable(),
+  missing:z.array(z.string()).optional(), workerSilent:z.boolean().optional(),
   waitingFor: z.string().nullable(),
   evidenceKey: z.string().nullable(),
 });

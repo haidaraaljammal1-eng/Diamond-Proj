@@ -1,6 +1,8 @@
-# Diamond UAE Worker 1.0.0-rc.4
+# Diamond UAE Worker 1.0.0-rc.5
 
 Unsigned internal Windows x64 pre-live build. Use an isolated acceptance machine. Keep normal UAC, execution policy, endpoint protection and certificate verification enabled. A checksum detects changes only when obtained independently from the publisher. Never run an untrusted installer.
+
+The standard RC5 candidate is for internal synthetic acceptance. If build.json has discoveryOnly set to true, only HTTPS DISCOVERY health reporting is included. This variant requires fresh enrollment and contains no portal execution engine. The DEMO instructions below apply only to the internal test candidate.
 
 ## Manual discovery
 
@@ -29,6 +31,6 @@ Upgrade by running the next verified installer. The previous binary path is reta
 
 ## Scope
 
-DISCOVERY supports health reporting and offline inspection of manually recorded selectors. LIVE_READ_ONLY has an empty allowlist until selectors are verified. LIVE is unavailable. DEMO accepts only a loopback synthetic test backend and fixed fake portal at http://127.0.0.1:18787. Only company-bound jobs prefixed uae-demo: are eligible. Supported synthetic flows include egress, login, staff and renter OTP exercises, session recovery, create, update, return, settle, cancel, fines and Salik. The fixture selectors cannot authorize live operations. UNKNOWN_OUTCOME requires manual reconciliation. Never retry a possible submission without an authoritative review. Synthetic region results provide no UAE evidence. No customer data, live portal credentials or business operations are permitted.
+DISCOVERY supports health reporting and offline inspection of manually recorded selectors. LIVE_READ_ONLY has an empty allowlist until selectors are verified. LIVE is unavailable. DEMO accepts only a loopback synthetic test backend and fixed fake portal at http://127.0.0.1:18787. Only company-bound jobs prefixed uae-demo: are eligible. Supported synthetic flows include egress, login, staff login OTP, session recovery, create, update, return, settle, cancel, and fines. The fixture selectors cannot authorize live operations. UNKNOWN_OUTCOME requires manual reconciliation. Never retry a possible submission without an authoritative review. Synthetic region results provide no UAE evidence. No customer data, live portal credentials or business operations are permitted.
 
 Runtime includes Go and x/sys, Node 24.18.0, Playwright 1.63.0 and Chromium headless shell revision 1243, ExcelJS, Zod and dotenv. Build and dependency versions are listed in build.json. See licenses, Playwright LICENSE and ThirdPartyNotices files and Chromium distribution notices. Chromium project credits are available at https://www.chromium.org/credits/.

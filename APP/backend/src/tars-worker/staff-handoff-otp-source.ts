@@ -7,7 +7,7 @@ export function createStaffHandoffOtpSource(prisma: PrismaClient): LoginOtpSourc
     async waitForCode(input) {
       const deadline = Date.now() + input.timeoutMs;
       while (Date.now() < deadline) {
-        const consumed = await consumeLoginOtp(prisma, input.companyId, input.portal);
+        const consumed = await consumeLoginOtp(prisma, input.companyId, input.portal, input.binding);
         if (consumed) return consumed;
         await new Promise((r) => setTimeout(r, input.pollIntervalMs));
       }

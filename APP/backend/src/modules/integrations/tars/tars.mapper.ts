@@ -1,3 +1,4 @@
+import { assignedCompanies } from "../tars-portal/tars-portal-company-access";
 import type { Prisma } from "@prisma/client";
 import { COMPANY_REF_SELECT } from "src/modules/operating-companies/company-ref";
 import { vehicleDisplayName } from "src/modules/vehicles/vehicles.mapper";
@@ -54,14 +55,21 @@ const CONTRACT_INCLUDE = {
   acceptance: true,
   carOut: {
     include: {
-      performedBy: { select: { id: true, tarsEmployeeName: true, name: true } },
+      performedBy: { select: { id: true, status: true, tarsEmployeeName: true, name: true } },
       photos: {
         orderBy: { sortOrder: "asc" as const },
         include: { attachment: { select: { mimeType: true } } },
       },
     },
   },
-  officialReviewDraft: { select: { plateCode: true } },
+  officialReviewDraft: {
+    select: {
+      plateCode: true,
+      additionalDriverName: true,
+      additionalDriverNationality: true,
+      additionalDriverLicenseNumber: true,
+    },
+  },
   passportExtractions: {
     where: { document: { supersededAt: null } },
     orderBy: { createdAt: "desc" as const },
@@ -235,27 +243,43 @@ export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInpu
   const fallbackName = splitPersonName(customer?.name);
   const firstName = passport?.firstName?.trim() || fallbackName.firstName;
   const lastName = passport?.lastName?.trim() || fallbackName.lastName;
-  const nationality =
-    customer?.nationality ?? passport?.nationality ?? licenseOcr?.nationality ?? null;
+  const nationality = customer?.nationality ?? passport?.nationality ?? licenseOcr?.nationality ?? null;
   const emiratesId = customer?.identityNumber ?? null;
   // Stored category wins (derived at public form submit, staff-overridable via
   // the customers API); the derivation stays as the fallback for legacy rows.
   const category =
-    parseRenterCategory(customer?.renterCategory) ??
-    deriveRenterCategory({ emiratesId, nationality });
+    parseRenterCategory(customer?.renterCategory) ?? deriveRenterCategory({ emiratesId, nationality });
 
   const licenseNumber =
-    licenseOcr?.licenseNumber ?? verifiedLicense?.licenseNumber ?? customer?.drivingLicenseNumber ?? null;
+    licenseOcr?.licenseNumber ??
+    verifiedLicense?.licenseNumber ??
+    customer?.drivingLicenseNumber ??
+    null;
   const licenseIssueDate = calendarDate(
     licenseOcr?.issueDate ?? customer?.drivingLicenseIssueDate ?? null,
   );
   const licenseExpiryDate = calendarDate(
     licenseOcr?.expiryDate ?? verifiedLicense?.expiryDate ?? customer?.drivingLicenseExpiry ?? null,
   );
-  const licensePlaceOfIssue =
-    licenseOcr?.placeOfIssue ?? customer?.drivingLicensePlaceOfIssue ?? null;
+  const licensePlaceOfIssue = licenseOcr?.placeOfIssue ?? customer?.drivingLicensePlaceOfIssue ?? null;
 
+  const draft = row.officialReviewDraft;
+  const staff = row.carOut?.performedBy;
+  const companies = staff ? assignedCompanies(staff.id) : [];
+  const additionalDriver =
+    draft &&
+    (draft.additionalDriverName ||
+      draft.additionalDriverNationality ||
+      draft.additionalDriverLicenseNumber)
+      ? {
+          name: draft.additionalDriverName,
+          nationality: draft.additionalDriverNationality,
+          license: draft.additionalDriverLicenseNumber,
+        }
+      : undefined;
   const payload: TarsCreateRentalPayload = {
+    ...(additionalDriver ? { additionalDriver } : {}),
+    ...(row.carOut?.performedBy?.id ? { employeeUserId: row.carOut.performedBy.id } : {}),
     schema: CREATE_RENTAL_PAYLOAD_SCHEMA,
     company: companyRef(row),
     contract: {
@@ -278,8 +302,12 @@ export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInpu
       region: customer?.region ?? null,
       country: customer?.country ?? null,
       passportNumber: passport?.passportNumber ?? customer?.passportNumber ?? null,
-      passportIssueDate: calendarDate(passport?.passportIssueDate ?? customer?.passportIssueDate ?? null),
-      passportExpiryDate: calendarDate(passport?.passportExpiryDate ?? customer?.passportExpiryDate ?? null),
+      passportIssueDate: calendarDate(
+        passport?.passportIssueDate ?? customer?.passportIssueDate ?? null,
+      ),
+      passportExpiryDate: calendarDate(
+        passport?.passportExpiryDate ?? customer?.passportExpiryDate ?? null,
+      ),
       passportIssuer: passport?.issuingCountry ?? customer?.passportIssuingCountry ?? null,
       emiratesId,
       licenseNumber,
@@ -299,11 +327,13 @@ export function mapCreateRentalInput(row: TarsContractRow): TarsCreateRentalInpu
     fuelOutEighths: fuelLevelToEighths(row.carOut?.fuelOut),
     mileageOut: row.carOut?.mileageOut ?? null,
     contractPdf: {
-      path: `/contracts/${row.id}/pdf`,
       contractNumber: row.contractNumber,
     },
-    // Null => the portal field is left for staff to pick.
-    employeeTarsName: row.carOut?.performedBy?.tarsEmployeeName ?? null,
+    // The handover employee is the source. Missing mappings park the job.
+    employeeTarsName:
+      staff?.status === "ACTIVE" && companies.length === 1 && companies[0] === row.companyId
+        ? (staff?.tarsEmployeeName ?? null)
+        : null,
     missing: [],
   };
   payload.missing = createRentalMissingFields(payload);
@@ -405,9 +435,7 @@ export function mapRegisterContractInput(row: TarsContractRow): TarsRegisterCont
   };
 }
 
-export function mapContractAcceptanceInput(
-  row: TarsContractRow,
-): TarsContractAcceptanceInput {
+export function mapContractAcceptanceInput(row: TarsContractRow): TarsContractAcceptanceInput {
   assertComplete("CONTRACT_ACCEPTANCE", row.acceptance ? [] : ["contract.acceptance"]);
   const acceptance = row.acceptance!;
   return {

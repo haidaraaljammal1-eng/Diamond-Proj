@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const steps = [
   "login",
   "staff-otp",
-  "renter-otp",
   "human-verification",
   "session-expiry",
   "agency",
@@ -15,7 +14,6 @@ const steps = [
   "settlement",
   "cancellation",
   "traffic-fines",
-  "salik",
   "success",
   "validation-error",
   "uncertain-outcome",
@@ -23,7 +21,7 @@ const steps = [
 ];
 const enums = {
   status: ["unobserved", "observed", "blocked", "out-of-scope"],
-  challenge: ["unknown", "none", "staff-otp", "renter-otp", "captcha", "other-human"],
+  challenge: ["unknown", "none", "staff-otp", "captcha", "other-human"],
   boundary: ["unknown", "read", "human-only", "possible-mutation", "irreversible"],
   indicator: [
     "unknown",

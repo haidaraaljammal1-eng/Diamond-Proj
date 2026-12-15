@@ -1,11 +1,11 @@
 import type { PrismaClient, TarsPortalKind } from "@prisma/client";
 import { PERMISSIONS } from "src/constants/permissions";
-import { notificationService } from "src/modules/notification-delivery/notification.service";
 import type { NotifyService } from "src/plugins/notifications";
 
+import { assignedCompanies } from "./tars-portal-company-access";
 const EVENT_KEY = "tars.login_otp_required";
 
-export async function tarsOperateUserIds(prisma: PrismaClient): Promise<number[]> {
+export async function tarsOperateUserIds(prisma: PrismaClient, companyId: number): Promise<number[]> {
   const users = await prisma.user.findMany({
     where: {
       status: "ACTIVE",
@@ -21,7 +21,7 @@ export async function tarsOperateUserIds(prisma: PrismaClient): Promise<number[]
     },
     select: { id: true },
   });
-  return users.map((u) => u.id);
+  return users.filter((u) => assignedCompanies(u.id).includes(companyId)).map((u) => u.id);
 }
 
 export async function notifyTarsLoginOtpRequired(
@@ -29,7 +29,7 @@ export async function notifyTarsLoginOtpRequired(
   notify: NotifyService | undefined,
   input: { companyId: number; portal: TarsPortalKind; jobId: string; companyName: string },
 ): Promise<void> {
-  const userIds = await tarsOperateUserIds(prisma);
+  const userIds = await tarsOperateUserIds(prisma, input.companyId);
   if (userIds.length === 0) return;
 
   const title = "TARS portal login OTP required";
@@ -45,10 +45,4 @@ export async function notifyTarsLoginOtpRequired(
       dedupeKeyPrefix: `${EVENT_KEY}:${input.companyId}:${input.portal}:${input.jobId}`,
     });
   }
-
-  void notificationService.send({
-    title,
-    message: body,
-    inAppDedupeKey: `${EVENT_KEY}:${input.companyId}:${input.portal}:${input.jobId}`,
-  });
 }
