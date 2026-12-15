@@ -13,8 +13,40 @@ import {
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import { rentalUpdatePath, resolvePortalProfile } from "src/tars-worker/portal-profile";
+import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
+import {
+  portalConfirmationReady,
+  realMutationPermitted,
+} from "src/modules/integrations/tars/uae-policy";
+import { planRealUpdate } from "src/tars-worker/flows/update-rental.real";
+import { loadTarsSelectors } from "src/tars-worker/selectors/load";
 
 export async function runUpdateRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
+  const hinted = resolvePortalBaseUrl(
+    account?.companyCode ?? "",
+    (job.payload as { portalBaseUrl?: string } | null)?.portalBaseUrl,
+  );
+  if (hinted && resolvePortalProfile(hinted)?.kind === "real") {
+    const rentalDid = job.externalRentalDid ?? "";
+    if (!rentalDid || rentalDid === job.contractNumber) {
+      return { result: {}, errorCode: "PORTAL_INPUT_INCOMPLETE" };
+    }
+    try {
+      planRealUpdate(flowQuery(job), loadTarsSelectors());
+    } catch {
+      return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
+    }
+    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+      return {
+        result: { preserved: ["customer", "vehicle", "attachments"] },
+        errorCode: realMutationPermitted(job.payload)
+          ? "PORTAL_CONFIRMATION_UNAVAILABLE"
+          : "REAL_MUTATION_NOT_AUTHORIZED",
+      };
+    }
+  }
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
@@ -30,8 +62,14 @@ export async function runUpdateRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
         ? new URL(rentalUpdatePath(rentalDid), baseUrl).href
         : `${baseUrl}/contract?flow=update&externalRentalDid=${encodeURIComponent(rentalDid)}`;
     await page.goto(target, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    if (endDate) await page.locator(selector(selectors, "rentalEndDate")).fill(endDate);
-    if (amount) await page.locator(selector(selectors, "rentalAmount")).fill(amount);
+    if (profile?.kind === "real") {
+      for (const write of planRealUpdate(q, selectors)) {
+        await page.locator(selector(selectors, write.selectorKey)).fill(write.value);
+      }
+    } else {
+      if (endDate) await page.locator(selector(selectors, "rentalEndDate")).fill(endDate);
+      if (amount) await page.locator(selector(selectors, "rentalAmount")).fill(amount);
+    }
     if (dryRun) {
       const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-update-dry-${job.attempt}`, ctx);
       return { result: { dryRun: true }, evidenceKey: stopped.evidenceKey, errorCode: stopped.errorCode };

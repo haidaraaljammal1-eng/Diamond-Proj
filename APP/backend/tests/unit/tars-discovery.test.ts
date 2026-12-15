@@ -11,7 +11,11 @@ import {
 import {
   liveCapability,
   reconcileAgreement,
+  reconcileClosure,
   lookupAgreement,
+  didFromPortalHref,
+  realMutationPermitted,
+  portalConfirmationReady,
 } from "src/modules/integrations/tars/uae-policy";
 import {
   uaeMobile,
@@ -97,6 +101,46 @@ test("no profile grants live execution and lookup cannot initiate traffic", asyn
     [{ ...m, active: false }],
   ])
     assert.equal(reconcileAgreement(1, "A1", rows).status, "UNKNOWN_OUTCOME");
+});
+
+test("read-only acceptance is explicit and mutations stay denied", () => {
+  const scope = { company: 1, portal: "TARS", device: "local", origin: "https://tars.rta.ae" };
+  const read = {
+    ...scope,
+    operations: ["LOOKUP_AGREEMENT", "LOGIN", "CREATE_RENTAL"],
+    expires: Date.now() + 60000,
+    profileHash: "unverified",
+    allowDeclaration: false,
+    purpose: "READ_ONLY_ACCEPTANCE" as const,
+  };
+  assert.equal(liveCapability("LIVE_READ_ONLY", { ...scope, kind: "LOOKUP_AGREEMENT" }, read), true);
+  assert.equal(liveCapability("LIVE_READ_ONLY", { ...scope, kind: "CREATE_RENTAL" }, read), false);
+  assert.equal(liveCapability("LIVE", { ...scope, kind: "LOOKUP_AGREEMENT" }, read), false);
+  assert.equal(realMutationPermitted({ acceptance: { ...read, purpose: "MUTATION_ACCEPTANCE" } }), false);
+  assert.equal(portalConfirmationReady(), false);
+});
+
+test("agreement identity keeps leading zeros and rejects a constructed DID", () => {
+  const row = {
+    company: 1,
+    agreement: "00123",
+    did: "opaque-did",
+    receipt: "ref",
+    active: true,
+  };
+  assert.equal(reconcileAgreement(1, "00123", [row]).status, "CONFIRMED");
+  assert.equal(reconcileAgreement(1, "123", [row]).status, "UNKNOWN_OUTCOME");
+  assert.equal(reconcileAgreement(1, "00123", [{ ...row, did: "00123" }]).status, "UNKNOWN_OUTCOME");
+  assert.equal(
+    reconcileClosure(1, "00123", "A 12345", [{ ...row, plate: "A 12345", active: true }]).status,
+    "UNKNOWN_OUTCOME",
+  );
+  assert.equal(
+    reconcileClosure(1, "00123", "A 12345", [{ ...row, plate: "A 12345", active: false }]).status,
+    "CONFIRMED",
+  );
+  assert.equal(didFromPortalHref("/apps/business/en/rentals/B2C:opaque%3A1"), "opaque:1");
+  assert.equal(didFromPortalHref("/apps/business/en/rentals/new"), null);
 });
 
 test("supported UAE prefixes leave national digits intact; other prefixes stay blocked", () => {

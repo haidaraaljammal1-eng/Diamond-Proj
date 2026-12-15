@@ -84,6 +84,31 @@ export async function setDate(field: Locator, value: string) {
   await field.blur();
   if ((await field.inputValue()) !== value) throw new MissingInput("calendarDate");
 }
+export async function fillDuplicateByLabel(
+  page: { locator: (selector: string) => Locator },
+  css: string,
+  label: RegExp,
+  value: string,
+  key: string,
+) {
+  const all = page.locator(css);
+  const count = await all.count();
+  let match = -1;
+  let hits = 0;
+  for (let i = 0; i < count; i += 1) {
+    const text = await all.nth(i).evaluate((el) => {
+      const node = el as { closest?: (selector: string) => { textContent?: string | null } | null };
+      return node.closest?.("label, fieldset, .form-group")?.textContent ?? "";
+    });
+    if (label.test(text)) {
+      hits += 1;
+      match = i;
+    }
+  }
+  if (hits !== 1 || match < 0) throw new MissingInput(key);
+  await all.nth(match).fill(value);
+}
+
 export async function setFuel(field: Locator, n: number) {
   if (!Number.isInteger(n) || n < 1 || n > 8) throw new MissingInput("fuelOutEighths");
   const inputType = await field.getAttribute("type");

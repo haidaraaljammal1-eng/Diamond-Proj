@@ -180,6 +180,7 @@ export function createRentalMissingFields(payload: TarsCreateRentalPayload): str
     ["vehicle.plateNumber", payload.vehicle.plateNumber],
     ["agreement.startAt", payload.agreement.startAt],
     ["fuelOutEighths", payload.fuelOutEighths],
+    ["mileageOut", payload.mileageOut],
   ];
   if (payload.customer.category === "TOURIST") {
     required.push(
@@ -192,8 +193,10 @@ export function createRentalMissingFields(payload: TarsCreateRentalPayload): str
   if (payload.customer.category === "RESIDENT") {
     required.push(["customer.emiratesId", payload.customer.emiratesId]);
   }
+  if (payload.customer.category === "GCC") {
+    required.push(["customer.gccId", payload.customer.emiratesId]);
+  }
   const missing = required.filter(([, value]) => blank(value)).map(([field]) => field);
-  if (payload.customer.category !== "TOURIST") missing.push("categoryPolicy");
   const d = payload.additionalDriver;
   if (d && (!d.name?.trim() || !d.nationality?.trim() || !d.license?.trim()))
     missing.push("additionalDriver");

@@ -13,6 +13,8 @@ import {
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import { rentalClosePath, resolvePortalProfile } from "src/tars-worker/portal-profile";
+import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import {
   fillRealCloseContract,
   submitRealCloseContract,
@@ -24,6 +26,17 @@ import { loadPortalWizardConfig } from "src/tars-worker/portal-wizard-config";
 import { MissingInput } from "src/tars-worker/field-adapters";
 
 export async function runSettleRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
+  const hinted = resolvePortalBaseUrl(
+    account?.companyCode ?? "",
+    (job.payload as { portalBaseUrl?: string } | null)?.portalBaseUrl,
+  );
+  if (hinted && resolvePortalProfile(hinted)?.kind === "real") {
+    return {
+      result: { portalAction: "none", closeMappedTo: "RETURN_RENTAL" },
+      errorCode: "PORTAL_CLOSE_MAPPED_TO_RETURN",
+    };
+  }
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;

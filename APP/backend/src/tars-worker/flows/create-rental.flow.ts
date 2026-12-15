@@ -34,6 +34,12 @@ import {
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import { resolvePortalProfile } from "src/tars-worker/portal-profile";
 import { manualTarsPause, runRealCreateWizard } from "src/tars-worker/flows/create-rental.real";
+import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import {
+  portalConfirmationReady,
+  realMutationPermitted,
+} from "src/modules/integrations/tars/uae-policy";
+import { loadPortalWizardConfig } from "src/tars-worker/portal-wizard-config";
 import { locateSelector } from "src/tars-worker/flows/portal-flow.util";
 
 type Page = import("playwright").Page;
@@ -238,6 +244,30 @@ export async function runCreateRentalFlow(
     return { result: { phase: "CREATE", externalRentalDid: existingDid, resumed: true } };
   }
 
+  const previewBase = resolvePortalBaseUrl(payload.company.companyCode);
+  const previewProfile = previewBase ? resolvePortalProfile(previewBase) : null;
+  if (previewProfile?.kind === "real") {
+    if (payload.additionalDriver) return manualTarsPause("ADDITIONAL_DRIVER");
+    const blocked: string[] = [];
+    if (payload.mileageOut === null) blocked.push("mileageOut");
+    const wizard = await loadPortalWizardConfig(ctx, job.companyId, job.portal);
+    if (!wizard.rentalLocationLabel) blocked.push("rentalLocation");
+    if (blocked.length > 0) {
+      return {
+        result: { missing: blocked, phase: "CREATE" },
+        pauseInput: { stage: CREATE_RENTAL_MISSING_INPUT_STAGE },
+      };
+    }
+    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+      return {
+        result: {},
+        errorCode: realMutationPermitted(job.payload)
+          ? "PORTAL_CONFIRMATION_UNAVAILABLE"
+          : "REAL_MUTATION_NOT_AUTHORIZED",
+      };
+    }
+  }
+
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
@@ -272,6 +302,7 @@ export async function runCreateRentalFlow(
     }
 
     if (profile?.kind === "real") {
+      if (!portalConfirmationReady()) return { result: {}, errorCode: "PORTAL_CONFIRMATION_UNAVAILABLE" };
       const toggle = locateSelector(page, selectors, "createDeclarationToggle");
       if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
     } else {
@@ -283,7 +314,7 @@ export async function runCreateRentalFlow(
     await clickSelector(page, selector(selectors, "createRentalSubmit"));
 
     if (profile?.kind === "real") {
-      return { result: { phase: "CREATE", reconciliation: "PENDING_LIVE_ACCEPTANCE" } };
+      return { result: {}, errorCode: "PORTAL_CONFIRMATION_UNAVAILABLE" };
     }
 
     const portalError = await page

@@ -1,8 +1,9 @@
 // No reviewed portal profile is compiled into this candidate. This set cannot
 // be populated by local configuration or a worker health report.
-// Real TARS maps Diamond RETURN_RENTAL to a deferred no-op and SETTLE_RENTAL to
-// the single observed Close Contract action (undamaged vehicles only).
+// Close Contract is bound to RETURN_RENTAL (Car-In data). SETTLE_RENTAL is not a
+// second portal close. reviewedProfiles stays empty, so LIVE mutations stay denied.
 const reviewedProfiles: readonly string[] = [];
+const READ_ONLY_KINDS = ["LOGIN", "EGRESS_CHECK", "LOOKUP_AGREEMENT"] as const;
 type LiveGrant = {
   company: number;
   device: string;
@@ -11,6 +12,7 @@ type LiveGrant = {
   expires: number;
   operations: readonly string[];
   allowDeclaration: boolean;
+  purpose?: "READ_ONLY_ACCEPTANCE" | "MUTATION_ACCEPTANCE";
 };
 export function liveCapability(
   mode: string,
@@ -29,6 +31,14 @@ export function liveCapability(
     Date.now() >= grant.expires
   )
     return false;
+  if (mode === "LIVE_READ_ONLY") {
+    return (
+      grant.purpose === "READ_ONLY_ACCEPTANCE" &&
+      (READ_ONLY_KINDS as readonly string[]).includes(request.kind) &&
+      grant.operations.includes(request.kind)
+    );
+  }
+  if (grant.purpose === "READ_ONLY_ACCEPTANCE") return false;
   if (!reviewedProfiles.includes(grant.profileHash) || !grant.operations.includes(request.kind))
     return false;
   if (["PULL_FINES", "LOOKUP_AGREEMENT"].includes(request.kind)) return true;
@@ -54,7 +64,66 @@ export function reconcileAgreement(company: number, agreement: string, matches: 
     !row.receipt.trim()
   )
     return { status: "UNKNOWN_OUTCOME" } as const;
+  if (row.did === agreement) return { status: "UNKNOWN_OUTCOME" } as const;
   return { status: "CONFIRMED", did: row.did, receipt: row.receipt } as const;
+}
+
+/** Post-close check. A still-active TARS row is not a completed Close Contract. */
+export function reconcileClosure(
+  company: number,
+  agreement: string,
+  plate: string,
+  matches: Array<Match & { plate?: string }>,
+) {
+  const row = matches[0];
+  if (
+    !agreement ||
+    !plate ||
+    matches.length !== 1 ||
+    !row ||
+    row.company !== company ||
+    row.agreement !== agreement ||
+    row.plate !== plate ||
+    row.active ||
+    !row.did.trim() ||
+    row.did === agreement ||
+    !row.receipt.trim()
+  )
+    return { status: "UNKNOWN_OUTCOME" } as const;
+  return { status: "CONFIRMED", did: row.did, receipt: row.receipt } as const;
+}
+
+export function didFromPortalHref(href: string): string | null {
+  const match = href.match(/\/rentals\/B2C:([^/?#]+)/);
+  if (!match?.[1]) return null;
+  try {
+    const did = decodeURIComponent(match[1]);
+    return did.trim() ? did : null;
+  } catch {
+    return null;
+  }
+}
+
+export function realMutationPermitted(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const acceptance = (payload as { acceptance?: LiveGrant }).acceptance;
+  if (!acceptance) return false;
+  return liveCapability(
+    "LIVE",
+    {
+      company: acceptance.company,
+      portal: "TARS",
+      device: acceptance.device,
+      kind: "CREATE_RENTAL",
+      origin: acceptance.origin,
+    },
+    acceptance,
+  );
+}
+
+/** No verified post-submit receipt or company-header selector is compiled. */
+export function portalConfirmationReady(): boolean {
+  return false;
 }
 // No browser, URL or unbounded query input. Missing, ambiguous and interrupted
 // searches all remain uncertain. Reconciliation never submits or retries.

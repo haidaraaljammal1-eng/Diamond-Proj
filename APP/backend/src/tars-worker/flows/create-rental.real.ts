@@ -3,10 +3,10 @@ import type { TarsPortalJob } from "@prisma/client";
 import {
   calendarDate,
   dubaiFields,
+  fillDuplicateByLabel,
   MissingInput,
   setDate,
   setFuel,
-  uploadFile,
   vueMultiselectOption,
 } from "../field-adapters";
 import type { DocumentSlot } from "../../modules/integrations/tars/portal-document";
@@ -79,8 +79,8 @@ export async function runRealCreateWizard(
     "vehicle.plateNumber",
     requireSelector(selectors, "vehicleOptions"),
   );
-  if (payload.mileageOut !== null)
-    await fillIfPresent(page, selectors, "createMileageOut", payload.mileageOut);
+  if (payload.mileageOut === null) throw new MissingInput("mileageOut");
+  await fillIfPresent(page, selectors, "createMileageOut", payload.mileageOut);
   await clickSelector(page, requireSelector(selectors, "createStepNext1"));
 
   await clickSelector(page, requireSelector(selectors, "createAddNewCustomer"));
@@ -129,7 +129,15 @@ export async function runRealCreateWizard(
   await fillIfPresent(page, selectors, "createLicenseNumberPart1", c.licenseNumber);
   await fillIfPresent(page, selectors, "createLicenseIssueDate", c.licenseIssueDate);
   await fillIfPresent(page, selectors, "createLicenseExpiryDate", c.licenseExpiryDate);
-  if (c.licensePlaceOfIssue) {
+  if (c.licensePlaceOfIssue && c.category === "GCC") {
+    await fillDuplicateByLabel(
+      page,
+      "#gcc_id_issued_country",
+      /licen[cs]e/i,
+      c.licensePlaceOfIssue,
+      "customer.licensePlaceOfIssue",
+    );
+  } else if (c.licensePlaceOfIssue) {
     await vueMultiselectOption(
       locateSelector(page, selectors, "createLicensePlaceOfIssue"),
       c.licensePlaceOfIssue,
@@ -188,7 +196,9 @@ export async function runRealCreateWizard(
   if (payload.additionalDriver) {
     return { manual: true, reason: "ADDITIONAL_DRIVER" };
   }
-  await clickSelector(page, requireSelector(selectors, "createStepNext4"));
+  const next = locateSelector(page, selectors, "createStepNext4");
+  if ((await next.count()) !== 1) throw new MissingInput("createStepNext4");
+  await next.click();
   return {};
 }
 

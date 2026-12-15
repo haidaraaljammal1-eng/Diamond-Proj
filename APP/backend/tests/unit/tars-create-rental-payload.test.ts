@@ -109,7 +109,7 @@ describe("missing-field computation", () => {
     p.customer.passportExpiryDate = null;
     p.customer.passportIssuer = null;
     p.customer.emiratesId = null;
-    assert.deepEqual(createRentalMissingFields(p), ["customer.emiratesId", "categoryPolicy"]);
+    assert.deepEqual(createRentalMissingFields(p), ["customer.emiratesId"]);
   });
 
   test("agreement start (activatedAt) and fuel are required", () => {
@@ -117,6 +117,19 @@ describe("missing-field computation", () => {
     p.agreement.startAt = null;
     p.fuelOutEighths = null;
     assert.deepEqual(createRentalMissingFields(p), ["agreement.startAt", "fuelOutEighths"]);
+  });
+
+  test("odometer is required and is not skipped when absent", () => {
+    const p = basePayload();
+    p.mileageOut = null;
+    assert.ok(createRentalMissingFields(p).includes("mileageOut"));
+  });
+
+  test("GCC identity is required from the stored identity number", () => {
+    const p = basePayload();
+    p.customer.category = "GCC";
+    p.customer.emiratesId = null;
+    assert.ok(createRentalMissingFields(p).includes("customer.gccId"));
   });
 
   test("employee TARS name is required", () => {

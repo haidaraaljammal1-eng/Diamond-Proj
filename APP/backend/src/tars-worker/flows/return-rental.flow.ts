@@ -13,8 +13,39 @@ import {
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import { resolvePortalProfile } from "src/tars-worker/portal-profile";
+import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/portal-base-url";
+import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
+import {
+  portalConfirmationReady,
+  realMutationPermitted,
+} from "src/modules/integrations/tars/uae-policy";
+import {
+  manualTarsPause,
+} from "src/tars-worker/flows/create-rental.real";
+import { vehicleReturnConfirmedUndamaged } from "src/tars-worker/flows/close-contract.real";
 
 export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
+  const account = await loadPortalAccountView(ctx, job.companyId, job.portal);
+  const hinted = resolvePortalBaseUrl(
+    account?.companyCode ?? "",
+    (job.payload as { portalBaseUrl?: string } | null)?.portalBaseUrl,
+  );
+  if (hinted && resolvePortalProfile(hinted)?.kind === "real") {
+    const q = flowQuery(job);
+    if (!vehicleReturnConfirmedUndamaged(q)) return manualTarsPause("VEHICLE_DAMAGE_MANUAL_CLOSE");
+    if (!q.mileageIn && !q.odometer) {
+      return {
+        result: { missing: ["mileageIn"], phase: "RETURN" },
+        pauseInput: { stage: "MISSING_INPUT" },
+      };
+    }
+    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+      return {
+        result: { closeMappedTo: "RETURN_RENTAL", tarsActive: true },
+        errorCode: "REAL_MUTATION_NOT_AUTHORIZED",
+      };
+    }
+  }
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
@@ -24,11 +55,8 @@ export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
   if (profile?.kind === "real") {
     try {
       return {
-        result: {
-          externalRentalDid: job.externalRentalDid ?? q.externalRentalDid ?? null,
-          portalCloseDeferred: true,
-          closeAt: "SETTLE_RENTAL",
-        },
+        result: { closeMappedTo: "RETURN_RENTAL", tarsActive: true },
+        errorCode: "PORTAL_CONFIRMATION_UNAVAILABLE",
       };
     } finally {
       await page.close().catch(() => undefined);
