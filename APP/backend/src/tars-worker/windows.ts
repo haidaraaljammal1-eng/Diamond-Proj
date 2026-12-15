@@ -50,7 +50,7 @@ export async function run(
     device,
     mode,
     workerId,
-    version: "1.0.0-rc.6",
+    version: "1.0.0-rc.6.1",
     connectivity: "STARTING",
     lastHeartbeat: "",
     browser: "PENDING",
@@ -213,7 +213,7 @@ export async function run(
               job.companyId !== data.company ||
               job.lockedBy !== workerId ||
               job.status !== "RUNNING" ||
-              office.officeAllows(job) !== "read"
+              office.officeAllows(job, { device, company: data.company }) !== "read"
             ) {
               await http.fail({
                 jobId: job.id,
@@ -228,7 +228,9 @@ export async function run(
               bindHttpJob(job.id);
               status.job = job.kind;
               await save();
-              await office.createWorkerRunner({ transport: http, workerId }).processJob(job);
+              await office
+                .createWorkerRunner({ transport: http, workerId, boundDeviceId: device })
+                .processJob(job);
               status.job = "IDLE";
             }
           }

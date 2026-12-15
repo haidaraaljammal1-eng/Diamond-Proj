@@ -53,8 +53,11 @@ export function createTarsWorkerHttpService(app: FastifyInstance) {
   const accounts = createPortalAccountService(prisma);
 
   return {
-    async claim(workerId: string, demoCompany?: number) {
-      const job = await queue.claimNext(workerId, demoCompany);
+    async claim(
+      workerId: string,
+      scope: { demoCompany?: number; acceptanceCompany?: number } = {},
+    ) {
+      const job = await queue.claimNext(workerId, scope);
       return { job };
     },
     async heartbeat(jobId: string, workerId: string) {

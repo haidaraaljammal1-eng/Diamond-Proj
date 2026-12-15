@@ -258,10 +258,12 @@ export async function runCreateRentalFlow(
         pauseInput: { stage: CREATE_RENTAL_MISSING_INPUT_STAGE },
       };
     }
-    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+    const deviceId = ctx.boundDeviceId ?? "";
+    const mutationAllowed = realMutationPermitted(job.companyId, deviceId, job.kind, job.payload);
+    if (!mutationAllowed || !portalConfirmationReady()) {
       return {
         result: {},
-        errorCode: realMutationPermitted(job.payload)
+        errorCode: mutationAllowed
           ? "PORTAL_CONFIRMATION_UNAVAILABLE"
           : "REAL_MUTATION_NOT_AUTHORIZED",
       };

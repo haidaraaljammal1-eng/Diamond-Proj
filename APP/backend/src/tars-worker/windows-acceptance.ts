@@ -1,24 +1,30 @@
 import type { TarsPortalJob } from "@prisma/client";
 import { createWorkerRunner } from "./runner";
 import { shutdownBrowserContexts } from "./browser/context-manager";
+import { hasLookupAgreementFlow } from "src/tars-worker/flows";
 import {
   didFromPortalHref,
-  lookupAgreement,
+  readGrantFromPayload,
   realReadPermitted,
 } from "src/modules/integrations/tars/uae-policy";
 
-const READ_KINDS = new Set(["LOGIN", "EGRESS_CHECK"]);
+const READ_KINDS = new Set(["LOGIN", "EGRESS_CHECK", "LOOKUP_AGREEMENT"]);
 
 export { createWorkerRunner, shutdownBrowserContexts };
 
-/** Office package: read jobs need a server grant. Every other kind is refused before a browser action. */
 export function lookupBound(): boolean {
-  return typeof lookupAgreement === "function" && didFromPortalHref("/apps/business/en/rentals/B2C:x") === "x";
+  return hasLookupAgreementFlow() && didFromPortalHref("/apps/business/en/rentals/B2C:x") === "x";
 }
 
-export function officeAllows(job: Pick<TarsPortalJob, "kind" | "dedupeKey" | "payload">): "read" | "deny" {
+export function officeAllows(
+  job: Pick<TarsPortalJob, "companyId" | "kind" | "dedupeKey" | "payload">,
+  binding: { device: string; company: number },
+): "read" | "deny" {
+  if (binding.company !== job.companyId) return "deny";
   if (job.dedupeKey.startsWith("uae-demo:")) return "deny";
+  if (!job.dedupeKey.startsWith("uae-accept:")) return "deny";
   if (!READ_KINDS.has(job.kind)) return "deny";
-  if (!realReadPermitted(job.payload, job.kind)) return "deny";
+  const grant = readGrantFromPayload(job.payload);
+  if (!grant || !realReadPermitted(job.companyId, binding.device, job.kind, grant)) return "deny";
   return "read";
 }

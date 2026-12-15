@@ -39,7 +39,8 @@ export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
         pauseInput: { stage: "MISSING_INPUT" },
       };
     }
-    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+    const deviceId = ctx.boundDeviceId ?? "";
+    if (!realMutationPermitted(job.companyId, deviceId, job.kind, job.payload) || !portalConfirmationReady()) {
       return {
         result: { closeMappedTo: "RETURN_RENTAL", tarsActive: true },
         errorCode: "REAL_MUTATION_NOT_AUTHORIZED",

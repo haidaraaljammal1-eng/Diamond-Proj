@@ -27,6 +27,7 @@ enum TarsPortalJobKind {
   PULL_FINES
   PULL_SALIK
   EGRESS_CHECK
+  LOOKUP_AGREEMENT
 }
 
 enum TarsPortalJobStatus {
@@ -42,6 +43,24 @@ enum TarsPortalJobStatus {
 enum TarsFineSyncKind {
   SALIK
   FINES
+}
+
+model TarsUaeAcceptanceGrant {
+  id          String           @id @default(uuid())
+  companyId   Int
+  company     OperatingCompany @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  deviceId    String           @db.Uuid
+  origin      String
+  profileHash String
+  purpose     String
+  operations  String[]
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([companyId, deviceId, revokedAt, expiresAt])
+  @@map("tars_uae_acceptance_grants")
 }
 
 model TarsPortalAccount {

@@ -49,6 +49,7 @@ model OperatingCompany {
   gpsProviderAccounts     GpsProviderAccount[]
   tarsPortalAccounts      TarsPortalAccount[]
   tarsPortalJobs          TarsPortalJob[]
+  tarsUaeAcceptanceGrants TarsUaeAcceptanceGrant[]
   tarsFineSyncStates      TarsFineSyncState[]
 
   @@index([isActive])

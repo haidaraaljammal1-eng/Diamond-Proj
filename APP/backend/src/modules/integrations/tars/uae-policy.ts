@@ -4,7 +4,7 @@
 // second portal close. reviewedProfiles stays empty, so LIVE mutations stay denied.
 const reviewedProfiles: readonly string[] = [];
 const READ_ONLY_KINDS = ["LOGIN", "EGRESS_CHECK", "LOOKUP_AGREEMENT"] as const;
-type LiveGrant = {
+export type LiveGrant = {
   company: number;
   device: string;
   profileHash: string;
@@ -104,37 +104,53 @@ export function didFromPortalHref(href: string): string | null {
   }
 }
 
-export function realReadPermitted(payload: unknown, kind: string): boolean {
-  if (!payload || typeof payload !== "object") return false;
-  const acceptance = (payload as { acceptance?: LiveGrant }).acceptance;
-  if (!acceptance || acceptance.purpose !== "READ_ONLY_ACCEPTANCE") return false;
+export function readGrantFromPayload(payload: unknown): LiveGrant | null {
+  if (!payload || typeof payload !== "object") return null;
+  const row = payload as { grant?: LiveGrant; acceptance?: LiveGrant };
+  return row.grant ?? row.acceptance ?? null;
+}
+
+/** Authorization uses job company and bound device identity, not payload alone. */
+export function realReadPermitted(
+  jobCompanyId: number,
+  boundDeviceId: string,
+  kind: string,
+  grant: LiveGrant,
+): boolean {
+  if (grant.purpose !== "READ_ONLY_ACCEPTANCE") return false;
+  if (jobCompanyId !== grant.company || boundDeviceId !== grant.device) return false;
   return liveCapability(
     "LIVE_READ_ONLY",
     {
-      company: acceptance.company,
+      company: jobCompanyId,
       portal: "TARS",
-      device: acceptance.device,
+      device: boundDeviceId,
       kind,
-      origin: acceptance.origin,
+      origin: grant.origin,
     },
-    acceptance,
+    grant,
   );
 }
 
-export function realMutationPermitted(payload: unknown): boolean {
-  if (!payload || typeof payload !== "object") return false;
-  const acceptance = (payload as { acceptance?: LiveGrant }).acceptance;
-  if (!acceptance) return false;
+export function realMutationPermitted(
+  jobCompanyId: number,
+  boundDeviceId: string,
+  kind: string,
+  payload: unknown,
+): boolean {
+  const grant = readGrantFromPayload(payload);
+  if (!grant) return false;
+  if (jobCompanyId !== grant.company || boundDeviceId !== grant.device) return false;
   return liveCapability(
     "LIVE",
     {
-      company: acceptance.company,
+      company: jobCompanyId,
       portal: "TARS",
-      device: acceptance.device,
-      kind: "CREATE_RENTAL",
-      origin: acceptance.origin,
+      device: boundDeviceId,
+      kind,
+      origin: grant.origin,
     },
-    acceptance,
+    grant,
   );
 }
 

@@ -1,7 +1,7 @@
 import { observeWorker } from "src/modules/integrations/tars-portal/worker-presence";
 import { jobDocument } from "../../../../job-document";
 import { slots } from "../../../../../tars/portal-document";
-import { authorizeDevice, devicePolicy, report } from "./device";
+import { authorizeDevice, deviceBinding, devicePoll, report } from "./device";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -87,14 +87,15 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       },
     },
     async (request) => {
-      const d = devicePolicy(request);
-      if (d.poll && request.body.browser === "OK") observeWorker(d.company);
+      const d = deviceBinding(request);
+      const poll = await devicePoll(fastify, d);
+      if (poll && request.body.browser === "OK") observeWorker(d.company);
       request.setAudit({
         action: "tars.worker.health",
         entityType: "device",
         metadata: { ...request.body, companyId: d.company },
       });
-      return { data: { accepted: true, poll: d.poll, company: d.company } };
+      return { data: { accepted: true, poll, company: d.company } };
     },
   );
 
@@ -114,11 +115,16 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
     },
     async (request) => {
       requireIdempotencyKey(request);
+      const d = legacyFixtures ? null : deviceBinding(request);
+      const scope = legacyFixtures
+        ? {}
+        : d!.mode === "DEMO"
+          ? { demoCompany: d!.company }
+          : d!.mode === "LIVE_READ_ONLY"
+            ? { acceptanceCompany: d!.company }
+            : {};
       return {
-        data: await svc.claim(
-          request.body.workerId,
-          legacyFixtures ? undefined : devicePolicy(request).company,
-        ),
+        data: await svc.claim(request.body.workerId, scope),
       };
     },
   );

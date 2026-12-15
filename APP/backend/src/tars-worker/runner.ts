@@ -18,6 +18,7 @@ import { isPortalEgressVerified } from "src/modules/integrations/tars-portal/por
 export interface WorkerRunnerOptions {
   transport: TarsWorkerTransport;
   workerId: string;
+  boundDeviceId?: string;
   prisma?: PrismaClient;
   app?: FastifyInstance;
   notify?: NotifyService;
@@ -69,6 +70,7 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
       const flowCtx: PortalFlowContext = {
         transport: opts.transport,
         workerId: opts.workerId,
+        boundDeviceId: opts.boundDeviceId,
         prisma: opts.prisma,
         app: opts.app,
         notify: opts.notify,
@@ -140,6 +142,7 @@ export function createWorkerRunner(opts: WorkerRunnerOptions) {
       const flowCtx: PortalFlowContext = {
         transport: opts.transport,
         workerId: opts.workerId,
+        boundDeviceId: opts.boundDeviceId,
         prisma: opts.prisma,
         app: opts.app,
         notify: opts.notify,

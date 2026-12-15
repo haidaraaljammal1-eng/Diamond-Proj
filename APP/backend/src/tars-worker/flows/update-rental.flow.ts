@@ -38,10 +38,12 @@ export async function runUpdateRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     } catch {
       return { result: {}, errorCode: "SELECTOR_NOT_CONFIGURED" };
     }
-    if (!realMutationPermitted(job.payload) || !portalConfirmationReady()) {
+    const deviceId = ctx.boundDeviceId ?? "";
+    const mutationAllowed = realMutationPermitted(job.companyId, deviceId, job.kind, job.payload);
+    if (!mutationAllowed || !portalConfirmationReady()) {
       return {
         result: { preserved: ["customer", "vehicle", "attachments"] },
-        errorCode: realMutationPermitted(job.payload)
+        errorCode: mutationAllowed
           ? "PORTAL_CONFIRMATION_UNAVAILABLE"
           : "REAL_MUTATION_NOT_AUTHORIZED",
       };

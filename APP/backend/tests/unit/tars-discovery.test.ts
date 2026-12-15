@@ -119,31 +119,56 @@ test("read-only acceptance is explicit and mutations stay denied", () => {
   assert.equal(liveCapability("LIVE_READ_ONLY", { ...scope, kind: "LOOKUP_AGREEMENT" }, read), true);
   assert.equal(liveCapability("LIVE_READ_ONLY", { ...scope, kind: "CREATE_RENTAL" }, read), false);
   assert.equal(liveCapability("LIVE", { ...scope, kind: "LOOKUP_AGREEMENT" }, read), false);
-  assert.equal(realMutationPermitted({ acceptance: { ...read, purpose: "MUTATION_ACCEPTANCE" } }), false);
-  assert.equal(realReadPermitted({ acceptance: read }, "LOGIN"), true);
-  assert.equal(realReadPermitted({ acceptance: read }, "CREATE_RENTAL"), false);
+  assert.equal(realMutationPermitted(1, "local", "CREATE_RENTAL", { acceptance: { ...read, purpose: "MUTATION_ACCEPTANCE" } }), false);
+  assert.equal(realReadPermitted(1, "local", "LOGIN", read), true);
+  assert.equal(realReadPermitted(1, "local", "CREATE_RENTAL", read), false);
+  assert.equal(realReadPermitted(2, "local", "LOGIN", read), false);
   assert.equal(
-    officeAllows({
-      kind: "LOGIN" as TarsPortalJobKind,
-      dedupeKey: "login:1",
-      payload: { acceptance: read },
-    }),
+    officeAllows(
+      {
+        companyId: 1,
+        kind: "LOGIN" as TarsPortalJobKind,
+        dedupeKey: "uae-accept:grant:LOGIN:1",
+        payload: { grant: read },
+      },
+      { device: "local", company: 1 },
+    ),
     "read",
   );
   assert.equal(
-    officeAllows({
-      kind: "CREATE_RENTAL" as TarsPortalJobKind,
-      dedupeKey: "create:1",
-      payload: { acceptance: read },
-    }),
+    officeAllows(
+      {
+        companyId: 1,
+        kind: "LOOKUP_AGREEMENT" as TarsPortalJobKind,
+        dedupeKey: "uae-accept:grant:LOOKUP:1",
+        payload: { grant: read },
+      },
+      { device: "local", company: 1 },
+    ),
+    "read",
+  );
+  assert.equal(
+    officeAllows(
+      {
+        companyId: 1,
+        kind: "CREATE_RENTAL" as TarsPortalJobKind,
+        dedupeKey: "uae-accept:grant:CREATE:1",
+        payload: { grant: read },
+      },
+      { device: "local", company: 1 },
+    ),
     "deny",
   );
   assert.equal(
-    officeAllows({
-      kind: "LOGIN" as TarsPortalJobKind,
-      dedupeKey: "uae-demo:1",
-      payload: { acceptance: read },
-    }),
+    officeAllows(
+      {
+        companyId: 1,
+        kind: "LOGIN" as TarsPortalJobKind,
+        dedupeKey: "uae-demo:1",
+        payload: { grant: read },
+      },
+      { device: "local", company: 1 },
+    ),
     "deny",
   );
   assert.equal(portalConfirmationReady(), false);

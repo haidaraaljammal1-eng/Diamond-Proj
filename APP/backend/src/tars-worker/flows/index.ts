@@ -9,6 +9,7 @@ import { runUpdateRentalFlow } from "src/tars-worker/flows/update-rental.flow";
 import { runReturnRentalFlow } from "src/tars-worker/flows/return-rental.flow";
 import { runSettleRentalFlow } from "src/tars-worker/flows/settle-rental.flow";
 import { runCancelRentalFlow } from "src/tars-worker/flows/cancel-rental.flow";
+import { runLookupAgreementFlow } from "src/tars-worker/flows/lookup-agreement.flow";
 
 export type PortalFlowOutcome = {
   result: Record<string, unknown>;
@@ -29,7 +30,12 @@ const registry: Partial<Record<TarsPortalJob["kind"], PortalFlowRunner>> = {
   RETURN_RENTAL: runReturnRentalFlow,
   SETTLE_RENTAL: runSettleRentalFlow,
   CANCEL_RENTAL: runCancelRentalFlow,
+  LOOKUP_AGREEMENT: runLookupAgreementFlow,
 };
+
+export function hasLookupAgreementFlow(): boolean {
+  return typeof registry.LOOKUP_AGREEMENT === "function";
+}
 
 export function runFlowForJob(job: TarsPortalJob, ctx: PortalFlowContext): Promise<PortalFlowOutcome> {
   const flow = registry[job.kind];

@@ -139,7 +139,12 @@ export function createPortalJobQueue(prisma: PrismaClient) {
     return released;
   }
 
-  async function claimNext(workerId: string, demoCompany?: number): Promise<TarsPortalJob | null> {
+  async function claimNext(
+    workerId: string,
+    scope: { demoCompany?: number; acceptanceCompany?: number } = {},
+  ): Promise<TarsPortalJob | null> {
+    const demoCompany = scope.demoCompany ?? null;
+    const acceptanceCompany = scope.acceptanceCompany ?? null;
     if (!isPortalClaimEnvironmentReady()) return null;
     return withTransaction(prisma, async (tx) => {
       const now = new Date();
@@ -156,7 +161,11 @@ export function createPortalJobQueue(prisma: PrismaClient) {
           SELECT q.id
           FROM tars_portal_jobs q
           WHERE q.status = 'QUEUED'::"TarsPortalJobStatus"
-            AND (${demoCompany ?? null}::int IS NULL OR (q."companyId" = ${demoCompany ?? null}::int AND ((q.portal='TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','CREATE_RENTAL','UPDATE_RENTAL','RETURN_RENTAL','SETTLE_RENTAL','CANCEL_RENTAL','PULL_FINES'))) AND q."dedupeKey" LIKE 'uae-demo:%'))
+            AND (
+              (${demoCompany}::int IS NOT NULL AND q."companyId" = ${demoCompany} AND q.portal = 'TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','CREATE_RENTAL','UPDATE_RENTAL','RETURN_RENTAL','SETTLE_RENTAL','CANCEL_RENTAL','PULL_FINES') AND q."dedupeKey" LIKE 'uae-demo:%')
+              OR (${acceptanceCompany}::int IS NOT NULL AND q."companyId" = ${acceptanceCompany} AND q.portal = 'TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','LOOKUP_AGREEMENT') AND q."dedupeKey" LIKE 'uae-accept:%')
+              OR (${demoCompany}::int IS NULL AND ${acceptanceCompany}::int IS NULL)
+            )
             AND q."availableAt" <= ${now}
             AND NOT EXISTS (
               SELECT 1 FROM tars_portal_jobs r

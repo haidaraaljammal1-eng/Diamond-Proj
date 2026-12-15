@@ -7,6 +7,8 @@ import type { LoginOtpSource } from "src/tars-worker/login-otp-source";
 export interface PortalFlowContext {
   transport: TarsWorkerTransport;
   workerId: string;
+  /** Device UUID from worker binding; required for acceptance authorization. */
+  boundDeviceId?: string;
   prisma?: PrismaClient;
   app?: FastifyInstance;
   notify?: NotifyService;
