@@ -104,6 +104,23 @@ export function didFromPortalHref(href: string): string | null {
   }
 }
 
+export function realReadPermitted(payload: unknown, kind: string): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const acceptance = (payload as { acceptance?: LiveGrant }).acceptance;
+  if (!acceptance || acceptance.purpose !== "READ_ONLY_ACCEPTANCE") return false;
+  return liveCapability(
+    "LIVE_READ_ONLY",
+    {
+      company: acceptance.company,
+      portal: "TARS",
+      device: acceptance.device,
+      kind,
+      origin: acceptance.origin,
+    },
+    acceptance,
+  );
+}
+
 export function realMutationPermitted(payload: unknown): boolean {
   if (!payload || typeof payload !== "object") return false;
   const acceptance = (payload as { acceptance?: LiveGrant }).acceptance;

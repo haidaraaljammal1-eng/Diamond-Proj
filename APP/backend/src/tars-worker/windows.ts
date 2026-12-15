@@ -7,10 +7,17 @@ import {
   setServiceCredential,
 } from "./transport/http.transport";
 declare const DIAMOND_DISCOVERY_ONLY: boolean;
+declare const DIAMOND_ACCEPTANCE: boolean;
 const synthetic =
   typeof DIAMOND_DISCOVERY_ONLY !== "undefined" && DIAMOND_DISCOVERY_ONLY
     ? null
-    : (require("./windows-synthetic") as typeof import("./windows-synthetic"));
+    : typeof DIAMOND_ACCEPTANCE !== "undefined" && DIAMOND_ACCEPTANCE
+      ? null
+      : (require("./windows-synthetic") as typeof import("./windows-synthetic"));
+const office =
+  typeof DIAMOND_ACCEPTANCE !== "undefined" && DIAMOND_ACCEPTANCE
+    ? (require("./windows-acceptance") as typeof import("./windows-acceptance"))
+    : null;
 import type { TarsPortalJob } from "@prisma/client";
 
 const allowed = {
@@ -34,7 +41,8 @@ export async function run(
   signal: AbortSignal,
   probe: () => Promise<void>,
 ) {
-  if (!synthetic && mode !== "DISCOVERY") throw Error("DISCOVERY_ONLY");
+  if (office && (mode === "DEMO" || !office.lookupBound())) throw Error("DEMO_REJECTED");
+  if (!synthetic && !office && mode !== "DISCOVERY") throw Error("DISCOVERY_ONLY");
   setServiceCredential(key);
   const workerId = process.env.DIAMOND_INSTANCE!;
   const http = createHttpWorkerTransport();
@@ -84,7 +92,7 @@ export async function run(
       !/^([a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(job.id)
     )
       throw Error();
-    job.payload = { ...(job.payload as object), portalBaseUrl: "http://127.0.0.1:18787" };
+    synthetic.bindDemoPortal(job);
     bindHttpJob(job.id);
     status.job = job.kind;
     await save();
@@ -191,6 +199,44 @@ export async function run(
       status.connectivity = "ONLINE";
       status.lastHeartbeat = new Date().toISOString();
       if (["AUTH_DENIED", "API_UNAVAILABLE"].includes(status.error)) status.error = "";
+      if (
+        office &&
+        mode === "LIVE_READ_ONLY" &&
+        data.poll === true &&
+        status.browser === "OK" &&
+        !signal.aborted
+      ) {
+        try {
+          const { job } = await http.claim(workerId);
+          if (job && !signal.aborted) {
+            if (
+              job.companyId !== data.company ||
+              job.lockedBy !== workerId ||
+              job.status !== "RUNNING" ||
+              office.officeAllows(job) !== "read"
+            ) {
+              await http.fail({
+                jobId: job.id,
+                workerId,
+                attempt: job.attempt,
+                errorCode: "REAL_MUTATION_NOT_AUTHORIZED",
+                retry: false,
+              });
+              status.failed++;
+              status.error = "REAL_MUTATION_NOT_AUTHORIZED";
+            } else {
+              bindHttpJob(job.id);
+              status.job = job.kind;
+              await save();
+              await office.createWorkerRunner({ transport: http, workerId }).processJob(job);
+              status.job = "IDLE";
+            }
+          }
+        } catch {
+          status.error = "READ_INTERRUPTED";
+          status.browser = "PENDING";
+        }
+      }
       if (
         synthetic &&
         mode === "DEMO" &&

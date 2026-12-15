@@ -6,10 +6,14 @@ const fs = require("fs"),
 const out = path.resolve(process.argv[2]),
   dir = path.join(out, "payload");
 const discovery = process.argv[4] === "--discovery-only";
-if (process.argv[4] && !["--discovery-only", "stage"].includes(process.argv[4]))
+const acceptance = process.argv[4] === "--acceptance";
+if (process.argv[4] && !["--discovery-only", "--acceptance", "stage"].includes(process.argv[4]))
   throw Error("Invalid package type");
-if (discovery && process.argv[3] === "final") throw Error("Fresh output required");
-const name = "Diamond-UAE-Worker-1.0.0-rc.6" + (discovery ? "-discovery" : "") + "-win-x64";
+if ((discovery || acceptance) && process.argv[3] === "final") throw Error("Fresh output required");
+const name =
+  "Diamond-UAE-Worker-1.0.0-rc.6" +
+  (discovery ? "-discovery" : acceptance ? "-acceptance" : "") +
+  "-win-x64";
 if (process.version !== "v24.18.0" || process.platform !== "win32" || process.arch !== "x64")
   throw Error("Use Node v24.18.0 Windows x64");
 const copy = (from, to) => fs.cpSync(from, path.join(dir, to), { recursive: true });
@@ -41,7 +45,10 @@ go("host", path.join(dir, "host.exe"));
 copy("uae/package", ".");
 const result = require("esbuild").buildSync({
   entryPoints: ["src/tars-worker/windows.ts"],
-  define: { DIAMOND_DISCOVERY_ONLY: String(discovery) },
+  define: {
+    DIAMOND_DISCOVERY_ONLY: String(discovery),
+    DIAMOND_ACCEPTANCE: String(acceptance),
+  },
   platform: "node",
   bundle: true,
   target: "node24",
@@ -66,12 +73,9 @@ for (const root of new Set(
     "package.json";
   copy(root + "/" + notice, "licenses/" + id.replaceAll("/", "_") + ".txt");
 }
+const inputs = Object.keys(result.metafile.inputs);
 if (discovery) {
-  if (
-    Object.keys(result.metafile.inputs).some((i) =>
-      /\/(flows|selectors|fixtures)\/|windows-synthetic/.test(i),
-    )
-  )
+  if (inputs.some((i) => /\/(flows|selectors|fixtures)\/|windows-synthetic/.test(i)))
     throw Error("Synthetic dependency in discovery build");
   fs.writeFileSync(path.join(dir, "discovery-only"), "Health only");
   for (const file of ["Dashboard.ps1", "Admin.ps1", "gate.cjs"]) {
@@ -88,6 +92,57 @@ if (discovery) {
         .replace("DISCOVERY, LIVE_READ_ONLY or DEMO", "DISCOVERY");
     fs.writeFileSync(dest, text);
   }
+} else if (acceptance) {
+  if (inputs.some((i) => /windows-synthetic|fake-tars|fixtures\//.test(i)))
+    throw Error("Synthetic dependency in acceptance build");
+  if (!inputs.some((i) => i.endsWith("login.flow.ts") || i.endsWith("login.flow.js")))
+    throw Error("Real adapter missing");
+  if (!inputs.some((i) => i.includes("tars.selectors"))) throw Error("Selector registry missing");
+  fs.writeFileSync(path.join(dir, "acceptance-only"), "Real adapter. Mutations disabled.");
+  const gate = path.join(dir, "gate.cjs");
+  fs.writeFileSync(
+    gate,
+    fs
+      .readFileSync(gate, "utf8")
+      .replace(
+        'if(require("node:fs").existsSync(join(__dirname,"discovery-only"))&&(Mode!=="DISCOVERY"||!Url.startsWith("https://")))process.exit(2);',
+        'if(require("node:fs").existsSync(join(__dirname,"discovery-only"))&&(Mode!=="DISCOVERY"||!Url.startsWith("https://")))process.exit(2);\n    if(require("node:fs").existsSync(join(__dirname,"acceptance-only"))&&(Mode==="DEMO"||!Url.startsWith("https://")||!["DISCOVERY","LIVE_READ_ONLY"].includes(Mode)))process.exit(2);',
+      )
+      .replace(
+        /    if \(Mode === "DEMO"\)[\s\S]*?    for \(const name/,
+        "    for (const name",
+      ),
+  );
+  const config = path.join(dir, "Config.ps1");
+  fs.writeFileSync(
+    config,
+    fs.readFileSync(config, "utf8").replace(
+      "if((Test-Path -LiteralPath \"$PSScriptRoot\\discovery-only\") -and ($mode -cne 'DISCOVERY' -or !$url.StartsWith('https://'))){throw 'HTTPS discovery only'}",
+      "if((Test-Path -LiteralPath \"$PSScriptRoot\\discovery-only\") -and ($mode -cne 'DISCOVERY' -or !$url.StartsWith('https://'))){throw 'HTTPS discovery only'}\r\n  if((Test-Path -LiteralPath \"$PSScriptRoot\\acceptance-only\") -and ($mode -eq 'DEMO' -or !$url.StartsWith('https://'))){throw 'Acceptance package rejects DEMO and non-HTTPS configuration'}",
+    ),
+  );
+  const dash = path.join(dir, "Dashboard.ps1");
+  fs.writeFileSync(
+    dash,
+    fs
+      .readFileSync(dash, "utf8")
+      .replace(
+        "@('DISCOVERY','LIVE_READ_ONLY','DEMO')",
+        "@('DISCOVERY','LIVE_READ_ONLY')",
+      ),
+  );
+  const install = path.join(dir, "Install.ps1");
+  const installText = fs.readFileSync(install, "utf8");
+  const installNeedle = "$dest=Join-Path $base ([guid]::NewGuid().ToString())";
+  if (!installText.includes(installNeedle)) throw Error("Install script marker missing");
+  fs.writeFileSync(
+    install,
+    installText.replace(
+      installNeedle,
+      "if((Test-Path -LiteralPath \"$PSScriptRoot\\acceptance-only\") -and (Test-Path -LiteralPath \"$data\\config.json\")){\n if((Get-Content -LiteralPath \"$data\\config.json\" -Raw | ConvertFrom-Json).Mode -eq 'DEMO'){throw 'Inherited DEMO configuration is rejected'}\n}\n" +
+        installNeedle,
+    ),
+  );
 } else copy("tests/fixtures/fake-tars-portal/selectors.json", "synthetic-selectors.json");
 fs.writeFileSync(
   path.join(dir, "build.json"),
@@ -95,6 +150,7 @@ fs.writeFileSync(
     {
       name,
       discoveryOnly: discovery,
+      acceptanceOnly: acceptance,
       go: exec("go", ["version"]).toString().trim(),
       node: process.version,
       playwright: require("playwright/package.json").version,

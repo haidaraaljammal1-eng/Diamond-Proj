@@ -2,6 +2,15 @@ import { chromium, type Browser, type BrowserContext, type BrowserContextOptions
 import type { TarsPortalKind } from "@prisma/client";
 import { env } from "src/config/env";
 
+declare const DIAMOND_ACCEPTANCE: boolean;
+const packagedRoutes: {
+  allowPackagedRequest: (route: import("playwright").Route) => Promise<boolean>;
+  allowPackagedRedirect: (current: URL, location: string) => boolean;
+} =
+  typeof DIAMOND_ACCEPTANCE !== "undefined" && DIAMOND_ACCEPTANCE
+    ? require("./packaged-route-acceptance")
+    : require("./packaged-route-demo");
+
 const contexts = new Map<string, BrowserContext>();
 let browser: Browser | undefined;
 
@@ -46,13 +55,13 @@ export async function getCompanyPortalContext(input: {
     await context.routeWebSocket("**/*", socket => socket.close());
     await context.route("**/*", async route => {
       const url = new URL(route.request().url());
-      const allowed = url.origin === "http://127.0.0.1:18787" && ["/","/geo","/home","/otp","/contract","/fines","/salik-trips","/salik-export"].includes(url.pathname)
-        && !route.request().redirectedFrom() && route.request().method() === "GET";
-      if (!allowed) return route.abort();
+      if (!(await packagedRoutes.allowPackagedRequest(route))) return route.abort();
       // Automatic redirects can bypass the first route handler.
       try {
         const response=await route.fetch({maxRedirects:0,timeout:15000});
-        if(response.status()>=300&&response.status()<400)return await route.abort();
+        if(response.status()>=300&&response.status()<400){
+          if(!packagedRoutes.allowPackagedRedirect(url, response.headers().location??""))return await route.abort();
+        }
         await route.fulfill({response});
       }catch{await route.abort().catch(()=>undefined)}
     });

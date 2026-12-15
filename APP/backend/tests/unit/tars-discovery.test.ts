@@ -15,8 +15,11 @@ import {
   lookupAgreement,
   didFromPortalHref,
   realMutationPermitted,
+  realReadPermitted,
   portalConfirmationReady,
 } from "src/modules/integrations/tars/uae-policy";
+import { officeAllows } from "src/tars-worker/windows-acceptance";
+import type { TarsPortalJobKind } from "@prisma/client";
 import {
   uaeMobile,
   createRentalMissingFields,
@@ -117,6 +120,32 @@ test("read-only acceptance is explicit and mutations stay denied", () => {
   assert.equal(liveCapability("LIVE_READ_ONLY", { ...scope, kind: "CREATE_RENTAL" }, read), false);
   assert.equal(liveCapability("LIVE", { ...scope, kind: "LOOKUP_AGREEMENT" }, read), false);
   assert.equal(realMutationPermitted({ acceptance: { ...read, purpose: "MUTATION_ACCEPTANCE" } }), false);
+  assert.equal(realReadPermitted({ acceptance: read }, "LOGIN"), true);
+  assert.equal(realReadPermitted({ acceptance: read }, "CREATE_RENTAL"), false);
+  assert.equal(
+    officeAllows({
+      kind: "LOGIN" as TarsPortalJobKind,
+      dedupeKey: "login:1",
+      payload: { acceptance: read },
+    }),
+    "read",
+  );
+  assert.equal(
+    officeAllows({
+      kind: "CREATE_RENTAL" as TarsPortalJobKind,
+      dedupeKey: "create:1",
+      payload: { acceptance: read },
+    }),
+    "deny",
+  );
+  assert.equal(
+    officeAllows({
+      kind: "LOGIN" as TarsPortalJobKind,
+      dedupeKey: "uae-demo:1",
+      payload: { acceptance: read },
+    }),
+    "deny",
+  );
   assert.equal(portalConfirmationReady(), false);
 });
 
