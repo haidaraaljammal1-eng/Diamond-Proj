@@ -86,8 +86,32 @@ export async function setDate(field: Locator, value: string) {
 }
 export async function setFuel(field: Locator, n: number) {
   if (!Number.isInteger(n) || n < 1 || n > 8) throw new MissingInput("fuelOutEighths");
+  const inputType = await field.getAttribute("type");
+  if (inputType === "range") {
+    await field.fill(String(n));
+    const val = await field.inputValue();
+    if (val !== String(n)) throw new MissingInput("fuelOutEighths");
+    return;
+  }
   await field.fill(String(n));
   if ((await field.inputValue()) !== String(n)) throw new MissingInput("fuelOutEighths");
+}
+
+export async function vueMultiselectOption(
+  scope: Locator,
+  label: string,
+  key: string,
+  optionsSelector = ".multiselect__content-wrapper .multiselect__option",
+) {
+  const input = scope.locator("input.multiselect__input, .multiselect input").first();
+  await input.click();
+  await input.fill(label);
+  const options = scope.locator(optionsSelector);
+  await options.first().waitFor({ state: "visible" });
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = options.filter({ hasText: new RegExp("^" + escaped + "$") });
+  if ((await match.count()) !== 1) throw new MissingInput(key);
+  await match.click();
 }
 export async function uploadFile(
   field: Locator,

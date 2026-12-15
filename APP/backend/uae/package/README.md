@@ -1,4 +1,4 @@
-# Diamond UAE Worker 1.0.0-rc.5
+# Diamond UAE Worker 1.0.0-rc.6
 
 Unsigned internal Windows x64 pre-live build. Use an isolated acceptance machine. Keep normal UAC, execution policy, endpoint protection and certificate verification enabled. A checksum detects changes only when obtained independently from the publisher. Never run an untrusted installer.
 

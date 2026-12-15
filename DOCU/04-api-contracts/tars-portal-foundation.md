@@ -73,4 +73,4 @@ Secondary UAE plate parsing for fines matching — unchanged; see git history in
 
 ## Selectors
 
-All live selectors are **placeholders** until RTA/TARS screenshots validate `TARS_PORTAL_SELECTORS_FILE`.
+Synthetic tests override selectors with `TARS_PORTAL_SELECTORS_FILE`. The default worker bundle ships ELITE discovery **candidates** (see [tars-real-portal-selectors.md](./tars-real-portal-selectors.md)). LIVE execution still requires an authorized profile hash in `uae-policy.ts`.

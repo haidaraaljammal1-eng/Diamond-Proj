@@ -9,7 +9,7 @@ const discovery = process.argv[4] === "--discovery-only";
 if (process.argv[4] && !["--discovery-only", "stage"].includes(process.argv[4]))
   throw Error("Invalid package type");
 if (discovery && process.argv[3] === "final") throw Error("Fresh output required");
-const name = "Diamond-UAE-Worker-1.0.0-rc.5" + (discovery ? "-discovery" : "") + "-win-x64";
+const name = "Diamond-UAE-Worker-1.0.0-rc.6" + (discovery ? "-discovery" : "") + "-win-x64";
 if (process.version !== "v24.18.0" || process.platform !== "win32" || process.arch !== "x64")
   throw Error("Use Node v24.18.0 Windows x64");
 const copy = (from, to) => fs.cpSync(from, path.join(dir, to), { recursive: true });

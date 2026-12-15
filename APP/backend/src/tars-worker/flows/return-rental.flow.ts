@@ -12,12 +12,29 @@ import {
   armExternalMutation,
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import { resolvePortalProfile } from "src/tars-worker/portal-profile";
 
 export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
+  const profile = resolvePortalProfile(baseUrl);
   const q = flowQuery(job);
+
+  if (profile?.kind === "real") {
+    try {
+      return {
+        result: {
+          externalRentalDid: job.externalRentalDid ?? q.externalRentalDid ?? null,
+          portalCloseDeferred: true,
+          closeAt: "SETTLE_RENTAL",
+        },
+      };
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  }
+
   const rentalDid = job.externalRentalDid ?? String(q.externalRentalDid ?? "");
   const mileage = String(q.mileageIn ?? q.odometer ?? "");
   const fuel = String(q.fuelIn ?? "");
@@ -36,7 +53,8 @@ export async function runReturnRentalFlow(job: TarsPortalJob, ctx: PortalFlowCon
     const armed = await armExternalMutation(ctx, job, "RETURN", job.contractNumber);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "returnRentalSubmit"));
-    if(process.env.DIAMOND_INSTANCE)await page.locator('body[data-synthetic-receipt="return"]').waitFor({timeout:5000});
+    if (process.env.DIAMOND_INSTANCE)
+      await page.locator('body[data-synthetic-receipt="return"]').waitFor({ timeout: 5000 });
     return { result: { externalRentalDid: rentalDid, returned: true } };
   } catch {
     return { result: {}, errorCode: portalMutationOutcomeAfterSubmit(job) };

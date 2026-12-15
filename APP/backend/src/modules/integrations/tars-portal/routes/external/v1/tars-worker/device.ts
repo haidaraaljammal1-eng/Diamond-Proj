@@ -20,7 +20,14 @@ export const report = z
   .object({
     workerId: instance,
     mode,
-    version: z.enum(["1.0.0-rc.1", "1.0.0-rc.2", "1.0.0-rc.3", "1.0.0-rc.4", "1.0.0-rc.5"]),
+    version: z.enum([
+      "1.0.0-rc.1",
+      "1.0.0-rc.2",
+      "1.0.0-rc.3",
+      "1.0.0-rc.4",
+      "1.0.0-rc.5",
+      "1.0.0-rc.6",
+    ]),
     browser: z.enum(["OK", "FAILED"]),
     ok: z.number().int().nonnegative(),
     failed: z.number().int().nonnegative(),

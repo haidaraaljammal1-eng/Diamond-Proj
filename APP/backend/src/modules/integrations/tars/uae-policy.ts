@@ -1,5 +1,7 @@
 // No reviewed portal profile is compiled into this candidate. This set cannot
 // be populated by local configuration or a worker health report.
+// Real TARS maps Diamond RETURN_RENTAL to a deferred no-op and SETTLE_RENTAL to
+// the single observed Close Contract action (undamaged vehicles only).
 const reviewedProfiles: readonly string[] = [];
 type LiveGrant = {
   company: number;

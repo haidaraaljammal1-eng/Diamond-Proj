@@ -6,7 +6,7 @@ $name='DiamondUAEWorker'
 $data=Join-Path $env:ProgramData $name
 $base=Join-Path $env:ProgramFiles $name
 $device=Get-Content "$data\device.txt"
-Write-Host "Diamond UAE Worker 1.0.0-rc.5 | $device"
+Write-Host "Diamond UAE Worker 1.0.0-rc.6 | $device"
 switch($Action){
  Configure {
   . "$PSScriptRoot\Config.ps1"

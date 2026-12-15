@@ -59,7 +59,7 @@ func main() {
 	if !bytes.Contains(manifest, []byte(fmt.Sprintf("%x  Install.ps1\n", sha256.Sum256(script)))) {
 		panic("installer integrity")
 	}
-	fmt.Println("Diamond UAE Worker 1.0.0-rc.5 | unsigned internal publisher | SHA256SUMS", digest)
+	fmt.Println("Diamond UAE Worker 1.0.0-rc.6 | unsigned internal publisher | SHA256SUMS", digest)
 	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 	cmd := exec.Command(ps, "-NoProfile", "-File", filepath.Join(dir, "Install.ps1"), "-Expected", digest, "-Setup", exe)
 	if len(os.Args) == 2 && os.Args[1] == "--verify-only" {

@@ -42,7 +42,7 @@ export async function run(
     device,
     mode,
     workerId,
-    version: "1.0.0-rc.5",
+    version: "1.0.0-rc.6",
     connectivity: "STARTING",
     lastHeartbeat: "",
     browser: "PENDING",

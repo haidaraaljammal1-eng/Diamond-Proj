@@ -8,6 +8,7 @@ import { resolvePortalBaseUrl } from "src/modules/integrations/tars-portal/porta
 import { TarsPortalErrorCode } from "src/modules/integrations/tars-portal/tars-portal.errors";
 import { getTarsPortalConfig } from "src/modules/integrations/tars-portal/tars-portal.config";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
+import { portalLocator } from "src/tars-worker/portal-locator";
 import { loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import {
   assertPortalEnabledBeforeMutation,
@@ -72,7 +73,15 @@ export async function dryRunStopBeforeSubmit(
 
 export async function clickSelector(page: import("playwright").Page, selector: string): Promise<void> {
   await humanPause();
-  await page.locator(selector).click();
+  await portalLocator(page, selector).click();
+}
+
+export function locateSelector(
+  page: import("playwright").Page,
+  selectors: ReturnType<typeof loadTarsSelectors>,
+  key: string,
+) {
+  return portalLocator(page, selector(selectors, key));
 }
 
 export function flowQuery(job: TarsPortalJob): Record<string, unknown> {

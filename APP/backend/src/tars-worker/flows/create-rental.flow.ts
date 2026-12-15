@@ -32,6 +32,9 @@ import {
   findPortalRentalDidByContractNumber,
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import { resolvePortalProfile } from "src/tars-worker/portal-profile";
+import { manualTarsPause, runRealCreateWizard } from "src/tars-worker/flows/create-rental.real";
+import { locateSelector } from "src/tars-worker/flows/portal-flow.util";
 
 type Page = import("playwright").Page;
 type Selectors = ReturnType<typeof import("src/tars-worker/selectors/load").loadTarsSelectors>;
@@ -239,14 +242,25 @@ export async function runCreateRentalFlow(
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
 
+  const profile = resolvePortalProfile(baseUrl);
   let checkpoint = "navigation";
   try {
-    await page.goto(
-      `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}`,
-      { waitUntil: "domcontentloaded", timeout: 30_000 },
-    );
-    checkpoint = "wizard";
-    await fillCreateWizard(page, selectors, payload, job, ctx);
+    if (profile?.kind === "real") {
+      await page.goto(new URL("/apps/business/en/rentals/new", baseUrl).href, {
+        waitUntil: "domcontentloaded",
+        timeout: 30_000,
+      });
+      checkpoint = "wizard";
+      const manual = await runRealCreateWizard(page, selectors, payload, job, ctx);
+      if (manual.manual) return manualTarsPause(manual.reason ?? "MANUAL");
+    } else {
+      await page.goto(
+        `${baseUrl}/contract?flow=create&contractId=${encodeURIComponent(contractId)}&contractNumber=${encodeURIComponent(contractNumber)}`,
+        { waitUntil: "domcontentloaded", timeout: 30_000 },
+      );
+      checkpoint = "wizard";
+      await fillCreateWizard(page, selectors, payload, job, ctx);
+    }
 
     if (dryRun) {
       const stopped = await dryRunStopBeforeSubmit(page, `${job.id}-create-dry-${job.attempt}`, ctx);
@@ -257,11 +271,20 @@ export async function runCreateRentalFlow(
       };
     }
 
-    await clickSelector(page, selector(selectors, "createDeclarationToggle"));
+    if (profile?.kind === "real") {
+      const toggle = locateSelector(page, selectors, "createDeclarationToggle");
+      if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
+    } else {
+      await clickSelector(page, selector(selectors, "createDeclarationToggle"));
+    }
     checkpoint = "intent";
     const armed = await armExternalMutation(ctx, job, "CREATE", contractNumber || null);
     if (armed === "UNKNOWN_OUTCOME") return { result: {}, errorCode: armed };
     await clickSelector(page, selector(selectors, "createRentalSubmit"));
+
+    if (profile?.kind === "real") {
+      return { result: { phase: "CREATE", reconciliation: "PENDING_LIVE_ACCEPTANCE" } };
+    }
 
     const portalError = await page
       .locator('[data-testid="create-error"]')

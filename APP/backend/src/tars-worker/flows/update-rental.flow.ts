@@ -12,21 +12,24 @@ import {
   armExternalMutation,
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import { rentalUpdatePath, resolvePortalProfile } from "src/tars-worker/portal-profile";
 
 export async function runUpdateRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
+  const profile = resolvePortalProfile(baseUrl);
   const q = flowQuery(job);
   const rentalDid = job.externalRentalDid ?? String(q.externalRentalDid ?? "");
   const endDate = String(q.endDate ?? q.newEndDate ?? "");
   const amount = String(q.agreedAmount ?? q.amount ?? "");
 
   try {
-    await page.goto(
-      `${baseUrl}/contract?flow=update&externalRentalDid=${encodeURIComponent(rentalDid)}`,
-      { waitUntil: "domcontentloaded", timeout: 30_000 },
-    );
+    const target =
+      profile?.kind === "real"
+        ? new URL(rentalUpdatePath(rentalDid), baseUrl).href
+        : `${baseUrl}/contract?flow=update&externalRentalDid=${encodeURIComponent(rentalDid)}`;
+    await page.goto(target, { waitUntil: "domcontentloaded", timeout: 30_000 });
     if (endDate) await page.locator(selector(selectors, "rentalEndDate")).fill(endDate);
     if (amount) await page.locator(selector(selectors, "rentalAmount")).fill(amount);
     if (dryRun) {
