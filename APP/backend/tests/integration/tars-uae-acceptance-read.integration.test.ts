@@ -10,6 +10,7 @@ import { createPortalJobQueue } from "src/modules/integrations/tars-portal/porta
 import { createWorkerRunner } from "src/tars-worker/runner";
 import { createDbWorkerTransport } from "src/tars-worker/transport/db.transport";
 import { startFakeTarsPortal } from "tests/fixtures/fake-tars-portal/server";
+import { shutdownBrowserContexts } from "src/tars-worker/browser/context-manager";
 import {
   currentChallenge,
   storeStaffLoginOtp,
@@ -236,6 +237,7 @@ test(
         403,
       );
     } finally {
+      await shutdownBrowserContexts();
       await fake?.close();
       delete process.env.TARS_ACCEPTANCE_HARNESS;
       await app.close();
