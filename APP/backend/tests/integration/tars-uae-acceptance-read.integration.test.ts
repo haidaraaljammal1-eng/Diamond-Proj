@@ -128,6 +128,15 @@ test(
       const claim = await post("claim", { workerId });
       assert.equal(claim.statusCode, 200);
       assert.equal(claim.json().data.job.id, lookupJob.id);
+      const leased = await app.prisma.tarsPortalAccount.findUniqueOrThrow({
+        where: { companyId_portal: { companyId: company, portal: "TARS" } },
+        select: { leaseOwner: true },
+      });
+      assert.equal(leased.leaseOwner, workerId);
+      const blockedMutation = await app.prisma.tarsPortalJob.findFirstOrThrow({
+        where: { companyId: company, kind: "CREATE_RENTAL" },
+      });
+      assert.equal(blockedMutation.status, "QUEUED");
       const transport = createDbWorkerTransport(app);
       const runner = createWorkerRunner({
         transport,
@@ -148,7 +157,6 @@ test(
       });
       const deviceB = randomUUID();
       const workerB = deviceB + "." + randomUUID();
-      await seedFreshPortalEgress(app.prisma, company, "TARS", workerB);
       await acceptance.enqueueAuthorizedReadJob({
         grantId: grant.id,
         companyId: company,
@@ -176,8 +184,28 @@ test(
         acceptanceCompany: company,
         acceptanceDeviceId: device,
       });
-      assert.equal(isolated?.payload?.agreement, "00999");
-      await acceptance.issueReadOnlyGrant({
+      assert.equal(isolated?.kind, "LOOKUP_AGREEMENT");
+      const isolatedPayload =
+        typeof isolated?.payload === "string"
+          ? (JSON.parse(isolated.payload) as { agreement?: string })
+          : (isolated?.payload as { agreement?: string } | undefined);
+      assert.equal(isolatedPayload?.agreement, "00999");
+      await runner.processJob({
+        ...isolated!,
+        payload: isolatedPayload,
+      });
+      await assert.rejects(
+        () =>
+          acceptance.enqueueAuthorizedReadJob({
+            grantId: grant.id,
+            companyId: company,
+            deviceId: device,
+            kind: "LOGIN",
+            portalBaseUrl: "https://evil.example/portal",
+          }),
+        /PORTAL_DESTINATION_MISMATCH/,
+      );
+      const expired = await acceptance.issueReadOnlyGrant({
         companyId: company,
         deviceId: device,
         origin: ORIGIN,
@@ -185,6 +213,16 @@ test(
         operations: ["LOGIN"],
         expiresAt: new Date(Date.now() - 1000),
       });
+      await assert.rejects(
+        () =>
+          acceptance.enqueueAuthorizedReadJob({
+            grantId: expired.id,
+            companyId: company,
+            deviceId: device,
+            kind: "LOGIN",
+          }),
+        /GRANT_NOT_AUTHORIZED/,
+      );
       await assert.rejects(
         () =>
           acceptance.enqueueAuthorizedReadJob({
@@ -196,7 +234,28 @@ test(
           }),
         /GRANT_NOT_AUTHORIZED/,
       );
+      const queuedBeforeRevoke = await acceptance.enqueueAuthorizedReadJob({
+        grantId: grant.id,
+        companyId: company,
+        deviceId: device,
+        kind: "LOGIN",
+      });
       await acceptance.revokeGrant(grant.id);
+      assert.equal(
+        await queue.claimNext(workerId, {
+          acceptanceCompany: company,
+          acceptanceDeviceId: device,
+        }),
+        null,
+      );
+      assert.equal(
+        (
+          await app.prisma.tarsPortalJob.findUniqueOrThrow({
+            where: { id: queuedBeforeRevoke.id },
+          })
+        ).status,
+        "QUEUED",
+      );
       assert.equal((await post("device-health")).json().data.poll, false);
       await acceptance.issueReadOnlyGrant({
         companyId: company,
@@ -263,6 +322,21 @@ test(
         where: { id: loginJob.id },
       });
       assert.equal(loginDone.status, "SUCCEEDED");
+      const reuseJob = await acceptance.enqueueAuthorizedReadJob({
+        grantId: liveGrant.id,
+        companyId: company,
+        deviceId: device,
+        kind: "LOGIN",
+        portalBaseUrl: fake.baseUrl,
+      });
+      const reuseClaim = await post("claim", { workerId });
+      assert.equal(reuseClaim.json().data.job.id, reuseJob.id);
+      await loginRunner.processJob(reuseClaim.json().data.job);
+      const reused = await app.prisma.tarsPortalJob.findUniqueOrThrow({
+        where: { id: reuseJob.id },
+      });
+      assert.equal(reused.status, "SUCCEEDED");
+      assert.equal((reused.result as { reused?: boolean }).reused, true);
       const wrongDevice = device + "." + randomUUID();
       assert.equal(
         (await post("heartbeat", { workerId, jobId: loginJob.id }, wrongDevice)).statusCode,

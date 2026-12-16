@@ -171,7 +171,7 @@ export function createPortalJobQueue(prisma: PrismaClient) {
               (${demoCompany}::int IS NOT NULL AND q."companyId" = ${demoCompany} AND q.portal = 'TARS' AND q.kind IN ('LOGIN','EGRESS_CHECK','CREATE_RENTAL','UPDATE_RENTAL','RETURN_RENTAL','SETTLE_RENTAL','CANCEL_RENTAL','PULL_FINES') AND q."dedupeKey" LIKE 'uae-demo:%')
               OR (
                 ${acceptanceCompany}::int IS NOT NULL
-                AND ${acceptanceDeviceId}::uuid IS NOT NULL
+                AND ${acceptanceDeviceId}::text IS NOT NULL
                 AND q."companyId" = ${acceptanceCompany}
                 AND q.portal = 'TARS'
                 AND q.kind IN ('LOGIN','EGRESS_CHECK','LOOKUP_AGREEMENT')
@@ -179,9 +179,9 @@ export function createPortalJobQueue(prisma: PrismaClient) {
                 AND (q.payload->>'acceptanceGrantId') IS NOT NULL
                 AND EXISTS (
                   SELECT 1 FROM tars_uae_acceptance_grants g
-                  WHERE g.id = (q.payload->>'acceptanceGrantId')::uuid
+                  WHERE g.id::text = q.payload->>'acceptanceGrantId'
                     AND g."companyId" = q."companyId"
-                    AND g."deviceId" = ${acceptanceDeviceId}::uuid
+                    AND g."deviceId"::text = ${acceptanceDeviceId}
                     AND g.purpose = 'READ_ONLY_ACCEPTANCE'
                     AND g."revokedAt" IS NULL
                     AND g."expiresAt" > ${now}

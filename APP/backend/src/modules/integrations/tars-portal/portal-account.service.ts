@@ -139,7 +139,11 @@ export function createPortalAccountService(prisma: Db) {
       select: { sessionStateEncrypted: true },
     });
     if (!row?.sessionStateEncrypted) return null;
-    return decryptTarsPortalPayload(row.sessionStateEncrypted);
+    try {
+      return decryptTarsPortalPayload(row.sessionStateEncrypted);
+    } catch {
+      return null;
+    }
   }
 
   async function setSessionStatus(

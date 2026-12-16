@@ -4,6 +4,7 @@ node_modules/
 # Build and generated output
 dist/
 build/
+/Diamond-UAE-Worker-*/
 .next/
 coverage/
 
