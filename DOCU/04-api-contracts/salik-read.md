@@ -29,41 +29,54 @@ Worker applies the same range to toll Excel export and parking filter. `finish` 
 
 Pending tolls always load all outstanding rows (load-more bounded). Violations: account-wide search without plate filters; unverified layout → `UNVERIFIED`.
 
-Scheduling (Dubai): UNIQUE even hours, ELITE odd; one company per hour via `slot()` + grant code; `begin` minutes 0–55 UTC; stale `READING` reclaim; advisory lock `salik.read`. **No** backend cron — worker `pollSalik` on device health. **Missed hours** while worker offline are not replayed (documented gap).
+## Scheduling and recovery (Dubai / Asia)
+
+UNIQUE even hours, ELITE odd; one company per hour via `slot()` + grant code; `begin` minutes 0–55 UTC; advisory lock `salik.read`. No backend cron — worker `pollSalik` on device health.
+
+**Missed slots:** if the worker was offline, `salikBeginAllowed` (`slot-recovery.ts`) permits **one coalesced** read when `read.slot < currentHour` (still subject to grant company, lease, and lock). `begin.catchUp` flags this in the permit. Completed reads for the current hour are not duplicated.
+
+**Stale `READING`:** expired lease + reclaim path unchanged; same-hour stuck `READING` reclaim when `expiresAt` passed.
+
+## TARS priority (non-blocking Salik)
+
+`windows.ts` runs `pollSalik` as a background promise (`salikTask`). TARS `claim` is attempted when the browser is idle **or** during `SALIK_READ`. A claimed interactive job **aborts** the in-flight Salik read (`AbortController`), awaits `salikTask`, then runs TARS with lease ownership preserved. `tick.ts` always posts `finish` with `failed: true` when aborted after `begin`, releasing the Salik lease.
+
+## Pending toll deadlines (Pushover + in-app)
+
+`deadlines.ts` parses Arabic portal recharge text in **Asia/Dubai**, evaluates remaining time at `finish`, and inserts dedupe keys `deadline:48h:{ref}` / `deadline:24h:{ref}` per account. Notifications use `notificationService.send` (shared Pushover path). Paid rows (`due === 0`) and past deadlines are skipped. Late discovery only alerts for thresholds still in window; payment reconciliation does not assume paid without backend row state.
 
 ## Acceptance audit (code + tests, not live portal)
 
 | # | Requirement | Verdict | Evidence |
 |---|-------------|---------|----------|
-| 1 | Hourly UNIQUE/ELITE alternation, no concurrent accounts, stale reclaim | **PASS** | `read-model.slot`, `service.begin` slot/lease/advisory lock; integration isolation test; `salik-regression` reclaim |
-| 2 | 30d backfill / 7d refresh / daily 30d reconcile / all pending | **PASS** (post-audit) | `resolveTripRangeDays`, `begin.tripRangeDays`, `browser` range; `extractPendingTolls` load-all; integration `tripRangeDays===30` on empty DB |
-| 3 | Company isolation | **PASS** | `SALIK_READ_GRANTS`, `salikCompanies`, per-`companyId` browser context, `list()` RBAC, notice keys per `accountId` |
-| 4 | Parking completeness, payment rows, dedupe, load-more stop | **PARTIAL** | DOM extract + unit rows; load-more fixture test; live scale unverified |
-| 5 | Excel count mismatch, preserve snapshot | **PASS** | `prepare` warning + `mergeRead`; `salik-regression` 255/256 |
-| 6 | Notifications, Pushover, dedupe, deadlines | **PARTIAL** | `notificationService.send` + `salik_notice_keys` (+ `deadline:` refs); Pushover via shared provider only — **no** date-based “approaching deadline” math |
-| 7 | Staff UI ELITE/UNIQUE | **PARTIAL** | `SalikPanel` + synthetic fixture test; **no** Playwright screenshot of panel; mobile layout manual |
-| 8 | Session / wrong account / challenges | **PASS** (fixtures) | `browser-dom` mismatch + `STAFF_NEEDED` path; credentials in-memory only on worker |
-| 9 | Salik must not block TARS | **PASS** | `windows.ts` TARS `claim` only when `status.job==="IDLE"`; Salik after TARS same tick |
-| 10 | Read-only + UNVERIFIED violations | **PASS** | No pay/recharge selectors; `violationsUnverified` → `UNVERIFIED` feed |
+| 1 | Hourly UNIQUE/ELITE alternation, no concurrent accounts, stale reclaim | **PASS** | `read-model.slot`, `service.begin`; integration isolation + reclaim tests |
+| 2 | Missed-slot coalesced catch-up | **PASS** | `slot-recovery.ts`, integration `missed Dubai slot coalesces` |
+| 3 | 30d backfill / 7d refresh / daily 30d reconcile / all pending | **PASS** | `resolveTripRangeDays`, `begin.tripRangeDays`, `extractPendingTolls` |
+| 4 | Company isolation | **PASS** | `SALIK_READ_GRANTS`, per-company browser context, notice keys per `accountId` |
+| 5 | Parking completeness, payment rows, dedupe, load-more stop | **PARTIAL** | DOM extract + unit rows; load-more fixture; live scale unverified |
+| 6 | Notifications, Pushover, dedupe, 48h/24h deadlines | **PASS** (synthetic) | `deadlines.ts`, integration `deadline:48h` dedupe; unit `salik-deadlines.test.ts` |
+| 7 | Staff UI ELITE/UNIQUE | **PASS** (mocked E2E) | `SalikPanel` testids, `e2e/salik-monitor.visual.spec.ts`, `salik-panel.fixture` |
+| 8 | Session / wrong account / challenges | **PASS** (fixtures) | `browser-dom` mismatch + `STAFF_NEEDED` |
+| 9 | Salik must not block TARS | **PASS** | `windows.ts` preempt + background `salikTask`; `salik-tick-preempt.test.ts` |
+| 10 | Read-only + UNVERIFIED violations | **PASS** | `violationsUnverified`; panel shows `salik-unverified` not empty |
 
-### Genuinely missing (not regressions)
+### Live-only gaps
 
-- Missed-slot catch-up after prolonged worker outage.
-- Calendar parsing for “recharge before” Pushover alerts (dedupe keys exist; no time-threshold filter).
-- Live violation row/export schema.
-- Dedicated Salik panel visual E2E snapshots.
+- Violation row/export DOM schema on production portal.
+- Parking/toll volume at full fleet scale.
+- Real Pushover delivery and deadline timing against live portal clock skew.
 
 ## Apply and verify offline
 
-From `APP/backend` (clean tree without local `scripts/tmp-pdf-*.ts` WIP for `npm run build`):
+From `APP/backend`:
 
 ```bash
-node --import tsx --test tests/unit/salik-monitor.test.ts tests/unit/salik-regression.test.ts tests/unit/salik-tick.test.ts tests/salik/scope.test.ts tests/salik/browser-dom.test.ts
+node --import tsx --test tests/unit/salik-deadlines.test.ts tests/unit/salik-slot-recovery.test.ts tests/unit/salik-tick-preempt.test.ts tests/unit/salik-monitor.test.ts tests/unit/salik-regression.test.ts tests/unit/salik-tick.test.ts tests/salik/scope.test.ts tests/salik/browser-dom.test.ts
 node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/integration/salik-read-pipeline.integration.test.ts  # RUN_INTEGRATION + haidara_test
 npm run test:uae-packaged  # DIAMOND_TEST_PAYLOAD → dev payload without acceptance-only
 ```
 
-Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`.
+Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`, `npx playwright test e2e/salik-monitor.visual.spec.ts --project salik-visual-desktop` (dev server + login seed).
 
 Playwright DOM tests: `PLAYWRIGHT_BROWSERS_PATH=<dev-payload>/browsers`.
 

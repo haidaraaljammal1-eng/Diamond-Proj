@@ -27,7 +27,7 @@ function pendingRow(ref: string, due: number) {
     place: "Gate",
     amount: due,
     due,
-    expires: "29 ديسمبر 2026 10:00:00 ص",
+    expires: "29 ديسمبر 2026 11:59:59 ص",
     emirate: "أبوظبي",
   };
 }
@@ -245,7 +245,7 @@ if (!RUN) {
         const keysAfterFirst = await app.prisma.salikNoticeKey.count({
           where: { accountId: row.accountId },
         });
-        assert.equal(keysAfterFirst, 6);
+        assert.equal(keysAfterFirst, 4);
 
         const nextHour = salikWindow(tick + 7_200_000);
         t.mock.timers.setTime(nextHour);
@@ -263,7 +263,7 @@ if (!RUN) {
         const keysAfterSecond = await app.prisma.salikNoticeKey.count({
           where: { accountId: row.accountId },
         });
-        assert.equal(keysAfterSecond, 8);
+        assert.equal(keysAfterSecond, 5);
       } finally {
         t.mock.timers.reset();
       }
@@ -311,6 +311,84 @@ if (!RUN) {
 
         const recovered = await salikPost("begin", { workerId });
         assert.ok(recovered.json().data?.id);
+      } finally {
+        t.mock.timers.reset();
+      }
+    });
+
+    test("missed Dubai slot coalesces into one catch-up begin", async (t) => {
+      const tick = salikWindow(Date.UTC(2026, 5, 19, 17, 55));
+      t.mock.timers.enable({ apis: ["Date"], now: tick });
+      bindGrant(eliteId, "ELITE", eliteAccount);
+      try {
+        const account = await app.prisma.tarsPortalAccount.findFirstOrThrow({
+          where: { companyId: eliteId, portal: "SALIK" },
+          select: { id: true },
+        });
+        const behind = slot(tick).hour - 2;
+        await app.prisma.salikAccountRead.create({
+          data: {
+            accountId: account.id,
+            slot: behind,
+            worker: "stale-worker",
+            runId: randomUUID(),
+            expiresAt: new Date(tick - 120_000),
+            status: "OK",
+            grantKey: grantKey(eliteId, eliteAccount),
+            snapshot: { feeds: { trips: { checked: new Date().toISOString(), rows: [] } } },
+          },
+        });
+        const begin = await salikPost("begin", { workerId });
+        assert.ok(begin.json().data?.id);
+        assert.equal(begin.json().data?.catchUp, true);
+        const again = await salikPost("begin", { workerId });
+        assert.equal(again.json().data, null);
+      } finally {
+        t.mock.timers.reset();
+      }
+    });
+
+    test("pending portal deadline inserts 48h notice key once", async (t) => {
+      const tick = salikWindow(Date.UTC(2026, 11, 27, 9, 55));
+      t.mock.timers.enable({ apis: ["Date"], now: tick });
+      bindGrant(eliteId, "ELITE", eliteAccount);
+      try {
+        const begin = await salikPost("begin", { workerId });
+        const permit = begin.json().data;
+        assert.ok(permit?.id);
+        await salikPost("finish", {
+          workerId,
+          id: permit.id,
+          account: eliteAccount,
+          balance: 100,
+          pending: [pendingRow("D48", 300)],
+        });
+        const row = await app.prisma.salikAccountRead.findFirstOrThrow({
+          where: { account: { companyId: eliteId, portal: "SALIK" } },
+        });
+        const keys = await app.prisma.salikNoticeKey.findMany({
+          where: { accountId: row.accountId, reference: { startsWith: "deadline:" } },
+        });
+        assert.equal(keys.length, 1);
+        assert.match(keys[0]?.reference ?? "", /^deadline:48h:D48$/);
+        const nextEliteHour = salikWindow(tick + 7_200_000);
+        t.mock.timers.setTime(nextEliteHour);
+        assert.equal(slot(nextEliteHour).company, "ELITE");
+        bindGrant(eliteId, "ELITE", eliteAccount);
+        const repeatBegin = await salikPost("begin", { workerId });
+        const secondId = repeatBegin.json().data?.id;
+        assert.ok(secondId);
+        await salikPost("finish", {
+          workerId,
+          id: secondId,
+          account: eliteAccount,
+          balance: 100,
+          pending: [pendingRow("D48", 300)],
+        });
+        const keysAfter = await app.prisma.salikNoticeKey.count({
+          where: { accountId: row.accountId, reference: "deadline:48h:D48" },
+        });
+        assert.equal(keysAfter, 1);
       } finally {
         t.mock.timers.reset();
       }

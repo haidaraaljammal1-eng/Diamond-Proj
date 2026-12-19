@@ -14,12 +14,18 @@ import { createPortalAccountService } from "../portal-account.service";
 import { portalGloballyEnabled } from "../portal-active.cache";
 import { decodeTrips } from "./export";
 import {
+  collectDeadlineNotices,
+  deadlineNoticeRef,
+} from "./deadlines";
+import { salikBeginAllowed, salikCatchUp } from "./slot-recovery";
+import {
   dubaiDayKey,
   mergeRead,
   resolveTripRangeDays,
   slot,
   sources,
   validateRows,
+  type RecordRow,
   type Snapshot,
   type Source,
 } from "./read-model";
@@ -43,7 +49,8 @@ export const dashboard=z.object({
 });
 export const owner=z.object({workerId:short}).strict();
 export const permit=z.object({id:z.string().uuid(), account:short, companyId:z.number().int(),
-  username:z.string(),password:z.string(),tripRangeDays:z.union([z.literal(7),z.literal(30)])});
+  username:z.string(),password:z.string(),tripRangeDays:z.union([z.literal(7),z.literal(30)]),
+  catchUp:z.boolean().optional()});
 const batch=z.array(row).max(1500);
 export const result=owner.extend({id:z.string().uuid(),account:z.string().regex(/^\d{1,32}$/),
   failed:z.boolean().optional(),balance:money.optional(),file:z.string().max(6990510).optional(),
@@ -91,9 +98,7 @@ export async function begin(app:FastifyInstance, req:FastifyRequest, worker:stri
     const account=await tx.tarsPortalAccount.findFirst({where:{portal:"SALIK",enabled:true,
       companyId:g.companyId,company:{isActive:true,code:g.code}},include:{salikRead:{select:{slot:true,grantKey:true,status:true,expiresAt:true,snapshot:true}}}});
     const read=account?.salikRead;
-    const slotBlocked=read?.slot===hour && !(
-      read.status==="READING" && read.expiresAt<=now
-    );
+    const slotBlocked=!salikBeginAllowed(read,hour,+now);
     if(!account || slotBlocked || (account.leaseExpiresAt && account.leaseExpiresAt>now))
       return null;
     if(account.salikRead && account.salikRead.grantKey!==g.key) throw AppError.forbidden();
@@ -111,8 +116,18 @@ export async function begin(app:FastifyInstance, req:FastifyRequest, worker:stri
     const data={slot:hour,worker,runId:id,expiresAt,status:"READING",grantKey:g.key,dryRun:account.dryRun};
     await tx.salikAccountRead.upsert({where:{accountId:account.id},
       create:{accountId:account.id,snapshot:{feeds:{}},...data},update:data});
-    return {id,companyId:g.companyId,account:g.account,tripRangeDays,...credentials};
+    const catchUp=salikCatchUp(read,hour);
+    return {id,companyId:g.companyId,account:g.account,tripRangeDays,catchUp,...credentials};
   });
+}
+
+function deadlineAlertParts(notices: ReturnType<typeof collectDeadlineNotices>) {
+  const byThreshold = { "48h": 0, "24h": 0 } as Record<"48h" | "24h", number>;
+  for (const n of notices) byThreshold[n.threshold]++;
+  const parts: string[] = [];
+  if (byThreshold["48h"]) parts.push(`تنبيه ٤٨ ساعة ${byThreshold["48h"]}`);
+  if (byThreshold["24h"]) parts.push(`تنبيه ٢٤ ساعة ${byThreshold["24h"]}`);
+  return parts.join("، ");
 }
 
 type Result=z.infer<typeof result>;
@@ -181,7 +196,7 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
     await tx.salikAccountRead.update({where:{accountId:current.accountId},
       data:{status,...(dry||failed?{}:{snapshot:merged as unknown as Prisma.InputJsonValue})}});
     const counts:Partial<Record<Source,number>>={};
-    let deadlineNotices=0;
+    let deadlineMessage="";
     if(!dry && !failed) {
       for(const source of ["pending","violations","parking"] as const) {
         const entries=fresh.feeds[source]?.rows.filter(r=>source==="violations"||(r.due??r.amount)>0);
@@ -190,21 +205,27 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
           data:entries.map(r=>({accountId:current.accountId,source,reference:r.ref}))});
         if(prior.feeds[source] && count) counts[source]=count;
       }
-      const deadlines=fresh.feeds.pending?.rows.filter(r=>r.expires && (r.due??r.amount)>0) ?? [];
-      if (deadlines.length) {
+      const pendingRows=(merged.feeds.pending?.rows ?? []) as RecordRow[];
+      const deadlineNotices=collectDeadlineNotices(pendingRows,+now);
+      if (deadlineNotices.length) {
         const {count}=await tx.salikNoticeKey.createMany({skipDuplicates:true,
-          data:deadlines.map(r=>({accountId:current.accountId,source:"pending",reference:"deadline:"+r.ref}))});
-        deadlineNotices=count;
+          data:deadlineNotices.map(n=>({accountId:current.accountId,source:"pending",
+            reference:deadlineNoticeRef(n.threshold,n.ref)}))});
+        if (count) deadlineMessage=deadlineAlertParts(deadlineNotices);
       }
     }
-    return {status,counts,deadlineNotices};
+    return {status,counts,deadlineMessage};
   });
   const labels={pending:"رحلات غير مدفوعة",violations:"مخالفات",parking:"مواقف مستحقة"};
   const parts=(Object.keys(labels) as Array<keyof typeof labels>)
     .filter(k=>summary.counts[k]).map(k=>labels[k]+" "+summary.counts[k]);
-  if(summary.deadlineNotices) parts.push("مواعيد إعادة تعبئة جديدة "+summary.deadlineNotices);
+  if(summary.deadlineMessage) parts.push(summary.deadlineMessage);
   const message=parts.join("، ");
   if(message) await notificationService.send({title:"سالك "+g.code,message,inAppDedupeKey:"salik-read:"+body.id});
+  else if(summary.deadlineMessage) await notificationService.send({
+    title:"سالك "+g.code,message:summary.deadlineMessage,
+    inAppDedupeKey:"salik-deadline:"+body.id,
+  });
   return summary.status;
 }
 export async function list(app:FastifyInstance,req:FastifyRequest) {

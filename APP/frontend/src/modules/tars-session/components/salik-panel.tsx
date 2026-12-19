@@ -86,7 +86,14 @@ export function SalikPanel() {
     /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value))
       ? dubai.format(new Date(value))
       : value;
-  if (failed) return <p role="alert">{t("error")}</p>;
+  if (failed)
+    return (
+      <Card className="p-4" data-testid="salik-panel">
+        <p role="alert" data-testid="salik-error">
+          {t("error")}
+        </p>
+      </Card>
+    );
   if (!current) return null;
   const { feeds: data, balance, balanceAt } = current.snapshot;
   const feed = data[source];
@@ -95,13 +102,14 @@ export function SalikPanel() {
   const status = current.status;
   const columns = source === "parking" ? parkingColumns : defaultColumns;
   return (
-    <Card className="space-y-4 p-4">
+    <Card className="space-y-4 p-4" data-testid="salik-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t("title")}</h2>
         <div className="flex flex-wrap gap-2">
           {rows.map((item) => (
             <Button
               key={item.companyId}
+              data-testid={`salik-company-${item.code}`}
               variant={item === current ? "primary" : "secondary"}
               onClick={() => {
                 choose(item.companyId);
@@ -119,12 +127,15 @@ export function SalikPanel() {
           <strong>{balance === undefined ? "—" : format.format(balance / 100)}</strong>{" "}
           {balanceAt && date(balanceAt)}
         </p>
-        <p role="status">{t("state." + status)}</p>
+        <p role="status" data-testid="salik-state">
+          {t("state." + status)}
+        </p>
       </div>
       <div className="flex flex-wrap gap-2">
         {feeds.map((name) => (
           <Button
             key={name}
+            data-testid={`salik-feed-${name}`}
             variant={source === name ? "secondaryStrong" : "secondary"}
             onClick={() => {
               open(name);
@@ -136,16 +147,25 @@ export function SalikPanel() {
         ))}
       </div>
       {!feed ? (
-        <p>{t("unverified")}</p>
+        <p data-testid="salik-feed-missing">{t("empty")}</p>
       ) : (
         <>
-          <p className="text-sm">
+          <p className="text-sm" data-testid="salik-feed-checked">
             {t("checked")} {date(feed.checked)}
           </p>
-          {feed.warning && <p role="alert" className="text-amber-700">{t("mismatch")}</p>}
-          {feed.rows.length === 0 ? (
-            <p>{t("empty")}</p>
-          ) : (
+          {feed.warning === "UNVERIFIED" && (
+            <p role="status" data-testid="salik-unverified" className="text-amber-700">
+              {t("unverified")}
+            </p>
+          )}
+          {feed.warning === "COUNT_MISMATCH" && (
+            <p role="alert" data-testid="salik-mismatch" className="text-amber-700">
+              {t("mismatch")}
+            </p>
+          )}
+          {feed.rows.length === 0 && feed.warning !== "UNVERIFIED" ? (
+            <p data-testid="salik-empty">{t("empty")}</p>
+          ) : feed.rows.length > 0 ? (
             <div className="overflow-auto">
               <table className="w-full whitespace-nowrap text-start text-sm">
                 <thead>
@@ -170,7 +190,7 @@ export function SalikPanel() {
                 </tbody>
               </table>
             </div>
-          )}
+          ) : null}
           {pages > 1 && (
             <div className="flex items-center gap-3">
               <Button variant="secondary" disabled={!index} onClick={() => changePage(index - 1)}>

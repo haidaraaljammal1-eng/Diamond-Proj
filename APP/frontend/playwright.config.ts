@@ -29,12 +29,20 @@ export default defineConfig({
     },
     {
       name: "chromium-ar-desktop",
-      testIgnore: /driving-license-ocr\.spec\.ts/,
+      testIgnore: [/driving-license-ocr\.spec\.ts/, /salik-monitor\.visual\.spec\.ts/],
       use: {
         ...devices["Desktop Chrome"],
         locale: "ar-AE",
         viewport: { width: 1440, height: 900 },
         ...(isolatedStorageState ? { storageState: isolatedStorageState } : {}),
+      },
+    },
+    {
+      name: "salik-visual-desktop",
+      testMatch: /salik-monitor\.visual\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
       },
     },
   ],

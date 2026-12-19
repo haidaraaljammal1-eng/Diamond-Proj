@@ -164,7 +164,12 @@ export async function run(
     }
   }
   let nextSalik = 0;
-  signal.addEventListener("abort",()=>void office?.shutdownSalik(),{once:true});
+  let salikAbort: AbortController | undefined;
+  let salikTask: Promise<void> | undefined;
+  signal.addEventListener("abort", () => {
+    salikAbort?.abort();
+    void office?.shutdownSalik();
+  }, { once: true });
   let failures = 0,
     checked = 0;
   signal.addEventListener("abort", () => void synthetic?.shutdownBrowserContexts(), { once: true });
@@ -206,12 +211,18 @@ export async function run(
         mode === "LIVE_READ_ONLY" &&
         data.poll === true &&
         status.browser === "OK" &&
-        status.job === "IDLE" &&
+        (status.job === "IDLE" || status.job === "SALIK_READ") &&
         !signal.aborted
       ) {
         try {
           const { job } = await http.claim(workerId);
           if (job && !signal.aborted) {
+            if (status.job === "SALIK_READ") {
+              salikAbort?.abort();
+              await salikTask?.catch(() => {});
+              bindHttpJob();
+              status.job = "IDLE";
+            }
             if (
               job.companyId !== data.company ||
               job.lockedBy !== workerId ||
@@ -242,19 +253,39 @@ export async function run(
           status.browser = "PENDING";
         } finally {
           bindHttpJob();
-          status.job = "IDLE";
+          if (status.job !== "SALIK_READ") status.job = "IDLE";
         }
       }
-      if (office && mode==="LIVE_READ_ONLY" && data.salik && status.browser==="OK" &&
-          !signal.aborted && Date.now()>=nextSalik && status.job==="IDLE") {
-        nextSalik=Date.now()+60_000;
+      if (
+        office &&
+        mode === "LIVE_READ_ONLY" &&
+        data.salik &&
+        status.browser === "OK" &&
+        !signal.aborted &&
+        Date.now() >= nextSalik &&
+        status.job === "IDLE" &&
+        !salikTask
+      ) {
+        nextSalik = Date.now() + 60_000;
+        salikAbort = new AbortController();
+        const salikSignal = AbortSignal.any([signal, salikAbort.signal]);
         bindHttpJob();
-        status.job="SALIK_READ";
-        try {
-          await office.pollSalik(workerId,signal);
-          if(status.error==="SALIK_READ_FAILED") status.error="";
-        } catch { status.error="SALIK_READ_FAILED"; }
-        finally { status.job="IDLE"; }
+        status.job = "SALIK_READ";
+        await save();
+        salikTask = office
+          .pollSalik(workerId, salikSignal)
+          .then(() => {
+            if (status.error === "SALIK_READ_FAILED") status.error = "";
+          })
+          .catch(() => {
+            status.error = "SALIK_READ_FAILED";
+          })
+          .finally(() => {
+            bindHttpJob();
+            status.job = "IDLE";
+            salikTask = undefined;
+            salikAbort = undefined;
+          });
       }
       if (
         synthetic &&
