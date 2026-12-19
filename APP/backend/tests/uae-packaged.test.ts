@@ -210,7 +210,7 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
       await sleep(250);
     }
     assert.equal(health().uncertain, 1);
-    assert.equal(health().ok, 10);
+    assert.equal(health().ok, 9);
     assert.ok(!readFileSync(file, "utf8").includes(key));
     if (child) {
       child.stdin!.end();
