@@ -9,6 +9,7 @@ import {
   pending,
   tableRow,
   parseParkingDetail,
+  parseTotalCount,
 } from "../../src/tars-worker/salik/parse";
 import { slot, mergeRead, validateRows } from "../../src/modules/integrations/tars-portal/salik/read-model";
 import { decodeTrips } from "../../src/modules/integrations/tars-portal/salik/export";
@@ -46,6 +47,10 @@ test("portal count is mandatory, including zero",()=>{
   assert.equal(pageCount("العدد الإجمالي: ٢٥٦"),256);
   assert.equal(pageCount("العدد الإجمالي: 0"),0);
   assert.throws(()=>pageCount("loading"));
+});
+test("total-items-count element text parses Arabic digits",()=>{
+  assert.equal(parseTotalCount("٢٥٦"),256);
+  assert.equal(parseTotalCount("0"),0);
 });
 const sample="بيانات اللوحة AB 0123 دبي، خصوصي تاريخ الرحلة ١٩ ديسمبر ٢٠٢٦ وقت الرحلة 04:17:30 ص بوابة العبور جسر الاختبار رقم العملية 01234567890 إعادة التعبئة قبل 29 ديسمبر 2026 11:59:59 ص المبلغ الإجمالي (شامل ضريبة القيمة المضافة) 6.30 رسوم التعرفة";
 test("pending trip preserves reference, plate, fee and deadline",()=>{

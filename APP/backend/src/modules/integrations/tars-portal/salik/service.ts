@@ -39,7 +39,7 @@ const batch=z.array(row).max(1500);
 export const result=owner.extend({id:z.string().uuid(),account:z.string().regex(/^\d{1,32}$/),
   failed:z.boolean().optional(),balance:money.optional(),file:z.string().max(6990510).optional(),
   count:z.number().int().nonnegative().optional(), pending:batch.optional(),
-  parking:batch.optional(),violations:batch.optional()}).strict();
+  parking:batch.optional(),violations:batch.optional(),violationsUnverified:z.literal(true).optional()}).strict();
 
 const grants=z.array(z.object({
   device:z.string().uuid(), prefix:short, companyId:z.number().int().positive(),
@@ -122,9 +122,11 @@ async function prepare(body:Result,now:Date) {
       // The export is untrusted. Keep the last trip cache and accept independent feeds.
     }
   }
+  if(body.violationsUnverified) fresh.feeds.violations={rows:[],checked,warning:"UNVERIFIED"};
   for(const name of ["pending","parking","violations"] as const) {
     const rows=body[name];
     if(!rows) continue;
+    if(name==="violations" && body.violationsUnverified) continue;
     try { validateRows(rows); } catch { continue; }
     if(name==="parking" && rows.some(r=>r.due===undefined || (r.paid!==undefined && r.paid+r.due!==r.amount))) continue;
     if(name==="pending" && rows.some(r=>r.due!==r.amount || !r.expires)) continue;

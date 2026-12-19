@@ -27,6 +27,12 @@ export function pageCount(text:string) {
   if (!count) throw Error("NO_COUNT");
   return Number(count[1]!.replace(/,/g,""));
 }
+/** Visible total from #total-items-count (digits only, Arabic numerals normalized). */
+export function parseTotalCount(text:string) {
+  const digits = normalize(text).replace(/[^\d]/g, "");
+  if (!digits) throw Error("NO_COUNT");
+  return Number(digits);
+}
 export function pending(text:string) {
   const s = normalize(text);
   function field(re:RegExp) {
