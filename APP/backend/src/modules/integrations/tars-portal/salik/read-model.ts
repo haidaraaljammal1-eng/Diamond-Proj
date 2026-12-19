@@ -3,9 +3,10 @@ export const sources = ["trips", "pending", "parking", "violations"] as const;
 export type Source = typeof sources[number];
 export type RecordRow = {
   ref: string; plate: string; at: string; place: string; amount: number;
-  due?: number; expires?: string; posted?: string; direction?: string;
+  due?: number; paid?: number; expires?: string; posted?: string; direction?: string;
   emirate?: string; category?: string; country?: string; tax?: number; net?: number;
-  status?: string;
+  status?: string; duration?: string; service?: string; entryAt?: string; exitAt?: string;
+  cardNumber?: string;
 };
 export type Feed = { rows: RecordRow[]; checked: string; warning?: string };
 export type Snapshot = {
@@ -24,9 +25,14 @@ export function validateRows(rows: RecordRow[], expected?: number) {
     if (!row.ref.trim() || refs.has(row.ref)) throw Error("DUPLICATE_REFERENCE");
     refs.add(row.ref);
     if (!row.plate.trim() || !row.at.trim() || !Number.isSafeInteger(row.amount) || row.amount < 0 ||
-        (row.due !== undefined && (!Number.isSafeInteger(row.due) || row.due < 0))) {
+        (row.due !== undefined && (!Number.isSafeInteger(row.due) || row.due < 0)) ||
+        (row.paid !== undefined && (!Number.isSafeInteger(row.paid) || row.paid < 0))) {
       throw Error("INVALID_ROW");
     }
+    if (row.due !== undefined && row.paid !== undefined && row.paid + row.due !== row.amount) {
+      throw Error("INVALID_ROW");
+    }
+    if (row.paid !== undefined && row.paid > row.amount) throw Error("INVALID_ROW");
   }
 }
 

@@ -19,9 +19,10 @@ const short=z.string().trim().min(1).max(180);
 const money=z.number().int().nonnegative().max(10000000000);
 const row=z.object({
   ref:short, plate:short, at:short, place:short, amount:money, due:money.optional(),
-  expires:short.optional(), emirate:short.optional(), status:short.optional(),
+  paid:money.optional(), expires:short.optional(), emirate:short.optional(), status:short.optional(),
   category:short.optional(), country:short.optional(), direction:short.optional(),
-  tax:money.optional(), net:money.optional(), posted:short.optional(),
+  tax:money.optional(), net:money.optional(), posted:short.optional(), duration:short.optional(),
+  service:short.optional(), entryAt:short.optional(), exitAt:short.optional(), cardNumber:short.optional(),
 }).strict();
 const feed=z.object({rows:z.array(row),checked:short,warning:short.optional()});
 export const dashboard=z.object({
@@ -78,8 +79,12 @@ export async function begin(app:FastifyInstance, req:FastifyRequest, worker:stri
     const {hour,company}=slot(+now);
     if(company!==g.code || Date.parse(g.expires)<=+now+480000 || (+now % 3600000)>3360000) return null;
     const account=await tx.tarsPortalAccount.findFirst({where:{portal:"SALIK",enabled:true,
-      companyId:g.companyId,company:{isActive:true,code:g.code}},include:{salikRead:{select:{slot:true,grantKey:true}}}});
-    if(!account || account.salikRead?.slot===hour || (account.leaseExpiresAt && account.leaseExpiresAt>now))
+      companyId:g.companyId,company:{isActive:true,code:g.code}},include:{salikRead:{select:{slot:true,grantKey:true,status:true,expiresAt:true}}}});
+    const read=account?.salikRead;
+    const slotBlocked=read?.slot===hour && !(
+      read.status==="READING" && read.expiresAt<=now
+    );
+    if(!account || slotBlocked || (account.leaseExpiresAt && account.leaseExpiresAt>now))
       return null;
     if(account.salikRead && account.salikRead.grantKey!==g.key) throw AppError.forbidden();
     const credentials=await createPortalAccountService(tx).getCredentials(g.companyId,"SALIK");
@@ -121,7 +126,7 @@ async function prepare(body:Result,now:Date) {
     const rows=body[name];
     if(!rows) continue;
     try { validateRows(rows); } catch { continue; }
-    if(name==="parking" && rows.some(r=>r.due===undefined)) continue;
+    if(name==="parking" && rows.some(r=>r.due===undefined || (r.paid!==undefined && r.paid+r.due!==r.amount))) continue;
     if(name==="pending" && rows.some(r=>r.due!==r.amount || !r.expires)) continue;
     fresh.feeds[name]={rows,checked};
   }

@@ -47,6 +47,21 @@ export function pending(text:string) {
   };
 }
 
+export function parseParkingDetail(details: string) {
+  const s = normalize(details);
+  function pick(re: RegExp) {
+    return s.match(re)?.[1]?.trim();
+  }
+  return {
+    service: pick(/الخدمة\s*[:：]?\s*(.+?)(?=\s+وقت الدخول|$)/),
+    entryAt: pick(/وقت الدخول\s*[:：]?\s*(.+?)(?=\s+وقت الخروج|$)/),
+    exitAt: pick(/وقت الخروج\s*[:：]?\s*(.+?)(?=\s+رقم البطاقة|$)/),
+    cardNumber: pick(/رقم البطاقة\s*[:：]?\s*(\S+)/),
+    ref: pick(/رقم العملية\s*[:：]?\s*(\d+)/),
+    paidText: pick(/المبلغ المدفوع\s*[:：]?\s*([\d.,٫٬]+)/),
+  };
+}
+
 export function tableRow(headers:string[], values:string[], details:string, parking:boolean) {
   const cells=headers.map((name,i)=>({name:normalize(name),value:normalize(values[i]??"")}));
   function get(pattern:RegExp) {
@@ -54,12 +69,42 @@ export function tableRow(headers:string[], values:string[], details:string, park
     if(matches.length!==1 || !matches[0]?.value) throw Error("COLUMN_UNKNOWN");
     return matches[0].value;
   }
+  if (parking) {
+    const amountCell = cells.find(
+      (c) => /^المبلغ(?:\s*\(درهم\))?$/.test(c.name) && !/مستحق/.test(c.name),
+    );
+    const dueCell = cells.find((c) => /^المبلغ المستحق/.test(c.name));
+    if (!amountCell?.value || !dueCell?.value) throw Error("COLUMN_UNKNOWN");
+    const detail = parseParkingDetail(details);
+    const ref =
+      cells.find((c) => /^رقم العملية$/.test(c.name))?.value ?? detail.ref;
+    if (!ref) throw Error("NO_REFERENCE");
+    const amount = money(amountCell.value);
+    const due = money(dueCell.value);
+    let paid: number;
+    if (detail.paidText) paid = money(detail.paidText);
+    else if (due === 0) paid = amount;
+    else if (due === amount) paid = 0;
+    else throw Error("INCOMPLETE_PARKING_AMOUNTS");
+    return {
+      ref,
+      plate: get(/^اللوحة$/),
+      at: get(/^التاريخ$/),
+      duration: get(/^المدة$/),
+      place: `${get(/^الموقع$/)} · ${get(/^المنطقة$/)}`,
+      amount,
+      due,
+      paid,
+      ...(detail.service ? { service: detail.service } : {}),
+      ...(detail.entryAt ? { entryAt: detail.entryAt } : {}),
+      ...(detail.exitAt ? { exitAt: detail.exitAt } : {}),
+      ...(detail.cardNumber ? { cardNumber: detail.cardNumber } : {}),
+    };
+  }
   const ref = cells.find(c=>/^رقم (العملية|المخالفة|المعاملة|المرجع)$/.test(c.name))?.value ??
     normalize(details).match(/رقم (?:العملية|المخالفة|المعاملة|المرجع)\s*[:：]?\s*([A-Za-z0-9-]+)/)?.[1];
   if (!ref) throw Error("NO_REFERENCE");
   const base={ref,plate:get(/^(?:رقم )?اللوحة$/),at:get(/^التاريخ$|^تاريخ (المخالفة|المعاملة)$/),
     amount:money(get(/^(?:المبلغ|مبلغ المخالفة)(?:\s*\(درهم\))?$/))};
-  return parking ? {...base, place:get(/^الموقع$/)+" · "+get(/^المنطقة$/),
-    due:money(get(/^المبلغ المستحق/))} :
-    {...base, place:get(/^نوع المخالفة$|^الموقع$/),status:get(/^الحالة$|^حالة المخالفة$/)};
+  return {...base, place:get(/^نوع المخالفة$|^الموقع$/),status:get(/^الحالة$|^حالة المخالفة$/)};
 }

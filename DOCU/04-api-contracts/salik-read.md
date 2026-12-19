@@ -71,6 +71,13 @@ independent from TARS read grants, which never authorize Salik credentials.
   added together. The first accepted non-dry snapshot per feed seeds notification dedupe.
   Subsequent new pending tolls, outstanding parking and violations trigger one best-effort
   count summary through the existing notification service. Notification delivery is not retried.
+- **Parking rows** ( `/ar/account/trips#parking` ) use **رقم العملية** as the stable `ref`.
+  Main table fields: التاريخ، المدة، اللوحة، الموقع، المنطقة، المبلغ (total), المبلغ المستحق
+  (outstanding). Expanded detail fields: الخدمة، وقت الدخول، وقت الخروج، رقم البطاقة،
+  المبلغ المدفوع. All money is integer **fils** server-side; `paid + due` must equal `amount`.
+  Each sync replaces the parking feed for that company account. `salik_notice_keys` dedupes
+  notifications per `accountId` (company portal account) + `source` + `reference`, so payment-
+  status changes on the same operation reference do not create duplicate notice rows.
 - The legacy synthetic Salik enqueue is skipped while the independent read switch is on.
   TARS operations and the normal TARS read grant remain separate.
 
