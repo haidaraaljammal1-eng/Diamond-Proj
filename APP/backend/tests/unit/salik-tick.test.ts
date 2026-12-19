@@ -9,6 +9,7 @@ test("pollSalik forwards begin permit through finish acknowledgement", async () 
     companyId: 1,
     username: "u",
     password: "p",
+    tripRangeDays: 7 as const,
   };
   const observation = { balance: 100, pending: [] };
   async function fetchJson(path: string, init?: { method?: string; body?: string }) {
@@ -67,6 +68,7 @@ test("pollSalik marks session failure when browser read throws", async () => {
     companyId: 2,
     username: "u",
     password: "p",
+    tripRangeDays: 30 as const,
   };
   async function fetchJson(path: string, init?: { method?: string; body?: string }) {
     calls.push(path);

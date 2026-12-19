@@ -11,6 +11,7 @@ export type SalikSummary = {
   companyId: number;
   code: string;
   status: string;
+  attempted?: string | null;
   snapshot: { balance?: number; balanceAt?: string; feeds: Partial<Record<FeedName, Feed>> };
 };
 

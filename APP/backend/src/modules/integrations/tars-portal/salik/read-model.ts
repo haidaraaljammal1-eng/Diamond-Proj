@@ -12,7 +12,20 @@ export type Feed = { rows: RecordRow[]; checked: string; warning?: string };
 export type Snapshot = {
   balance?: number; balanceAt?: string;
   feeds: Partial<Record<Source, Feed>>;
+  /** Dubai calendar day (YYYY-MM-DD) when a 30-day trip reconciliation last succeeded. */
+  meta?: { tripsReconcileDay?: string };
 };
+export function dubaiDayKey(now = Date.now()) {
+  return new Date(now + 14_400_000).toISOString().slice(0, 10);
+}
+/** Initial backfill uses 30d; first slot each Dubai day reconciles 30d; otherwise 7d refresh. */
+export function resolveTripRangeDays(prior: Snapshot): 7 | 30 {
+  const trips = prior.feeds.trips;
+  if (!trips?.rows?.length) return 30;
+  const today = dubaiDayKey();
+  if (prior.meta?.tripsReconcileDay !== today) return 30;
+  return 7;
+}
 export function slot(now: number) {
   const hour = Math.floor(now / 3600000);
   return { hour, company: (hour + 4) % 2 === 0 ? "UNIQUE" : "ELITE" };
@@ -38,6 +51,7 @@ export function validateRows(rows: RecordRow[], expected?: number) {
 
 export function mergeRead(old: Snapshot, fresh: Snapshot) {
   const merged: Snapshot = { ...old, ...fresh, feeds: { ...old.feeds, ...fresh.feeds } };
+  if (old.meta || fresh.meta) merged.meta = { ...old.meta, ...fresh.meta };
   // The portal list may change after the download. Never replace a complete
   // report with a partial one or imply that disappeared pending items are paid.
   for (const source of sources) {

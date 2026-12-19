@@ -11,9 +11,22 @@ import {
   parseParkingDetail,
   parseTotalCount,
 } from "../../src/tars-worker/salik/parse";
-import { slot, mergeRead, validateRows } from "../../src/modules/integrations/tars-portal/salik/read-model";
+import {
+  dubaiDayKey,
+  mergeRead,
+  resolveTripRangeDays,
+  slot,
+  validateRows,
+} from "../../src/modules/integrations/tars-portal/salik/read-model";
 import { decodeTrips } from "../../src/modules/integrations/tars-portal/salik/export";
 
+test("trip range selects 30d backfill then daily reconcile then 7d refresh",()=>{
+  assert.equal(resolveTripRangeDays({feeds:{}}),30);
+  const snap={feeds:{trips:{rows:[{ref:"1",plate:"A",at:"t",place:"p",amount:1}],checked:"x"}},
+    meta:{tripsReconcileDay:dubaiDayKey()}};
+  assert.equal(resolveTripRangeDays(snap),7);
+  assert.equal(resolveTripRangeDays({...snap,meta:{tripsReconcileDay:"2000-01-01"}}),30);
+});
 test("Dubai company half-days alternate at the hour even through midnight",()=>{
   for(let h=0;h<24;h++) {
     const start=Date.UTC(2026,1,1,h-4);

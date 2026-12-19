@@ -206,6 +206,7 @@ export async function run(
         mode === "LIVE_READ_ONLY" &&
         data.poll === true &&
         status.browser === "OK" &&
+        status.job === "IDLE" &&
         !signal.aborted
       ) {
         try {

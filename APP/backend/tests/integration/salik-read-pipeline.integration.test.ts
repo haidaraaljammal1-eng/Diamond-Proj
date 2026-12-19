@@ -176,6 +176,7 @@ if (!RUN) {
         const permit = await salikPost("begin", { workerId });
         assert.equal(permit.statusCode, 200);
         assert.equal(permit.json().data.companyId, eliteId);
+        assert.equal(permit.json().data.tripRangeDays, 30);
         const busy = await salikPost("begin", { workerId });
         assert.equal(busy.statusCode, 200);
         assert.equal(busy.json().data, null);
@@ -244,7 +245,7 @@ if (!RUN) {
         const keysAfterFirst = await app.prisma.salikNoticeKey.count({
           where: { accountId: row.accountId },
         });
-        assert.equal(keysAfterFirst, 4);
+        assert.equal(keysAfterFirst, 6);
 
         const nextHour = salikWindow(tick + 7_200_000);
         t.mock.timers.setTime(nextHour);
@@ -262,7 +263,7 @@ if (!RUN) {
         const keysAfterSecond = await app.prisma.salikNoticeKey.count({
           where: { accountId: row.accountId },
         });
-        assert.equal(keysAfterSecond, 5);
+        assert.equal(keysAfterSecond, 8);
       } finally {
         t.mock.timers.reset();
       }

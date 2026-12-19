@@ -12,11 +12,19 @@ import {
 import { SALIK_DOM as dom } from "./selectors";
 import type { RecordRow } from "../../modules/integrations/tars-portal/salik/read-model";
 
-export type ReadPermit = { id: string; account: string; companyId: number; username: string; password: string };
+export type ReadPermit = {
+  id: string;
+  account: string;
+  companyId: number;
+  username: string;
+  password: string;
+  tripRangeDays: 7 | 30;
+};
 export type Observation = {
   balance?: number;
   file?: string;
   count?: number;
+  tripRangeDays?: 7 | 30;
   pending?: RecordRow[];
   parking?: RecordRow[];
   violations?: RecordRow[];
@@ -123,13 +131,14 @@ export async function readSalik(p: ReadPermit, signal: AbortSignal): Promise<Obs
   try {
     if (signal.aborted) throw Error("ABORTED");
     await authenticate(page, p);
-    const result: Observation = {};
+    const result: Observation = { tripRangeDays: p.tripRangeDays };
     result.balance = await readBalanceFils(page);
+    const range = p.tripRangeDays;
 
     for (const job of [
-      { key: "trips" as const, run: () => extractTollTrips(page, p.account, 7) },
+      { key: "trips" as const, run: () => extractTollTrips(page, p.account, range) },
       { key: "pending" as const, run: () => extractPendingTolls(page, p.account) },
-      { key: "parking" as const, run: () => extractParking(page, p.account, 7) },
+      { key: "parking" as const, run: () => extractParking(page, p.account, range) },
       { key: "violations" as const, run: () => extractViolations(page, p.account) },
     ]) {
       if (signal.aborted || page.isClosed()) throw Error("ABORTED");

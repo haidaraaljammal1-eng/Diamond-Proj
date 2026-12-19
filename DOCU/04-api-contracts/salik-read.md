@@ -18,50 +18,63 @@ Implementation lives in `APP/backend/src/tars-worker/salik/` (`selectors.ts`, `e
 
 Never hardcode dynamic login query strings; follow redirects. Website inactivity logout uses bounded re-login; `STAFF_NEEDED` on captcha/OTP. Account mismatch invalidates the batch.
 
-Scheduling (Dubai): UNIQUE even hours, ELITE odd; one company per two hours. Worker reads use **7-day** trip/parking windows per sync; server `prepare` enforces export span; initial backfill policy remains **30 days** when extended reads are enabled later. Pending: all outstanding. Violations: account-wide search without plate filters when implemented.
+## Trip windows (server-authoritative)
+
+`begin` returns `tripRangeDays` from `resolveTripRangeDays()` (`read-model.ts`):
+
+- **30 days** — empty trip snapshot (initial backfill) or first successful read each Dubai calendar day (`meta.tripsReconcileDay`).
+- **7 days** — incremental refresh after same-day reconciliation succeeded.
+
+Worker applies the same range to toll Excel export and parking filter. `finish` validates export span (6–7 or 29–31 days) and records `tripsReconcileDay` after a clean 30-day export.
+
+Pending tolls always load all outstanding rows (load-more bounded). Violations: account-wide search without plate filters; unverified layout → `UNVERIFIED`.
+
+Scheduling (Dubai): UNIQUE even hours, ELITE odd; one company per hour via `slot()` + grant code; `begin` minutes 0–55 UTC; stale `READING` reclaim; advisory lock `salik.read`. **No** backend cron — worker `pollSalik` on device health. **Missed hours** while worker offline are not replayed (documented gap).
+
+## Acceptance audit (code + tests, not live portal)
+
+| # | Requirement | Verdict | Evidence |
+|---|-------------|---------|----------|
+| 1 | Hourly UNIQUE/ELITE alternation, no concurrent accounts, stale reclaim | **PASS** | `read-model.slot`, `service.begin` slot/lease/advisory lock; integration isolation test; `salik-regression` reclaim |
+| 2 | 30d backfill / 7d refresh / daily 30d reconcile / all pending | **PASS** (post-audit) | `resolveTripRangeDays`, `begin.tripRangeDays`, `browser` range; `extractPendingTolls` load-all; integration `tripRangeDays===30` on empty DB |
+| 3 | Company isolation | **PASS** | `SALIK_READ_GRANTS`, `salikCompanies`, per-`companyId` browser context, `list()` RBAC, notice keys per `accountId` |
+| 4 | Parking completeness, payment rows, dedupe, load-more stop | **PARTIAL** | DOM extract + unit rows; load-more fixture test; live scale unverified |
+| 5 | Excel count mismatch, preserve snapshot | **PASS** | `prepare` warning + `mergeRead`; `salik-regression` 255/256 |
+| 6 | Notifications, Pushover, dedupe, deadlines | **PARTIAL** | `notificationService.send` + `salik_notice_keys` (+ `deadline:` refs); Pushover via shared provider only — **no** date-based “approaching deadline” math |
+| 7 | Staff UI ELITE/UNIQUE | **PARTIAL** | `SalikPanel` + synthetic fixture test; **no** Playwright screenshot of panel; mobile layout manual |
+| 8 | Session / wrong account / challenges | **PASS** (fixtures) | `browser-dom` mismatch + `STAFF_NEEDED` path; credentials in-memory only on worker |
+| 9 | Salik must not block TARS | **PASS** | `windows.ts` TARS `claim` only when `status.job==="IDLE"`; Salik after TARS same tick |
+| 10 | Read-only + UNVERIFIED violations | **PASS** | No pay/recharge selectors; `violationsUnverified` → `UNVERIFIED` feed |
+
+### Genuinely missing (not regressions)
+
+- Missed-slot catch-up after prolonged worker outage.
+- Calendar parsing for “recharge before” Pushover alerts (dedupe keys exist; no time-threshold filter).
+- Live violation row/export schema.
+- Dedicated Salik panel visual E2E snapshots.
 
 ## Apply and verify offline
 
-Use worktree branch `integration/salik-read-apply`. From `APP/backend`:
-
-- `npx prisma validate` and `npx prisma generate`
-- `npm run typecheck` and `npm run build`
-- Salik tests (no live portal; Playwright uses `PLAYWRIGHT_BROWSERS_PATH` → dev package `payload/browsers` when present):
+From `APP/backend` (clean tree without local `scripts/tmp-pdf-*.ts` WIP for `npm run build`):
 
 ```bash
 node --import tsx --test tests/unit/salik-monitor.test.ts tests/unit/salik-regression.test.ts tests/unit/salik-tick.test.ts tests/salik/scope.test.ts tests/salik/browser-dom.test.ts
+node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/integration/salik-read-pipeline.integration.test.ts  # RUN_INTEGRATION + haidara_test
+npm run test:uae-packaged  # DIAMOND_TEST_PAYLOAD → dev payload without acceptance-only
 ```
 
-- With `RUN_INTEGRATION=true`, `TEST_DATABASE_URL` on `127.0.0.1/haidara_test`, and `tests/helpers/integration-bootstrap.ts`:
+Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`.
 
-```bash
-node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/integration/salik-read-pipeline.integration.test.ts
-```
-
-- DEMO packaged smoke: `node uae/build.cjs <out> <NODE-LICENSE>` (no `--acceptance`), then `npm run test:uae-packaged` with `DIAMOND_TEST_PAYLOAD` → `payload/`.
-- Frontend: typecheck, lint, build (integrations Salik panel unchanged RBAC).
-
-**Test evidence (local, Dec 2026):** 25 Salik unit/scope/DOM tests pass with routed HTML fixtures (`tests/fixtures/salik-portal/`, `tests/salik/browser-dom.test.ts`) covering identity, mismatch, pending pairs + outstanding total, parking paid/unpaid fils, violations unverified. Integration pipeline tests pass on `haidara_test`. Packaged DEMO pass with `health().ok === 9` at `34f2a50`.
+Playwright DOM tests: `PLAYWRIGHT_BROWSERS_PATH=<dev-payload>/browsers`.
 
 ## Gates for a supervised pilot
 
-Unchanged: `SALIK_READ_ENABLED=false`, `LIVE_READ_ONLY` device, `salikCompanies` + `SALIK_READ_GRANTS`, office IP, encrypted portal credentials, no logging of secrets or bodies.
+Unchanged: `SALIK_READ_ENABLED=false`, `LIVE_READ_ONLY`, grants, office IP, encrypted credentials.
 
 ## Runtime
 
-- `POST /api/v1/tars-worker/salik/begin` minutes 0–55 UTC hour; `finish` decodes BIFF8 export via `scripts/salik-xls.py`, compares unique rows to `#total-items-count`, keeps prior snapshot on `COUNT_MISMATCH`.
-- `violationsUnverified` → snapshot feed warning `UNVERIFIED` (not zero proof).
-- Parking **رقم العملية** is stable `ref`; fils on server; `paid + due === amount`.
-- Staff UI: `GET /integrations/tars/salik` per ELITE/UNIQUE; notifications deduped via `salik_notice_keys`.
-
-## Live-validation gaps (pilot readiness)
-
-| Feature | Dev readiness | Live pilot |
-|---------|---------------|------------|
-| Auth + identity | PASS (fixtures + selectors) | PARTIAL — captcha/OTP, session timeout |
-| Toll trips + Excel | PASS (parser + count check) | PARTIAL — 255 vs 256 reconciliation on real export |
-| Pending tolls | PASS (fixtures) | PARTIAL — load-more at scale, intl plates |
-| Parking | PASS (fixtures, partial pay) | PARTIAL — load-more, filter permutations |
-| Violations | PARTIAL (unverified only) | FAIL — no observed row/export schema |
+- `finish` decodes BIFF8, compares rows to `#total-items-count`, `COUNT_MISMATCH` keeps prior trips via `mergeRead`.
+- Parking **رقم العملية** = `ref`; fils; `paid + due === amount`.
+- Staff: `GET /integrations/tars/salik`.
 
 Do not enable live Salik reads until portal owner authorizes the pilot and violations coverage is verified on office dry-run.

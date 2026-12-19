@@ -13,6 +13,7 @@ import {
   dashboardHtml,
   parkingHtml,
   pendingHtml,
+  pendingLoadMoreHtml,
   violationsUnverifiedHtml,
   wrongAccountHtml,
 } from "../fixtures/salik-portal/pages";
@@ -42,6 +43,14 @@ test("account mismatch fails before reads", async () => {
   await withPage(wrongAccountHtml(), "/ar/account/dashboard", async (page) => {
     await page.goto(portal + "/ar/account/dashboard", { waitUntil: "domcontentloaded" });
     await assert.rejects(() => readAccountIdentity(page, "1234567"), /ACCOUNT_MISMATCH/);
+  });
+});
+
+test("pending load-more terminates after new rows appear", async () => {
+  await withPage(pendingLoadMoreHtml("1234567"), "/ar/account/trips#pending", async (page) => {
+    const rows = await extractPendingTolls(page, "1234567");
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map((r) => r.ref).sort(), ["111", "222"]);
   });
 });
 

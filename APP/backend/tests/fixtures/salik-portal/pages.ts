@@ -20,7 +20,7 @@ export function pendingHtml(account: string) {
   return `<!DOCTYPE html><html lang="ar"><body dir="rtl">
 ${topBar(account)}
 <div id="pendingtrips-container">
-  <div class="total-amount">${amountTotal("12.60")}</div>
+  <div class="total-amount">12.60 درهم</div>
   <table class="trips-table-static"><tbody>
   ${card("111", "6.30")}
   ${card("222", "6.30")}
@@ -29,8 +29,28 @@ ${topBar(account)}
 </div></body></html>`;
 }
 
-function amountTotal(text: string) {
-  return `${text} درهم`;
+export function pendingLoadMoreHtml(account: string) {
+  const extra = `
+<tr class="open"><td><span class="plate-number">AB</span><span class="plate-emirate">0123</span></td>
+<td>بيانات اللوحة AB 0123 دبي تاريخ الرحلة ١٩ ديسمبر ٢٠٢٦ وقت الرحلة 04:17:30 ص بوابة العبور جسر</td></tr>
+<tr class="table-drop"><td colspan="4">رقم العملية 222 إعادة التعبئة قبل 29 ديسمبر 2026 11:59:59 ص المبلغ الإجمالي 6.30</td></tr>`;
+  return `<!DOCTYPE html><html lang="ar"><body dir="rtl">
+${topBar(account)}
+<div id="pendingtrips-container">
+  <div class="total-amount">12.60 درهم</div>
+  <table class="trips-table-static"><tbody>
+  <tr class="open"><td><span class="plate-number">AB</span><span class="plate-emirate">0123</span></td>
+  <td>بيانات اللوحة AB 0123 دبي تاريخ الرحلة ١٩ ديسمبر ٢٠٢٦ وقت الرحلة 04:17:30 ص بوابة العبور جسر</td></tr>
+  <tr class="table-drop"><td colspan="4">رقم العملية 111 إعادة التعبئة قبل 29 ديسمبر 2026 11:59:59 ص المبلغ الإجمالي 6.30</td></tr>
+  </tbody></table>
+  <button type="button" id="pendingTripsLoadMore">المزيد</button>
+</div>
+<script>
+document.getElementById('pendingTripsLoadMore').onclick=function(){
+  document.querySelector('#pendingtrips-container tbody').insertAdjacentHTML('beforeend', ${JSON.stringify(extra)});
+  this.style.display='none';
+};
+</script></body></html>`;
 }
 
 export function parkingHtml(account: string) {
