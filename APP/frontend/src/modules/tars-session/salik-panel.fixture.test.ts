@@ -98,6 +98,7 @@ export const salikPanelFixture: SalikSummary[] = [
           ],
         },
         trips: { checked: "2026-12-19T11:00:00.000Z", warning: "COUNT_MISMATCH", rows: [] },
+        violations: { checked: "2026-12-19T11:00:00.000Z", warning: "UNVERIFIED", rows: [] },
       },
     },
   },
