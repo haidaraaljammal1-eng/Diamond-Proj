@@ -1,46 +1,48 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Card } from "@/shared/components/ui/card";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import { EmptyState } from "@/shared/components/ui/empty-state";
-import { StatCard } from "@/shared/components/ui/stat-card";
+import { Checkbox } from "@/shared/components/ui/checkbox";
+import { Select } from "@/shared/components/ui/select";
+import { DateRangePicker } from "@/shared/components/ui/date-range-picker";
+import type { DateRangePickerLabels } from "@/shared/components/ui/date-range-picker";
+import { DataSearch } from "@/shared/components/data-search";
 import { useSalik } from "../hooks/use-salik";
-import type { FeedName, SalikRecord, SalikSummary } from "../api/salik.api";
+import type { FeedName, SalikRecord } from "../api/salik.api";
+import {
+  COLUMN_KEYS,
+  PAGE_SIZES,
+  feedIsVerified,
+  filterRows,
+  outstandingOf,
+  pageSlice,
+  sortRows,
+  sumOutstanding,
+  uniquePlates,
+  type ColumnKey,
+  type PageSize,
+  type PayFilter,
+  type SortDir,
+  type SortKey,
+} from "../salik-panel-query";
+import {
+  DEFAULT_PREFS,
+  readSalikPrefs,
+  writeSalikPrefs,
+  type SalikPresentationPrefs,
+} from "../salik-panel-prefs";
 import styles from "./salik-panel.module.css";
 
 const feeds: FeedName[] = ["pending", "parking", "violations", "trips"];
-const size = 25;
-
-const parkingColumns = [
-  "plate",
-  "when",
-  "duration",
-  "place",
-  "service",
-  "entry",
-  "exit",
-  "card",
-  "amount",
-  "paid",
-  "due",
-  "ref",
-] as const;
-
-const defaultColumns = ["plate", "when", "place", "amount", "due", "detail", "ref"] as const;
-
-type ColumnKey = (typeof parkingColumns)[number] | (typeof defaultColumns)[number];
-
-function outstanding(row: SalikRecord) {
-  return row.due ?? row.amount;
-}
 
 function deadlineSoon(expires: string | undefined, now: number) {
   if (!expires) return false;
   const iso = Date.parse(expires);
   if (Number.isFinite(iso)) return iso - now <= 48 * 3_600_000 && iso > now;
-  return /ديسمبر|January|December|2026/.test(expires);
+  return false;
 }
 
 function statusVariant(status: string): "success" | "warning" | "danger" | "neutral" {
@@ -50,7 +52,7 @@ function statusVariant(status: string): "success" | "warning" | "danger" | "neut
   return "neutral";
 }
 
-function feedCountLabel(feed: SalikSummary["snapshot"]["feeds"][FeedName] | undefined) {
+function feedCountLabel(feed: { warning?: string; rows: SalikRecord[] } | undefined) {
   if (!feed) return "—";
   if (feed.warning === "UNVERIFIED") return "—";
   if (feed.warning === "COUNT_MISMATCH" && feed.rows.length === 0) return "—";
@@ -77,11 +79,7 @@ function cellValue(
     case "duration":
       return row.duration ?? "—";
     case "place":
-      return (
-        <span className={styles.place}>
-          {`${row.place} ${row.direction ?? ""}`.trim()}
-        </span>
-      );
+      return <span className={styles.place}>{`${row.place} ${row.direction ?? ""}`.trim()}</span>;
     case "service":
       return row.service ?? "—";
     case "entry":
@@ -102,11 +100,7 @@ function cellValue(
       return row.paid === undefined ? (
         "—"
       ) : (
-        <span
-          className={`${styles.nowrap} ${
-            row.paid > 0 && outstanding(row) === 0 ? styles.amountPaid : ""
-          }`}
-        >
+        <span className={`${styles.nowrap} ${row.paid > 0 && outstandingOf(row) === 0 ? styles.amountPaid : ""}`}>
           {format.format(row.paid / 100)}
         </span>
       );
@@ -121,11 +115,7 @@ function cellValue(
     case "detail": {
       const text = row.expires ?? row.status ?? "—";
       return (
-        <span
-          className={`${styles.nowrap} ${
-            deadlineSoon(row.expires, now) ? styles.deadlineSoon : ""
-          }`}
-        >
+        <span className={`${styles.nowrap} ${deadlineSoon(row.expires, now) ? styles.deadlineSoon : ""}`}>
           {row.expires ? date(row.expires) : text}
         </span>
       );
@@ -143,12 +133,43 @@ function cellValue(
 
 export function SalikPanel() {
   const t = useTranslations("SalikMonitor");
+  const tDateRange = useTranslations("DateRangePicker");
   const locale = useLocale();
   const { rows, failed, loading } = useSalik();
   const [company, choose] = useState<number>();
   const [source, open] = useState<FeedName>("pending");
   const [page, changePage] = useState(0);
+  const [search, setSearch] = useState("");
+  const [pay, setPay] = useState<PayFilter>("all");
+  const [vehicle, setVehicle] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [prefs, setPrefs] = useState<SalikPresentationPrefs>(DEFAULT_PREFS);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string>();
+  const columnsRef = useRef<HTMLDivElement>(null);
   const current = rows.find((row) => row.companyId === company) ?? rows[0];
+
+  useEffect(() => {
+    setPrefs(readSalikPrefs());
+  }, []);
+
+  useEffect(() => {
+    if (!columnsOpen) return;
+    function onPointer(event: MouseEvent) {
+      if (!columnsRef.current?.contains(event.target as Node)) setColumnsOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setColumnsOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [columnsOpen]);
+
   const format = useMemo(
     () => new Intl.NumberFormat(locale, { style: "currency", currency: "AED" }),
     [locale],
@@ -173,6 +194,22 @@ export function SalikPanel() {
       }),
     [locale],
   );
+  const syncDay = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeZone: "Asia/Dubai",
+      }),
+    [locale],
+  );
+  const syncClock = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        timeStyle: "short",
+        timeZone: "Asia/Dubai",
+      }),
+    [locale],
+  );
   const formatIso = (value: string, formatter: Intl.DateTimeFormat) =>
     /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value))
       ? formatter.format(new Date(value))
@@ -180,6 +217,34 @@ export function SalikPanel() {
   const date = (value: string) => formatIso(value, dubai);
   const tableDate = (value: string) => formatIso(value, tableDubai);
   const now = Date.now();
+
+  const dateRangeLabels: DateRangePickerLabels = {
+    fieldLabel: tDateRange("fieldLabel"),
+    placeholder: tDateRange("placeholder"),
+    apply: tDateRange("apply"),
+    clear: tDateRange("clear"),
+    daysSelected: (count) => tDateRange("daysSelected", { count }),
+    previousMonth: tDateRange("previousMonth"),
+    nextMonth: tDateRange("nextMonth"),
+    presets: {
+      today: tDateRange("presets.today"),
+      last7: tDateRange("presets.last7"),
+      last30: tDateRange("presets.last30"),
+      thisMonth: tDateRange("presets.thisMonth"),
+      lastMonth: tDateRange("presets.lastMonth"),
+      custom: tDateRange("presets.custom"),
+    },
+  };
+
+  function persist(next: SalikPresentationPrefs) {
+    setPrefs(next);
+    writeSalikPrefs(next);
+  }
+
+  function resetBrowse() {
+    changePage(0);
+    setExpanded(undefined);
+  }
 
   if (loading && rows.length === 0 && !failed) {
     return (
@@ -211,18 +276,26 @@ export function SalikPanel() {
 
   const { feeds: data, balance, balanceAt } = current.snapshot;
   const feed = data[source];
-  const pages = Math.max(1, Math.ceil((feed?.rows.length ?? 0) / size));
-  const index = Math.min(page, pages - 1);
   const status = current.status;
-  const columns = source === "parking" ? parkingColumns : defaultColumns;
+  const columns = prefs.columns[source];
   const feedTimes = Object.values(data)
     .map((item) => item?.checked)
     .filter((value): value is string => Boolean(value));
   const lastSync = balanceAt ?? feedTimes.sort().at(-1);
-  const hasSnapshot = Boolean(
-    balance !== undefined || Object.values(data).some((item) => item && (item.rows.length || item.warning)),
-  );
-  const visibleRows = feed?.rows.slice(index * size, (index + 1) * size) ?? [];
+  const pendingFeed = data.pending;
+  const pendingVerified = feedIsVerified(pendingFeed);
+  const accountOutstanding = pendingVerified ? sumOutstanding(pendingFeed?.rows ?? []) : undefined;
+  const filtered = feed
+    ? sortRows(
+        filterRows(feed.rows, { search, pay, vehicle, from, to }),
+        prefs.sortKey,
+        prefs.sortDir,
+      )
+    : [];
+  const paged = pageSlice(filtered, page, prefs.pageSize);
+  const filtersActive = Boolean(search || pay !== "all" || vehicle || from || to);
+  const filteredOutstanding = feedIsVerified(feed) ? sumOutstanding(filtered) : undefined;
+  const plates = uniquePlates(feed?.rows ?? []);
 
   return (
     <Card className={styles.panel} data-testid="salik-panel">
@@ -244,11 +317,15 @@ export function SalikPanel() {
               }`}
               onClick={() => {
                 choose(item.companyId);
-                changePage(0);
+                setSearch("");
+                setPay("all");
+                setVehicle("");
+                setFrom("");
+                setTo("");
+                resetBrowse();
               }}
             >
               <span className={styles.companyCode}>{item.code}</span>
-              <span className={styles.companyHint}>{t(`companyHint.${item.code}`)}</span>
             </button>
           ))}
         </div>
@@ -260,43 +337,38 @@ export function SalikPanel() {
         </p>
       ) : null}
 
-      <div className={styles.summary}>
-        <div className={styles.summaryCard}>
-          <StatCard
-            label={t("balance")}
-            value={balance === undefined ? "—" : format.format(balance / 100)}
-            note={t("balanceNote")}
-          />
+      <div className={styles.overview}>
+        <div>
+          <p className={styles.metricLabel}>{t("balance")}</p>
+          <p className={styles.metricValue}>{balance === undefined ? "—" : format.format(balance / 100)}</p>
         </div>
-        <div className={styles.summaryCard}>
-          <StatCard
-            compact
-            label={t("lastSync")}
-            value={lastSync ? date(lastSync) : "—"}
-            note={t("dubaiTime")}
-          />
+        <div>
+          <p className={styles.metricLabel}>{t("lastSync")}</p>
+          <p className={styles.metricValueSm}>{lastSync ? formatIso(lastSync, syncDay) : "—"}</p>
+          <p className={styles.metricNote}>
+            {lastSync ? `${formatIso(lastSync, syncClock)} · ${t("dubaiTime")}` : t("dubaiTime")}
+          </p>
         </div>
-        <div className={styles.summaryCard}>
-          <StatCard
-            compact
-            label={t("statusLabel")}
-            value={
-              <span className={styles.statusRow} data-testid="salik-state">
-                <Badge variant={statusVariant(status)}>{t("state." + status)}</Badge>
-              </span>
-            }
-            note={hasSnapshot ? t("snapshotKept") : t("noSnapshot")}
-          />
+        <div>
+          <p className={styles.metricLabel}>{t("statusLabel")}</p>
+          <p className={styles.statusRow} data-testid="salik-state">
+            <Badge variant={statusVariant(status)}>{t("stateShort." + status)}</Badge>
+          </p>
+        </div>
+        <div>
+          <p className={styles.metricLabel}>{t("pendingOutstanding")}</p>
+          <p className={`${styles.metricValueSm} ${accountOutstanding ? styles.amountDue : ""}`}>
+            {accountOutstanding === undefined ? "—" : format.format(accountOutstanding / 100)}
+          </p>
         </div>
       </div>
-      {status === "STALE" ? (
-        <p className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-stale">
-          {t("staleKeep")}
-        </p>
-      ) : null}
-      {status === "FAILED" || status === "DRY_FAILED" ? (
-        <p className={`${styles.banner} ${styles.bannerDanger}`} data-testid="salik-failed">
-          {t("failedKeep")}
+
+      {status === "STALE" || status === "FAILED" || status === "DRY_FAILED" ? (
+        <p
+          className={`${styles.banner} ${status === "STALE" ? styles.bannerWarn : styles.bannerDanger}`}
+          data-testid={status === "STALE" ? "salik-stale" : "salik-failed"}
+        >
+          {status === "STALE" ? t("staleKeep") : t("failedKeep")}
         </p>
       ) : null}
 
@@ -311,7 +383,12 @@ export function SalikPanel() {
             className={`${styles.feedTab} ${source === name ? styles.feedTabActive : ""}`}
             onClick={() => {
               open(name);
-              changePage(0);
+              setSearch("");
+              setPay("all");
+              setVehicle("");
+              setFrom("");
+              setTo("");
+              resetBrowse();
             }}
           >
             <span className={styles.feedLabel}>{t(name)}</span>
@@ -326,11 +403,6 @@ export function SalikPanel() {
         </div>
       ) : (
         <>
-          {feed.checked !== lastSync ? (
-            <p className={styles.companyHint} data-testid="salik-feed-checked">
-              {t("sectionChecked")} {date(feed.checked)}
-            </p>
-          ) : null}
           {feed.warning === "UNVERIFIED" && (
             <p role="status" data-testid="salik-unverified" className={`${styles.banner} ${styles.bannerWarn}`}>
               {t("unverified")}
@@ -351,135 +423,436 @@ export function SalikPanel() {
             </div>
           ) : feed.rows.length > 0 ? (
             <>
-              <div className={styles.tableWrap} data-testid="salik-table">
-                <table className={`${styles.table} ${source === "parking" ? styles.tableParking : ""}`}>
-                  <thead>
-                    <tr>
-                      {columns.map((key) => (
-                        <th key={key}>{t(key)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleRows.map((row) => (
-                      <tr key={row.ref}>
-                        {columns.map((key) => (
-                          <td key={key}>{cellValue(key, row, format, tableDate, now)}</td>
+              <div className={styles.toolbar}>
+                <div className={styles.search}>
+                  <DataSearch
+                    appliedValue={search}
+                    onSearch={(value) => {
+                      setSearch(value);
+                      resetBrowse();
+                    }}
+                    onClear={() => {
+                      setSearch("");
+                      resetBrowse();
+                    }}
+                    placeholder={t("searchPlaceholder")}
+                    inputLabel={t("searchLabel")}
+                    searchButtonLabel={t("searchAction")}
+                    clearButtonLabel={t("searchClear")}
+                    inputTestId="salik-search"
+                  />
+                </div>
+                <details className={styles.filters}>
+                  <summary>{t("filters")}</summary>
+                  <div className={styles.filterGrid}>
+                    <Select
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t("payFilter")}
+                      value={pay}
+                      onChange={(value) => {
+                        setPay(value as PayFilter);
+                        resetBrowse();
+                      }}
+                      options={[
+                        { value: "all", label: t("payAll") },
+                        { value: "paid", label: t("payPaid") },
+                        { value: "unpaid", label: t("payUnpaid") },
+                        { value: "outstanding", label: t("payOutstanding") },
+                      ]}
+                    />
+                    <Select
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t("vehicleFilter")}
+                      value={vehicle || "all"}
+                      onChange={(value) => {
+                        setVehicle(value === "all" ? "" : value);
+                        resetBrowse();
+                      }}
+                      options={[
+                        { value: "all", label: t("vehicleAll") },
+                        ...plates.map((plate) => ({ value: plate, label: plate })),
+                      ]}
+                    />
+                    <Select
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t("sortBy")}
+                      value={`${prefs.sortKey}:${prefs.sortDir}`}
+                      onChange={(value) => {
+                        const [sortKey, sortDir] = value.split(":") as [SortKey, SortDir];
+                        persist({ ...prefs, sortKey, sortDir });
+                        resetBrowse();
+                      }}
+                      options={[
+                        { value: "when:desc", label: t("sortNewest") },
+                        { value: "when:asc", label: t("sortOldest") },
+                        { value: "due:desc", label: t("sortDue") },
+                        { value: "amount:desc", label: t("sortAmount") },
+                        { value: "plate:asc", label: t("sortPlate") },
+                      ]}
+                    />
+                    <DateRangePicker
+                      value={{ from, to }}
+                      locale={locale}
+                      labels={dateRangeLabels}
+                      onApply={(range) => {
+                        setFrom(range.from);
+                        setTo(range.to);
+                        resetBrowse();
+                      }}
+                      onClear={() => {
+                        setFrom("");
+                        setTo("");
+                        resetBrowse();
+                      }}
+                    />
+                  </div>
+                </details>
+                <div className={styles.toolbarMeta}>
+                  <label className={styles.pageSize}>
+                    <span>{t("rowsPerPage")}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={PAGE_SIZES.length - 1}
+                      step={1}
+                      value={PAGE_SIZES.indexOf(prefs.pageSize)}
+                      data-testid="salik-page-size"
+                      aria-label={t("rowsPerPage")}
+                      onChange={(event) => {
+                        const pageSize = PAGE_SIZES[Number(event.target.value)] as PageSize;
+                        persist({ ...prefs, pageSize });
+                        resetBrowse();
+                      }}
+                    />
+                    <bdi>{prefs.pageSize}</bdi>
+                  </label>
+                  <div className={styles.columns} ref={columnsRef}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="salik-columns"
+                      onClick={() => setColumnsOpen((openColumns) => !openColumns)}
+                    >
+                      {t("columns")}
+                    </Button>
+                    {columnsOpen ? (
+                      <div className={styles.columnMenu} data-testid="salik-column-menu">
+                        {COLUMN_KEYS.filter((key) =>
+                          source === "parking"
+                            ? true
+                            : !["duration", "service", "entry", "exit", "card", "paid"].includes(key),
+                        ).map((key) => (
+                          <label key={key} className={styles.columnOption}>
+                            <Checkbox
+                              checked={columns.includes(key)}
+                              disabled={key === "plate"}
+                              onChange={() => {
+                                const next = columns.includes(key)
+                                  ? columns.filter((item) => item !== key)
+                                  : [...columns, key];
+                                persist({
+                                  ...prefs,
+                                  columns: { ...prefs.columns, [source]: next },
+                                });
+                              }}
+                            />
+                            {t(key)}
+                          </label>
                         ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className={styles.cards}>
-                {visibleRows.map((row) => (
-                  <article key={row.ref} className={styles.txn} data-testid="salik-txn-card">
-                    <div className={styles.txnTop}>
-                      <span className={styles.txnPlate}>
-                        {row.emirate ? `${row.emirate} ` : null}
-                        <bdi dir="ltr">{row.plate}</bdi>
-                      </span>
-                      <span className={outstanding(row) > 0 ? styles.amountDue : styles.amountPaid}>
-                        {format.format(outstanding(row) / 100)}
-                      </span>
-                    </div>
-                    <p className={styles.txnMeta}>
-                      {date(row.at)} · {row.place}
-                    </p>
-                    <div className={styles.txnAmounts}>
-                      <span>
-                        {t("amount")} {format.format(row.amount / 100)}
-                      </span>
-                      {row.paid !== undefined ? (
-                        <span>
-                          {t("paid")} {format.format(row.paid / 100)}
-                        </span>
-                      ) : null}
-                      {row.due !== undefined ? (
-                        <span className={row.due > 0 ? styles.amountDue : styles.amountPaid}>
-                          {t("due")} {format.format(row.due / 100)}
-                        </span>
-                      ) : null}
-                    </div>
-                    {row.expires ? (
-                      <p
-                        className={
-                          deadlineSoon(row.expires, now) ? styles.deadlineSoon : styles.txnMeta
-                        }
-                      >
-                        {t("detail")}: {date(row.expires)}
-                      </p>
+                      </div>
                     ) : null}
-                    <details className={styles.details}>
-                      <summary>{t("moreDetails")}</summary>
-                      <dl className={styles.detailGrid}>
-                        <div>
-                          <dt>{t("ref")}</dt>
-                          <dd>
-                            <bdi dir="ltr">{row.ref}</bdi>
-                          </dd>
-                        </div>
-                        {source === "parking" ? (
-                          <>
-                            <div>
-                              <dt>{t("duration")}</dt>
-                              <dd>{row.duration ?? "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>{t("service")}</dt>
-                              <dd>{row.service ?? "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>{t("entry")}</dt>
-                              <dd>{row.entryAt ? date(row.entryAt) : "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>{t("exit")}</dt>
-                              <dd>{row.exitAt ? date(row.exitAt) : "—"}</dd>
-                            </div>
-                            <div>
-                              <dt>{t("card")}</dt>
-                              <dd>{row.cardNumber ? <bdi dir="ltr">{row.cardNumber}</bdi> : "—"}</dd>
-                            </div>
-                          </>
-                        ) : (
-                          <div>
-                            <dt>{t("detail")}</dt>
-                            <dd>{row.status ?? row.expires ?? "—"}</dd>
-                          </div>
-                        )}
-                      </dl>
-                    </details>
-                  </article>
-                ))}
+                  </div>
+                </div>
               </div>
+
+              <div className={styles.totals} data-testid="salik-totals">
+                <span>
+                  {filtersActive ? t("filteredOutstanding") : t("accountOutstanding")}{" "}
+                  <strong className={filteredOutstanding ? styles.amountDue : undefined}>
+                    {filteredOutstanding === undefined ? "—" : format.format(filteredOutstanding / 100)}
+                  </strong>
+                </span>
+                {filtersActive ? (
+                  <span>
+                    {t("accountOutstanding")}{" "}
+                    <strong>
+                      {feedIsVerified(feed) ? format.format(sumOutstanding(feed.rows) / 100) : "—"}
+                    </strong>
+                  </span>
+                ) : null}
+                {!feedIsVerified(feed) ? <span>{t("totalsIncomplete")}</span> : null}
+              </div>
+
+              {filtered.length === 0 ? (
+                <div data-testid="salik-filter-empty">
+                  <EmptyState title={t("filterEmptyTitle")} description={t("filterEmptyBody")} variant="inline" />
+                </div>
+              ) : (
+                <>
+                  <div className={styles.tableWrap} data-testid="salik-table">
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th className={styles.expandCol} />
+                          {columns.map((key) => (
+                            <th key={key}>
+                              {["when", "amount", "due", "plate", "ref"].includes(key) ? (
+                                <button
+                                  type="button"
+                                  className={styles.sortBtn}
+                                  onClick={() => {
+                                    const sortKey = key as SortKey;
+                                    persist({
+                                      ...prefs,
+                                      sortKey,
+                                      sortDir:
+                                        prefs.sortKey === sortKey && prefs.sortDir === "desc" ? "asc" : "desc",
+                                    });
+                                    resetBrowse();
+                                  }}
+                                >
+                                  {t(key)}
+                                </button>
+                              ) : (
+                                t(key)
+                              )}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paged.rows.map((row) => (
+                          <FragmentRow
+                            key={row.ref}
+                            row={row}
+                            columns={columns}
+                            expanded={expanded === row.ref}
+                            onToggle={() => setExpanded(expanded === row.ref ? undefined : row.ref)}
+                            format={format}
+                            date={tableDate}
+                            now={now}
+                            t={t}
+                            source={source}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className={styles.cards}>
+                    {paged.rows.map((row) => (
+                      <article key={row.ref} className={styles.txn} data-testid="salik-txn-card">
+                        <div className={styles.txnTop}>
+                          <span className={styles.txnPlate}>
+                            {row.emirate ? `${row.emirate} ` : null}
+                            <bdi dir="ltr">{row.plate}</bdi>
+                          </span>
+                          <span className={outstandingOf(row) > 0 ? styles.amountDue : styles.amountPaid}>
+                            {format.format(outstandingOf(row) / 100)}
+                          </span>
+                        </div>
+                        <p className={styles.txnMeta}>
+                          {tableDate(row.at)} · {row.place}
+                        </p>
+                        {row.paid !== undefined ? (
+                          <div className={styles.txnAmounts}>
+                            <span>
+                              {t("amount")} {format.format(row.amount / 100)}
+                            </span>
+                            <span>
+                              {t("paid")} {format.format(row.paid / 100)}
+                            </span>
+                            {row.due !== undefined ? (
+                              <span className={row.due > 0 ? styles.amountDue : styles.amountPaid}>
+                                {t("due")} {format.format(row.due / 100)}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {row.expires ? (
+                          <p className={deadlineSoon(row.expires, now) ? styles.deadlineSoon : styles.txnMeta}>
+                            {t("detail")}: {tableDate(row.expires)}
+                          </p>
+                        ) : null}
+                        <details className={styles.details}>
+                          <summary>{t("moreDetails")}</summary>
+                          <dl className={styles.detailGrid}>
+                            <div>
+                              <dt>{t("ref")}</dt>
+                              <dd>
+                                <bdi dir="ltr">{row.ref}</bdi>
+                              </dd>
+                            </div>
+                            {source === "parking" ? (
+                              <>
+                                <div>
+                                  <dt>{t("duration")}</dt>
+                                  <dd>{row.duration ?? "—"}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("service")}</dt>
+                                  <dd>{row.service ?? "—"}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("entry")}</dt>
+                                  <dd>{row.entryAt ? date(row.entryAt) : "—"}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("exit")}</dt>
+                                  <dd>{row.exitAt ? date(row.exitAt) : "—"}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("card")}</dt>
+                                  <dd>{row.cardNumber ? <bdi dir="ltr">{row.cardNumber}</bdi> : "—"}</dd>
+                                </div>
+                              </>
+                            ) : (
+                              <div>
+                                <dt>{t("detail")}</dt>
+                                <dd>{row.status ?? row.expires ?? "—"}</dd>
+                              </div>
+                            )}
+                          </dl>
+                        </details>
+                      </article>
+                    ))}
+                  </div>
+                  <div className={styles.pager} data-testid="salik-pager">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="salik-prev"
+                      disabled={!paged.index}
+                      onClick={() => changePage(paged.index - 1)}
+                    >
+                      {t("previous")}
+                    </Button>
+                    <span data-testid="salik-range">
+                      {t("range", {
+                        from: filtered.length ? paged.start + 1 : 0,
+                        to: paged.end,
+                        total: filtered.length,
+                      })}
+                    </span>
+                    <div className={styles.pageNums}>
+                      {Array.from({ length: paged.pages }, (_, i) => i)
+                        .filter(
+                          (i) =>
+                            i === 0 ||
+                            i === paged.pages - 1 ||
+                            Math.abs(i - paged.index) <= 1,
+                        )
+                        .map((i, idx, list) => (
+                          <span key={i}>
+                            {idx > 0 && list[idx - 1] !== i - 1 ? "…" : null}
+                            <button
+                              type="button"
+                              className={`${styles.pageBtn} ${i === paged.index ? styles.pageBtnActive : ""}`}
+                              onClick={() => changePage(i)}
+                            >
+                              {i + 1}
+                            </button>
+                          </span>
+                        ))}
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="salik-next"
+                      disabled={paged.index + 1 === paged.pages}
+                      onClick={() => changePage(paged.index + 1)}
+                    >
+                      {t("next")}
+                    </Button>
+                  </div>
+                </>
+              )}
             </>
-          ) : null}
-          {pages > 1 && feed.rows.length > 0 ? (
-            <div className={styles.pager}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!index}
-                onClick={() => changePage(index - 1)}
-              >
-                {t("previous")}
-              </Button>
-              <span>
-                {index + 1} / {pages}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={index + 1 === pages}
-                onClick={() => changePage(index + 1)}
-              >
-                {t("next")}
-              </Button>
-            </div>
           ) : null}
         </>
       )}
     </Card>
+  );
+}
+
+function FragmentRow({
+  row,
+  columns,
+  expanded,
+  onToggle,
+  format,
+  date,
+  now,
+  t,
+  source,
+}: {
+  row: SalikRecord;
+  columns: ColumnKey[];
+  expanded: boolean;
+  onToggle: () => void;
+  format: Intl.NumberFormat;
+  date: (value: string) => string;
+  now: number;
+  t: ReturnType<typeof useTranslations>;
+  source: FeedName;
+}) {
+  return (
+    <>
+      <tr className={styles.dataRow} data-testid="salik-row">
+        <td className={styles.expandCol}>
+          <button type="button" className={styles.expandBtn} onClick={onToggle} aria-expanded={expanded}>
+            {expanded ? "▾" : "▸"}
+          </button>
+        </td>
+        {columns.map((key) => (
+          <td key={key}>{cellValue(key, row, format, date, now)}</td>
+        ))}
+      </tr>
+      {expanded ? (
+        <tr className={styles.detailRow} data-testid="salik-row-details">
+          <td colSpan={columns.length + 1}>
+            <dl className={styles.detailGrid}>
+              <div>
+                <dt>{t("ref")}</dt>
+                <dd>
+                  <bdi dir="ltr">{row.ref}</bdi>
+                </dd>
+              </div>
+              {source === "parking" ? (
+                <>
+                  <div>
+                    <dt>{t("duration")}</dt>
+                    <dd>{row.duration ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("service")}</dt>
+                    <dd>{row.service ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("entry")}</dt>
+                    <dd>{row.entryAt ? date(row.entryAt) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("exit")}</dt>
+                    <dd>{row.exitAt ? date(row.exitAt) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("card")}</dt>
+                    <dd>{row.cardNumber ? <bdi dir="ltr">{row.cardNumber}</bdi> : "—"}</dd>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <dt>{t("detail")}</dt>
+                  <dd>{row.status ?? (row.expires ? date(row.expires) : "—")}</dd>
+                </div>
+              )}
+            </dl>
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }

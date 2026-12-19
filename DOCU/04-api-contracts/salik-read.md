@@ -76,10 +76,10 @@ node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/i
 npm run test:uae-packaged  # DIAMOND_TEST_PAYLOAD → dev payload without acceptance-only
 ```
 
-Staff panel: ELITE/UNIQUE segmented tabs, balance / last successful Dubai sync / read status, feed tabs with counts (`—` for `UNVERIFIED` or empty `COUNT_MISMATCH`). Desktop tables from 1024px; transaction cards below 1024px with expandable parking details. Stale/failed reads keep the last valid snapshot.
+Staff panel: equal ELITE/UNIQUE segmented switch; compact balance, last successful Dubai sync, read status and pending outstanding. Feed tabs show counts (`—` for `UNVERIFIED` or empty `COUNT_MISMATCH`). Cached search (plate / reference / location), payment / vehicle / date filters, sort, column visibility and 5/10/20/50 paging operate only on the loaded snapshot — they never trigger a Salik portal read. Default page size is 10. Desktop tables from 1024px; transaction cards below 1024px with expandable details. Parking duration is shown as the captured source value. Filtered outstanding is labelled separately from account outstanding; unverified feeds never show a fabricated total. Presentation preferences persist in `diamond.salik.presentation.v1`. Stale/failed reads keep the last valid snapshot.
 
-Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`, then with backend `:3002` + frontend `:3100` and an isolated seeded login:  
-`npx playwright test e2e/salik-monitor.visual.spec.ts --project salik-visual-desktop` (snapshots under `e2e/salik-monitor.visual.spec.ts-snapshots/`). Layout review covers 360 / 390 / 768 / 1366 / 1920.
+Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts src/modules/tars-session/salik-panel-query.test.ts`, `npm run build`, then with backend `:3002` + frontend `:3100` and an isolated seeded login:  
+`npx playwright test e2e/salik-monitor.visual.spec.ts --project salik-visual-desktop` (snapshots under `e2e/salik-monitor.visual.spec.ts-snapshots/`). Layout review covers 360 / 390 / 768 / 1024 / 1366 / 1920.
 
 Acceptance worker (one step, fresh out dir, worksheet `init` via `evidence.cjs` — do not reuse staged payload):
 

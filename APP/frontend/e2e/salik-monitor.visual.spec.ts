@@ -9,7 +9,7 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
 const storageStatePath = path.join(process.cwd(), "e2e/.auth/salik-monitor.json");
 
 const feeds = ["pending", "parking", "violations", "trips"] as const;
-const reviewWidths = [360, 390, 768, 1366, 1920] as const;
+const reviewWidths = [360, 390, 768, 1024, 1366, 1920] as const;
 
 async function login(page: Page, locale: "ar" | "en") {
   await page.goto(`/${locale}/login`);
@@ -70,6 +70,12 @@ test.beforeAll(async ({ browser }) => {
   await login(page, "en");
   await context.storageState({ path: storageStatePath });
   await context.close();
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.removeItem("diamond.salik.presentation.v1");
+  });
 });
 
 test.describe("Salik monitor visual", () => {
@@ -139,10 +145,66 @@ test.describe("Salik monitor visual", () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       expect(overflow).toBeFalsy();
       if (width < 1024) {
-        await expect(page.getByTestId("salik-txn-card").first()).toBeVisible();
+        await expect(page.getByTestId("salik-txn-card")).toHaveCount(10);
       } else {
         await expect(page.getByTestId("salik-table")).toBeVisible();
+        await expect(page.getByTestId("salik-row")).toHaveCount(10);
       }
+      await expect(page.getByTestId("salik-range")).toContainText(/1.?10/);
     });
   }
+
+  test("cached search filter pagination and company isolation", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openSalikFeed(page, "en", "ELITE", "pending");
+    await expect(page.getByTestId("salik-range")).toContainText("256");
+    await page.getByTestId("salik-search").fill("E-P1255");
+    await page.getByTestId("data-search-submit").click();
+    await expect(page.getByTestId("salik-row")).toHaveCount(1);
+    await page.getByTestId("salik-row").first().getByRole("button").click();
+    await expect(page.getByTestId("salik-row-details")).toContainText("E-P1255");
+    await page.getByTestId("data-search-clear").click();
+    await expect(page.getByTestId("salik-row")).toHaveCount(10);
+    await page.getByTestId("salik-next").click();
+    await expect(page.getByTestId("salik-range")).toContainText(/11.?20/);
+    await page.getByTestId("salik-company-UNIQUE").click();
+    await page.getByTestId("salik-feed-pending").click();
+    await page.getByTestId("salik-row").first().getByRole("button").click();
+    await expect(page.getByTestId("salik-row-details")).toContainText("U-P");
+    await expect(page.getByTestId("salik-table")).not.toContainText("E-P");
+    await expect(page.getByTestId("salik-range")).toContainText("18");
+  });
+
+  test("page size slider column toggle and expandable details", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openSalikFeed(page, "en", "ELITE", "parking");
+    await page.getByTestId("salik-page-size").fill("0");
+    await expect(page.getByTestId("salik-row")).toHaveCount(5);
+    await page.getByTestId("salik-columns").click();
+    await expect(page.getByTestId("salik-column-menu")).toBeVisible();
+    await page.getByTestId("salik-row").first().getByRole("button").click();
+    await expect(page.getByTestId("salik-row-details")).toBeVisible();
+    await expect(page.getByTestId("salik-row-details")).toContainText(/duration|Duration|المدة/i);
+  });
+
+  test("pagination keeps every cached pending record reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await openSalikFeed(page, "en", "ELITE", "pending");
+    await expect(page.getByTestId("salik-txn-card")).toHaveCount(10);
+    await expect(page.getByTestId("salik-range")).toContainText("256");
+    for (let step = 0; step < 25; step += 1) {
+      await page.getByTestId("salik-next").click();
+    }
+    await expect(page.getByTestId("salik-range")).toContainText(/251.?256/);
+    await expect(page.getByTestId("salik-txn-card")).toHaveCount(6);
+    await page.getByTestId("salik-txn-card").last().locator("summary").click();
+    await expect(page.getByTestId("salik-txn-card").last()).toContainText("E-P1000");
+    await page.getByTestId("salik-company-UNIQUE").click();
+    await page.getByTestId("salik-feed-pending").click();
+    await expect(page.getByTestId("salik-range")).toContainText("18");
+    await page.getByTestId("salik-next").click();
+    await expect(page.getByTestId("salik-txn-card")).toHaveCount(8);
+    await page.getByTestId("salik-txn-card").last().locator("summary").click();
+    await expect(page.getByTestId("salik-panel")).not.toContainText("E-P");
+  });
 });
