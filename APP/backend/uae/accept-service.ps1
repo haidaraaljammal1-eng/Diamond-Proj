@@ -43,7 +43,7 @@ try{
  $pg='C:\Program Files\PostgreSQL\12\bin';$env:NODE_ENV='test';$env:DATABASE_URL='postgresql://postgres@127.0.0.1:56944/haidara_test';$env:TEST_DATABASE_URL=$env:DATABASE_URL;$env:RUN_INTEGRATION='true';$env:SCHEDULER_ENABLED='false';$env:TARS_PORTAL_ENABLED='true';$env:TARS_PORTAL_DRY_RUN_DEFAULT='false';foreach($k in 'TARS_SECRET_KEY','JWT_ACCESS_SECRET','JWT_REFRESH_SECRET','COOKIE_SECRET','TWO_FACTOR_ENCRYPTION_KEY'){[Environment]::SetEnvironmentVariable($k,[guid]::NewGuid().ToString())};
  $env:FILE_STORAGE_DIR=Join-Path $env:TEMP ('uae-acceptance-'+[guid]::NewGuid())
  $env:DIAMOND_TEST_SCM='true'
- node --import tsx --test tests/uae-packaged.test.ts
+ node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/uae-packaged.test.ts
  if($LASTEXITCODE){throw 'Service test failed'}
  Assert-WorkerAcl "$data\config.json" $false
  if((Get-Service DiamondUAEWorker).Status -ne 'Stopped'){throw 'Service did not stop'}

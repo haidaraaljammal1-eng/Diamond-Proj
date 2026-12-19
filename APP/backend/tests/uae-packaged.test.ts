@@ -27,12 +27,21 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
   assert.equal(process.env.RUN_INTEGRATION, "true");
   assert.equal(new URL(process.env.DATABASE_URL!).hostname, "127.0.0.1");
   assert.equal(new URL(process.env.DATABASE_URL!).pathname, "/haidara_test");
+  assert.ok(
+    env.TARS_SECRET_KEY.trim().length >= 32,
+    "preload tests/helpers/integration-bootstrap.ts (or set TARS_SECRET_KEY ≥32 chars before Node starts)",
+  );
   delete process.env.TARS_LEGACY_FIXTURES;
   process.env.TARS_UAE_SYNTHETIC = "true";
   const root = path.resolve(
     process.env.DIAMOND_TEST_PAYLOAD ?? "../../../Diamond-UAE-Worker-1.0.0-rc.5/payload",
   );
   const scm = process.env.DIAMOND_TEST_SCM === "true";
+  if (!scm && existsSync(path.join(root, "acceptance-only"))) {
+    assert.fail(
+      `console-demo packaged test cannot use acceptance-only payload (${root}); use a dev extraction without acceptance-only (default rc.5 payload) or DIAMOND_TEST_SCM=true after Install.ps1`,
+    );
+  }
   const home = scm
     ? path.join(process.env.ProgramData!, "DiamondUAEWorker")
     : mkdtempSync(path.join(tmpdir(), "Diamond test "));
