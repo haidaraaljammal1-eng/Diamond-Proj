@@ -1,5 +1,6 @@
 "use client";
 
+import { SalikPanel } from "./salik-panel";
 import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useTarsSessionBanner } from "../hooks/use-tars-session";
 import { useState } from "react";
@@ -27,6 +28,7 @@ export function TarsIntegrationsScreen() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{t("page.title")}</h1>
+      <SalikPanel />
       {sessions
         .filter((s) => s !== actionable && !!s.challengeId && s.sessionStatus === "WAITING_OTP")
         .map((s) => (

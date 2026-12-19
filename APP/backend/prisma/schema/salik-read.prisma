@@ -1,0 +1,25 @@
+// Latest successfully observed feed per portal account. No billing side effects.
+model SalikAccountRead {
+  accountId String @id
+  account TarsPortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  grantKey String
+  dryRun Boolean @default(true)
+  slot Int
+  runId String @unique
+  worker String
+  expiresAt DateTime
+  status String
+  snapshot Json
+  seen SalikNoticeKey[]
+  updatedAt DateTime @updatedAt
+  @@map("salik_account_reads")
+}
+
+model SalikNoticeKey {
+  accountId String
+  read SalikAccountRead @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  source String
+  reference String
+  @@id([accountId, source, reference])
+  @@map("salik_notice_keys")
+}

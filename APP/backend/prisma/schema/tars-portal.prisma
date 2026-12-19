@@ -64,6 +64,7 @@ model TarsUaeAcceptanceGrant {
 }
 
 model TarsPortalAccount {
+  salikRead             SalikAccountRead?
   id                    String                  @id @default(uuid())
   companyId             Int
   company               OperatingCompany        @relation(fields: [companyId], references: [id], onDelete: Restrict)

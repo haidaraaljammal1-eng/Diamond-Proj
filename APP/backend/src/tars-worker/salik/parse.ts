@@ -1,0 +1,65 @@
+export const portal = "https://customers.salik.ae";
+export const login = "https://id.salik.ae";
+export function approved(url:string) {
+  try {
+    const u = new URL(url);
+    return !u.username && !u.password && [portal,login,"https://www.salik.ae"].includes(u.origin);
+  } catch { return false; }
+}
+export function normalize(text:string) {
+  return text.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632))
+    .replace(/[\u200e\u200f\u061c]/g,"").replace(/\s+/g," ").trim();
+}
+export function money(text:string) {
+  const s = normalize(text).replace(/درهم|AED/gi,"").trim().replace(/٫/g,".").replace(/٬/g,",");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(s)) throw Error("BAD_MONEY");
+  const [whole,fraction=""] = s.replace(/,/g,"").split(".");
+  const result = Number(whole)*100+Number(fraction.padEnd(2,"0"));
+  if(!Number.isSafeInteger(result)) throw Error("BAD_MONEY");
+  return result;
+}
+export function correctAccount(text:string, expected:string) {
+  const ids = [...normalize(text).matchAll(/رقم الحساب\s*[:：]?\s*(\d+)/g)].map(m=>m[1]);
+  return ids.length > 0 && ids.every(id=>id===expected);
+}
+export function pageCount(text:string) {
+  const count = normalize(text).match(/العدد الإجمالي\s*[:：]?\s*([0-9,]+)/);
+  if (!count) throw Error("NO_COUNT");
+  return Number(count[1]!.replace(/,/g,""));
+}
+export function pending(text:string) {
+  const s = normalize(text);
+  function field(re:RegExp) {
+    const match=s.match(re)?.[1];
+    if (!match) throw Error("INCOMPLETE_CARD");
+    return match.trim();
+  }
+  const amount=money(field(/المبلغ الإجمالي\s*(?:\([^)]*\))?\s*[:：]?\s*([\d.,٫٬]+)/));
+  return {
+    ref:field(/رقم العملية\s*[:：]?\s*(\d+)/),
+    plate:field(/بيانات اللوحة\s*[:：]?\s*([A-Za-z]{1,4}\s*\d+)/),
+    emirate:field(/بيانات اللوحة\s*[:：]?\s*[A-Za-z]{1,4}\s*\d+\s+([^،, ]+)/),
+    at:field(/تاريخ الرحلة\s*[:：]?\s*(\d{1,2}\s*[^\d ]+\s*\d{4})/)+" "+
+       field(/وقت الرحلة\s*[:：]?\s*(\d{1,2}:\d\d:\d\d\s*[صم])/),
+    place:field(/بوابة العبور\s*[:：]?\s*(.+?)(?= رقم العملية| إعادة التعبئة| المبلغ الإجمالي| رسوم التعرفة| بيانات اللوحة| وقت الرحلة| تاريخ الرحلة|$)/),
+    expires:field(/إعادة التعبئة قبل\s*[:：]?\s*(\d{1,2}\s*[^\d ]+\s*\d{4}\s*\d{1,2}:\d\d:\d\d\s*[صم])/),
+    amount, due:amount
+  };
+}
+
+export function tableRow(headers:string[], values:string[], details:string, parking:boolean) {
+  const cells=headers.map((name,i)=>({name:normalize(name),value:normalize(values[i]??"")}));
+  function get(pattern:RegExp) {
+    const matches=cells.filter(c=>pattern.test(c.name));
+    if(matches.length!==1 || !matches[0]?.value) throw Error("COLUMN_UNKNOWN");
+    return matches[0].value;
+  }
+  const ref = cells.find(c=>/^رقم (العملية|المخالفة|المعاملة|المرجع)$/.test(c.name))?.value ??
+    normalize(details).match(/رقم (?:العملية|المخالفة|المعاملة|المرجع)\s*[:：]?\s*([A-Za-z0-9-]+)/)?.[1];
+  if (!ref) throw Error("NO_REFERENCE");
+  const base={ref,plate:get(/^(?:رقم )?اللوحة$/),at:get(/^التاريخ$|^تاريخ (المخالفة|المعاملة)$/),
+    amount:money(get(/^(?:المبلغ|مبلغ المخالفة)(?:\s*\(درهم\))?$/))};
+  return parking ? {...base, place:get(/^الموقع$/)+" · "+get(/^المنطقة$/),
+    due:money(get(/^المبلغ المستحق/))} :
+    {...base, place:get(/^نوع المخالفة$|^الموقع$/),status:get(/^الحالة$|^حالة المخالفة$/)};
+}

@@ -1,0 +1,47 @@
+// This module is shared by the staff projection and importer. All money is integer fils.
+export const sources = ["trips", "pending", "parking", "violations"] as const;
+export type Source = typeof sources[number];
+export type RecordRow = {
+  ref: string; plate: string; at: string; place: string; amount: number;
+  due?: number; expires?: string; posted?: string; direction?: string;
+  emirate?: string; category?: string; country?: string; tax?: number; net?: number;
+  status?: string;
+};
+export type Feed = { rows: RecordRow[]; checked: string; warning?: string };
+export type Snapshot = {
+  balance?: number; balanceAt?: string;
+  feeds: Partial<Record<Source, Feed>>;
+};
+export function slot(now: number) {
+  const hour = Math.floor(now / 3600000);
+  return { hour, company: (hour + 4) % 2 === 0 ? "UNIQUE" : "ELITE" };
+}
+
+export function validateRows(rows: RecordRow[], expected?: number) {
+  if (expected !== undefined && rows.length !== expected) throw Error("COUNT_MISMATCH");
+  const refs = new Set<string>();
+  for (const row of rows) {
+    if (!row.ref.trim() || refs.has(row.ref)) throw Error("DUPLICATE_REFERENCE");
+    refs.add(row.ref);
+    if (!row.plate.trim() || !row.at.trim() || !Number.isSafeInteger(row.amount) || row.amount < 0 ||
+        (row.due !== undefined && (!Number.isSafeInteger(row.due) || row.due < 0))) {
+      throw Error("INVALID_ROW");
+    }
+  }
+}
+
+export function mergeRead(old: Snapshot, fresh: Snapshot) {
+  const merged: Snapshot = { ...old, ...fresh, feeds: { ...old.feeds, ...fresh.feeds } };
+  // The portal list may change after the download. Never replace a complete
+  // report with a partial one or imply that disappeared pending items are paid.
+  for (const source of sources) {
+    const current=fresh.feeds[source];
+    if (!current) continue;
+    validateRows(current.rows);
+    const previous=old.feeds[source];
+    if (previous && current.warning) {
+      merged.feeds[source]={...previous,warning:current.warning};
+    }
+  }
+  return merged;
+}

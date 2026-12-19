@@ -84,7 +84,13 @@ export async function searchAgreementsOnPage(input: {
     const rowText =
       (await row.count()) > 0
         ? await row.innerText()
-        : await link.evaluate((el) => el.closest("tr")?.innerText ?? el.parentElement?.innerText ?? "");
+        : await link.evaluate((el) => {
+            type Node = { innerText?: string; textContent?: string | null;
+              closest?: (selector: string) => Node | null; parentElement?: Node | null };
+            const node = el as Node;
+            const text = (n: Node) => n.innerText ?? n.textContent ?? "";
+            return node.closest?.("tr") ? text(node.closest("tr")!) : node.parentElement ? text(node.parentElement) : "";
+          });
     if (!rowText.includes(input.agreement)) continue;
 
     const active = contractStatusFromRowText(rowText);

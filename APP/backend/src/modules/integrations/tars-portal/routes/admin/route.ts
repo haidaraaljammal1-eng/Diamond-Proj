@@ -1,3 +1,4 @@
+import * as salik from "../../salik/service";
 import { createReadStream, existsSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -25,6 +26,15 @@ export default async function tarsPortalAdminRoutes(fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   const svc = createTarsPortalAdminService(fastify);
   const finesSvc = createTarsPortalFinesAdminService(fastify);
+
+  app.get("/salik",{
+    schema:{summary:"Latest Salik snapshots for assigned operating companies",
+      operationId:"listSalikReads",tags:T,permissions:[PERMISSIONS.TARS_OPERATE,PERMISSIONS.TARS_MANAGE],
+      response:{200:dataResponse(z.array(salik.dashboard)),...commonErrorResponses}}
+  },async(req,reply)=>{
+    reply.header("Cache-Control","no-store");
+    return {data:await salik.list(fastify,req)};
+  });
 
   const TarsFinesStatusRowSchema = z.object({
     companyId: z.number().int(),

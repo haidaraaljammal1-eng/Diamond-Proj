@@ -75,9 +75,10 @@ export function createTarsPortalFinesAdminService(app: FastifyInstance) {
       rangeFrom: range.from.toISOString(),
       rangeTo: range.to.toISOString(),
     };
-    await enqueue.enqueuePull(companyId, "PULL_SALIK", payload, `MANUAL:SALIK:${companyId}:${bucket}`);
+    const independent = process.env.SALIK_READ_ENABLED==="true";
+    if (!independent) await enqueue.enqueuePull(companyId, "PULL_SALIK", payload, `MANUAL:SALIK:${companyId}:${bucket}`);
     await enqueue.enqueuePull(companyId, "PULL_FINES", payload, `MANUAL:FINES:${companyId}:${bucket}`);
-    return { enqueued: 2 };
+    return { enqueued: independent?1:2 };
   }
 
   return { listStatus, triggerSync };

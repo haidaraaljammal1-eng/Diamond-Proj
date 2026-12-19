@@ -10,6 +10,8 @@ import {
 
 const READ_KINDS = new Set(["LOGIN", "EGRESS_CHECK", "LOOKUP_AGREEMENT"]);
 
+export { pollSalik } from "./salik/tick";
+export { shutdownSalik } from "./salik/browser";
 export { createWorkerRunner, shutdownBrowserContexts };
 
 export function lookupBound(): boolean {

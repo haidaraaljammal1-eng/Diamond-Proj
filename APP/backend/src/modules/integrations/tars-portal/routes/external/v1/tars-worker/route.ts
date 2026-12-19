@@ -1,3 +1,4 @@
+import * as salik from "../../../../salik/service";
 import { observeWorker } from "src/modules/integrations/tars-portal/worker-presence";
 import { jobDocument } from "../../../../job-document";
 import { slots } from "../../../../../tars/portal-document";
@@ -68,6 +69,13 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       !request.routeOptions.url?.endsWith("/device-health")
     )
       return;
+    // SALIK owns its own narrowly scoped, expiring read permissions. Neither path
+    // can call TARS claim, session, evidence or contract endpoints with this grant.
+    const path = request.routeOptions.url;
+    if(path?.endsWith("/salik/begin") || path?.endsWith("/salik/finish")) {
+      if(!salik.readGrant(request)) throw AppError.forbidden();
+      return;
+    }
     await authorizeDevice(fastify, request);
   });
 
@@ -80,7 +88,7 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         body: report,
         response: {
           200: dataResponse(
-            z.object({ accepted: z.boolean(), poll: z.boolean(), company: z.number() }),
+            z.object({ accepted: z.boolean(), poll: z.boolean(), company: z.number(), salik: z.boolean().optional() }),
           ),
           ...commonErrorResponses,
         },
@@ -95,9 +103,33 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         entityType: "device",
         metadata: { ...request.body, companyId: d.company },
       });
-      return { data: { accepted: true, poll, company: d.company } };
+      return { data: { accepted: true, poll, company: d.company,
+        ...(salik.readGrant(request)?{salik:true}:{}) } };
     },
   );
+
+  app.post("/salik/begin", {
+    schema: { tags:T, summary:"Acquire the due Salik read lease",operationId:"beginSalikRead",
+      apiScopes:["tars.worker"],body:salik.owner,
+      response:{200:dataResponse(salik.permit.nullable()),...commonErrorResponses} }
+  },async (req,reply)=>{
+    requireIdempotencyKey(req);
+    reply.header("Cache-Control","no-store");
+    const data=await salik.begin(fastify,req,req.body.workerId);
+    if(data) req.setAudit({action:"salik.read.begin",entityType:"device",metadata:{companyId:data.companyId}});
+    return {data};
+  });
+  app.post("/salik/finish", {
+    bodyLimit: 9*1024*1024,
+    schema:{tags:T,summary:"Record the leased Salik read",operationId:"finishSalikRead",
+      apiScopes:["tars.worker"],body:salik.result,
+      response:{200:dataResponse(z.object({status:z.string()})),...commonErrorResponses}}
+  },async req=>{
+    requireIdempotencyKey(req);
+    const status=await salik.finish(fastify,req,req.body);
+    req.setAudit({action:"salik.read.finish",entityType:"device",metadata:{status}});
+    return {data:{status}};
+  });
 
   app.post(
     "/claim",

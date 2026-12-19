@@ -163,6 +163,8 @@ export async function run(
       await save();
     }
   }
+  let nextSalik = 0;
+  signal.addEventListener("abort",()=>void office?.shutdownSalik(),{once:true});
   let failures = 0,
     checked = 0;
   signal.addEventListener("abort", () => void synthetic?.shutdownBrowserContexts(), { once: true });
@@ -191,7 +193,7 @@ export async function run(
     });
     const data = (
       result.body as {
-        data?: { accepted: boolean; poll: boolean; company: number };
+        data?: { accepted: boolean; poll: boolean; salik?: boolean; company: number };
       } | null
     )?.data;
     if (result.ok && data?.accepted === true) {
@@ -237,7 +239,21 @@ export async function run(
         } catch {
           status.error = "READ_INTERRUPTED";
           status.browser = "PENDING";
+        } finally {
+          bindHttpJob();
+          status.job = "IDLE";
         }
+      }
+      if (office && mode==="LIVE_READ_ONLY" && data.salik && status.browser==="OK" &&
+          !signal.aborted && Date.now()>=nextSalik && status.job==="IDLE") {
+        nextSalik=Date.now()+60_000;
+        bindHttpJob();
+        status.job="SALIK_READ";
+        try {
+          await office.pollSalik(workerId,signal);
+          if(status.error==="SALIK_READ_FAILED") status.error="";
+        } catch { status.error="SALIK_READ_FAILED"; }
+        finally { status.job="IDLE"; }
       }
       if (
         synthetic &&
@@ -268,5 +284,6 @@ export async function run(
       { signal },
     ).catch(() => {});
   }
+  await office?.shutdownSalik();
   await synthetic?.shutdownBrowserContexts();
 }

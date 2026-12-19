@@ -26,7 +26,7 @@ CMD ["node", "scripts/fresh-database-baseline.mjs"]
 FROM node:22.21.0-bookworm-slim AS runner
 WORKDIR /app
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends gosu openssl ca-certificates libssl3 \
+  && apt-get install -y --no-install-recommends gosu openssl ca-certificates libssl3 python3-xlrd \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/uploads \
   && chown node:node /app/uploads
@@ -38,6 +38,7 @@ COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/scripts/fresh-staging-smoke.mjs ./scripts/fresh-staging-smoke.mjs
 COPY --from=build /app/scripts/fresh-database-baseline-lib.cjs ./scripts/fresh-database-baseline-lib.cjs
+COPY --from=build /app/scripts/salik-xls.py ./scripts/salik-xls.py
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
   && chmod 755 /usr/local/bin/docker-entrypoint.sh \

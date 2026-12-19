@@ -31,6 +31,39 @@
     "roles": "Roles & permissions",
     "tarsPortal": "TARS portal"
   },
+  "SalikMonitor": {
+    "title": "Salik",
+    "balance": "Balance",
+    "pending": "Pending tolls",
+    "parking": "Parking",
+    "violations": "Violations",
+    "trips": "Toll history",
+    "checked": "Last read in Dubai time",
+    "amount": "Amount",
+    "due": "Due",
+    "detail": "Top-up deadline or status",
+    "plate": "Plate",
+    "place": "Location",
+    "when": "Date",
+    "ref": "Reference",
+    "error": "Unable to load Salik data",
+    "unverified": "This section has not been verified yet",
+    "mismatch": "The portal and export counts differ. Check coverage.",
+    "empty": "No entries in the latest read",
+    "previous": "Previous",
+    "next": "Next",
+    "state": {
+      "STALE": "Data is stale. Check the office worker.",
+      "NEVER": "Awaiting first sync",
+      "READING": "Syncing",
+      "OK": "Read complete",
+      "PARTIAL": "Partial read. Check each section’s timestamp",
+      "FAILED": "Sync failed. Data may be stale",
+      "DRY_OK": "Dry run succeeded",
+      "DRY_PARTIAL": "Partial dry run",
+      "DRY_FAILED": "Dry run failed"
+    }
+  },
   "TarsSession": {
     "loading": "Loading portal sessions…",
     "error": {

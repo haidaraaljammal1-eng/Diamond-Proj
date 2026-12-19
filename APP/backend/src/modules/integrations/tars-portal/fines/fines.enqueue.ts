@@ -43,6 +43,7 @@ export function createTarsFinesEnqueueService(app: FastifyInstance) {
       { kind: "PULL_SALIK" as const, syncKind: "SALIK" as const },
       { kind: "PULL_FINES" as const, syncKind: "FINES" as const },
     ]) {
+      if (spec.kind==="PULL_SALIK" && process.env.SALIK_READ_ENABLED==="true") continue;
       const state = await prisma.tarsFineSyncState.findUnique({
         where: { companyId_kind: { companyId, kind: spec.syncKind } },
       });

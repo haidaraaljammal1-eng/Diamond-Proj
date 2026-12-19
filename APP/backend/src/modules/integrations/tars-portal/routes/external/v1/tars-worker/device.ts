@@ -18,6 +18,8 @@ const binding = z
     prefix: z.string().min(5),
     device: z.string().uuid(),
     company: z.number().int().positive(),
+    // Explicit secondary scope for Salik only. Never widens the device's TARS company.
+    salikCompanies: z.array(z.number().int().positive()).max(2).optional(),
     mode,
   })
   .strict();
