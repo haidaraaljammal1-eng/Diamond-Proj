@@ -205,7 +205,10 @@ test("packaged host to Fastify, Postgres and fixed synthetic portal", async () =
     const fines = await run("PULL_FINES");
     assert.ok(Number(fines.created ?? 0) + Number(fines.duplicated ?? 0) > 0);
     await run("UPDATE_RENTAL", "TARS", true);
-    await sleep(750);
+    const uncertainDeadline = Date.now() + 8_000;
+    while (Date.now() < uncertainDeadline && health().uncertain !== 1) {
+      await sleep(250);
+    }
     assert.equal(health().uncertain, 1);
     assert.equal(health().ok, 10);
     assert.ok(!readFileSync(file, "utf8").includes(key));
