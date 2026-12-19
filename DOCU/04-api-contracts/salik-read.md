@@ -22,12 +22,17 @@ For local backend development, Python 3.10+ and xlrd 2.x must be available to py
 - npx prisma generate
 - npm run typecheck
 - npm run build
-- node --import tsx --test tests/unit/salik-monitor.test.ts tests/salik/scope.test.ts
+- node --import tsx --test tests/unit/salik-monitor.test.ts tests/unit/salik-regression.test.ts tests/unit/salik-tick.test.ts tests/salik/scope.test.ts
+- With `RUN_INTEGRATION=true`, `TEST_DATABASE_URL` on `127.0.0.1/haidara_test`, and `tests/helpers/integration-bootstrap.ts` preloaded, run `node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/integration/salik-read-pipeline.integration.test.ts` for `begin` / `finish` and synthetic observation fixtures (no live portal).
 - With SALIK_TEST_ACCOUNT set locally, node --import tsx tests/salik/check-export.ts <private-local-XLS>
 - Run backend targeted lint, TARS regression suites, isolated PostgreSQL migration and grant tests.
 - Run frontend typecheck, lint, build and an AR/EN permissions and company-switch test.
-- Build the Windows acceptance package with the existing project procedure. Check the package
-  includes the new browser module. Verify TARS-only permissions still reject Salik reads.
+- Build a **development** worker package from current `APP/backend` HEAD with
+  `node uae/build.cjs <fresh-out> <NODE-LICENSE>` (no `--acceptance`). DEMO console tests
+  (`npm run test:uae-packaged` with `DIAMOND_TEST_PAYLOAD` pointing at `payload/`) require a
+  build **without** `acceptance-only`. Acceptance packages reject DEMO loopback config by design.
+- Confirm `payload/engine.cjs` includes `pollSalik` / `readSalik`. Verify TARS-only permissions
+  still reject Salik reads.
 
 ## Gates for a supervised pilot
 
@@ -57,8 +62,10 @@ independent from TARS read grants, which never authorize Salik credentials.
 ## Runtime
 
 - A worker health response advertises the capability only for an active grant. One lease per
-  Dubai hour is issued via POST /api/v1/tars-worker/salik/begin. UNIQUE gets even hours,
-  ELITE odd. An unavailable company never transfers its slot. A failed slot waits for the next turn.
+  UTC hour is issued via POST /api/v1/tars-worker/salik/begin during minutes 0–55 of that hour
+  (the service rejects attempts in the final four minutes). UNIQUE gets even hours, ELITE odd.
+  An unavailable company never transfers its slot. A completed slot waits for the next hour;
+  a stale `READING` lease may be reclaimed in the same hour.
 - POST /api/v1/tars-worker/salik/finish verifies the same worker, account and lease. The
   server checks the export account, totals, dates and references. All amounts are integer fils.
   Dry runs store status only. Live reads update a bounded latest snapshot per source. Old
