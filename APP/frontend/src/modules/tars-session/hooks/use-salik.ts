@@ -4,11 +4,27 @@ import { createStore, useStore } from "zustand";
 import { fetchSalik, type SalikSummary } from "../api/salik.api";
 
 function sessionStore() {
-  return createStore<{ rows: SalikSummary[]; failed: boolean; load: () => Promise<void> }>((set) => ({
-    rows: [], failed: false,
+  return createStore<{
+    rows: SalikSummary[];
+    failed: boolean;
+    loading: boolean;
+    load: () => Promise<void>;
+  }>((set, get) => ({
+    rows: [],
+    failed: false,
+    loading: true,
     async load() {
-      try { set({rows: await fetchSalik(), failed:false}); }
-      catch { set({rows:[], failed:true}); }
+      const hadRows = get().rows.length > 0;
+      if (!hadRows) set({ loading: true });
+      try {
+        set({ rows: await fetchSalik(), failed: false, loading: false });
+      } catch {
+        set({
+          rows: hadRows ? get().rows : [],
+          failed: true,
+          loading: false,
+        });
+      }
     },
   }));
 }
@@ -24,7 +40,10 @@ export function useSalik() {
       if (!stopped) timer = setTimeout(reload, 60000);
     }
     void reload();
-    return () => { stopped = true; clearTimeout(timer); };
-  },[store]);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [store]);
   return state;
 }

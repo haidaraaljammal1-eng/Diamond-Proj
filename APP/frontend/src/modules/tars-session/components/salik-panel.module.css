@@ -1,0 +1,373 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.titleBlock {
+  min-width: 0;
+}
+
+.kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--diamond-muted);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: var(--diamond-champagne);
+}
+
+.companyTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: min(100%, 360px);
+}
+
+.companyTab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid rgba(133, 100, 45, 0.18);
+  border-radius: 9px;
+  background: rgba(201, 161, 92, 0.09);
+  color: var(--diamond-gold-hi);
+  font-family: var(--diamond-font-body);
+  cursor: pointer;
+  text-align: start;
+}
+
+.companyTab:hover {
+  background: rgba(201, 161, 92, 0.18);
+  border-color: rgba(201, 161, 92, 0.38);
+}
+
+.companyTab:focus-visible {
+  outline: 2px solid var(--diamond-gold-lo);
+  outline-offset: 2px;
+}
+
+.companyTabActive {
+  border-color: rgba(201, 161, 92, 0.55);
+  background: linear-gradient(180deg, #fffdf8, #f4e6c8);
+  box-shadow: 0 2px 8px rgba(122, 96, 48, 0.14);
+}
+
+.companyCode {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.companyHint {
+  font-size: 11px;
+  color: var(--diamond-muted);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.summaryCard {
+  min-width: 0;
+  display: flex;
+}
+
+.summaryCard > * {
+  flex: 1;
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.bannerWarn {
+  color: var(--diamond-warn);
+  background: rgba(178, 122, 23, 0.1);
+  border: 1px solid rgba(178, 122, 23, 0.28);
+}
+
+.bannerDanger {
+  color: var(--diamond-danger);
+  background: rgba(194, 69, 60, 0.1);
+  border: 1px solid rgba(194, 69, 60, 0.28);
+}
+
+.feedTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.feedTab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px solid rgba(133, 100, 45, 0.18);
+  border-radius: 9px;
+  background: rgba(201, 161, 92, 0.09);
+  color: var(--diamond-gold-hi);
+  font-family: var(--diamond-font-body);
+  cursor: pointer;
+  text-align: start;
+}
+
+.feedTab:hover {
+  background: rgba(201, 161, 92, 0.18);
+}
+
+.feedTab:focus-visible {
+  outline: 2px solid var(--diamond-gold-lo);
+  outline-offset: 2px;
+}
+
+.feedTabActive {
+  border: 1.5px solid rgba(201, 161, 92, 0.55);
+  background: linear-gradient(180deg, #fffdf8, #f4e6c8);
+}
+
+.feedLabel {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.feedCount {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--diamond-champagne);
+}
+
+.tableWrap {
+  display: none;
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--diamond-border, #d8cdb8);
+  border-radius: 12px;
+  background: var(--diamond-surface, #faf7f0);
+}
+
+.table {
+  width: 100%;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.tableParking {
+  min-width: 100%;
+  font-size: 0.75rem;
+}
+
+.tableParking th,
+.tableParking td {
+  padding: 8px 8px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #ece4d4;
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  color: var(--diamond-muted);
+  background: rgba(201, 161, 92, 0.06);
+  white-space: nowrap;
+}
+
+.table tbody tr:nth-child(even) {
+  background: rgba(201, 161, 92, 0.035);
+}
+
+.place {
+  max-width: 16rem;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+
+.amountDue {
+  font-weight: 700;
+  color: var(--diamond-warn);
+}
+
+.amountPaid {
+  color: var(--diamond-ok);
+}
+
+.deadlineSoon {
+  font-weight: 650;
+  color: var(--diamond-danger);
+}
+
+.cards {
+  display: grid;
+  gap: 10px;
+}
+
+.txn {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(201, 161, 92, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 253, 248, 0.9);
+}
+
+.txnTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.txnPlate {
+  font-weight: 700;
+  color: var(--diamond-champagne);
+}
+
+.txnMeta {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--diamond-muted);
+  overflow-wrap: break-word;
+}
+
+.txnAmounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.details {
+  margin-top: 8px;
+}
+
+.details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--diamond-gold-hi);
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+}
+
+.detailGrid dt {
+  font-size: 11px;
+  color: var(--diamond-muted);
+}
+
+.detailGrid dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.skeleton {
+  height: 92px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #f3efe6 25%, #ebe4d6 50%, #f3efe6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .tableWrap {
+    display: block;
+  }
+
+  .cards {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+
+  .feedTabs {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .companyTabs {
+    width: 100%;
+  }
+}
+
+@media (max-width: 400px) {
+  .detailGrid {
+    grid-template-columns: 1fr;
+  }
+}

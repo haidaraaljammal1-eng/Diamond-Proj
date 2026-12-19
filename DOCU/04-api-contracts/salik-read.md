@@ -55,7 +55,7 @@ UNIQUE even hours, ELITE odd; one company per hour via `slot()` + grant code; `b
 | 4 | Company isolation | **PASS** | `SALIK_READ_GRANTS`, per-company browser context, notice keys per `accountId` |
 | 5 | Parking completeness, payment rows, dedupe, load-more stop | **PARTIAL** | DOM extract + unit rows; load-more fixture; live scale unverified |
 | 6 | Notifications, Pushover, dedupe, 48h/24h deadlines | **PASS** (synthetic) | `deadlines.ts`, integration `deadline:48h` dedupe; unit `salik-deadlines.test.ts` |
-| 7 | Staff UI ELITE/UNIQUE | **PASS** (visual E2E) | `e2e/salik-monitor.visual.spec.ts` + 33 PNG baselines (`salik-*-{ar,en}-{desktop,mobile}-{elite,unique}-{feed}`); mocked `GET …/salik` |
+| 7 | Staff UI ELITE/UNIQUE | **PASS** (visual E2E) | Segmented ELITE/UNIQUE tabs, KPI summary, feed counts, desktop tables, mobile cards. `e2e/salik-monitor.visual.spec.ts` + PNG baselines; mocked `GET …/salik` |
 | 8 | Session / wrong account / challenges | **PASS** (fixtures) | `browser-dom` mismatch + `STAFF_NEEDED` |
 | 9 | Salik must not block TARS | **PASS** | `windows.ts` preempt + background `salikTask`; `salik-tick-preempt.test.ts` |
 | 10 | Read-only + UNVERIFIED violations | **PASS** | `violationsUnverified`; panel shows `salik-unverified` not empty |
@@ -76,8 +76,10 @@ node --import tsx --import tests/helpers/integration-bootstrap.ts --test tests/i
 npm run test:uae-packaged  # DIAMOND_TEST_PAYLOAD → dev payload without acceptance-only
 ```
 
-Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`, then with backend `:3002` + frontend `:3100` and `admin@diamond.test` seeded (`npm run dev:bootstrap` on `haidara`):  
-`npx playwright test e2e/salik-monitor.visual.spec.ts --project salik-visual-desktop` (11/11; snapshots under `e2e/salik-monitor.visual.spec.ts-snapshots/`).
+Staff panel: ELITE/UNIQUE segmented tabs, balance / last successful Dubai sync / read status, feed tabs with counts (`—` for `UNVERIFIED` or empty `COUNT_MISMATCH`). Desktop tables from 1024px; transaction cards below 1024px with expandable parking details. Stale/failed reads keep the last valid snapshot.
+
+Frontend: `npm run typecheck`, `node --test src/modules/tars-session/salik-panel.fixture.test.ts`, `npm run build`, then with backend `:3002` + frontend `:3100` and an isolated seeded login:  
+`npx playwright test e2e/salik-monitor.visual.spec.ts --project salik-visual-desktop` (snapshots under `e2e/salik-monitor.visual.spec.ts-snapshots/`). Layout review covers 360 / 390 / 768 / 1366 / 1920.
 
 Acceptance worker (one step, fresh out dir, worksheet `init` via `evidence.cjs` — do not reuse staged payload):
 

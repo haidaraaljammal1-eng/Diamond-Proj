@@ -9,6 +9,7 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
 const storageStatePath = path.join(process.cwd(), "e2e/.auth/salik-monitor.json");
 
 const feeds = ["pending", "parking", "violations", "trips"] as const;
+const reviewWidths = [360, 390, 768, 1366, 1920] as const;
 
 async function login(page: Page, locale: "ar" | "en") {
   await page.goto(`/${locale}/login`);
@@ -43,12 +44,23 @@ async function openSalikFeed(
   await expect(page.getByTestId("salik-panel")).toBeVisible({ timeout: 60_000 });
   await page.getByTestId(`salik-company-${company}`).click();
   await page.getByTestId(`salik-feed-${feed}`).click();
-  const checked = page.getByTestId("salik-feed-checked");
-  const unverified = page.getByTestId("salik-unverified");
-  const mismatch = page.getByTestId("salik-mismatch");
-  await expect(checked.or(unverified).or(mismatch).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByTestId("salik-panel")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.getByTestId(`salik-company-${company}`)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId(`salik-feed-${feed}`)).toHaveAttribute("aria-selected", "true");
+  if (feed === "violations") {
+    await expect(page.getByTestId("salik-unverified")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("salik-txn-card")).toHaveCount(0);
+    return;
+  }
+  if (company === "UNIQUE" && feed === "trips") {
+    await expect(page.getByTestId("salik-mismatch-empty")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("salik-txn-card")).toHaveCount(0);
+    return;
+  }
+  const ready = page
+    .locator('[data-testid="salik-txn-card"], [data-testid="salik-table"]')
+    .locator("visible=true");
+  await expect(ready.first()).toBeVisible({ timeout: 15_000 });
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -67,6 +79,7 @@ test.describe("Salik monitor visual", () => {
     for (const company of ["ELITE", "UNIQUE"] as const) {
       test(`${locale} desktop · ${company} feeds`, async ({ page }) => {
         test.setTimeout(180_000);
+        await page.setViewportSize({ width: 1440, height: 2400 });
         for (const feed of feeds) {
           await openSalikFeed(page, locale, company, feed);
           const shot = `salik-${locale}-desktop-${company.toLowerCase()}-${feed}.png`;
@@ -78,7 +91,7 @@ test.describe("Salik monitor visual", () => {
 
       test(`${locale} mobile · ${company} feeds`, async ({ page }) => {
         test.setTimeout(180_000);
-        await page.setViewportSize({ width: 390, height: 844 });
+        await page.setViewportSize({ width: 390, height: 5600 });
         for (const feed of feeds) {
           await openSalikFeed(page, locale, company, feed);
           const shot = `salik-${locale}-mobile-${company.toLowerCase()}-${feed}.png`;
@@ -91,6 +104,7 @@ test.describe("Salik monitor visual", () => {
   }
 
   test("API error surface", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await mockSalik(page, [], true);
     await page.goto("/en/integrations/tars");
     await expect(page.getByTestId("salik-error")).toBeVisible({ timeout: 60_000 });
@@ -99,15 +113,36 @@ test.describe("Salik monitor visual", () => {
     });
   });
 
-  test("violations UNVERIFIED not shown as empty", async ({ page }) => {
+  test("violations UNVERIFIED not shown as empty or zero", async ({ page }) => {
     await openSalikFeed(page, "en", "ELITE", "violations");
     await expect(page.getByTestId("salik-unverified")).toBeVisible();
     await expect(page.getByTestId("salik-empty")).toHaveCount(0);
+    await expect(page.getByTestId("salik-feed-violations")).toContainText("—");
+    await expect(page.getByTestId("salik-feed-violations")).not.toContainText("0");
   });
 
-  test("UNIQUE stale trips shows COUNT_MISMATCH banner", async ({ page }) => {
+  test("UNIQUE stale trips shows COUNT_MISMATCH without verified empty", async ({ page }) => {
     await openSalikFeed(page, "en", "UNIQUE", "trips");
-    await expect(page.getByTestId("salik-state")).toContainText(/STALE|stale|قديم/i);
+    await expect(page.getByTestId("salik-state")).toContainText(/stale|قديم/i);
     await expect(page.getByTestId("salik-mismatch")).toBeVisible();
+    await expect(page.getByTestId("salik-empty")).toHaveCount(0);
+    await expect(page.getByTestId("salik-mismatch-empty")).toBeVisible();
+    await expect(page.getByTestId("salik-feed-trips")).toContainText("—");
   });
+
+  for (const width of reviewWidths) {
+    test(`layout review ${width}px ELITE pending`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+      await openSalikFeed(page, "en", "ELITE", "pending");
+      await expect(page.getByTestId("salik-company-ELITE")).toBeVisible();
+      await expect(page.getByTestId("salik-company-UNIQUE")).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      expect(overflow).toBeFalsy();
+      if (width < 1024) {
+        await expect(page.getByTestId("salik-txn-card").first()).toBeVisible();
+      } else {
+        await expect(page.getByTestId("salik-table")).toBeVisible();
+      }
+    });
+  }
 });
