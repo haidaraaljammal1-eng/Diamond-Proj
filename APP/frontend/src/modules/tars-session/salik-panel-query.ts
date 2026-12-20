@@ -32,8 +32,29 @@ export const DEFAULT_COLUMNS: Record<FeedName, ColumnKey[]> = {
 
 export type FeedSnapshot = NonNullable<SalikSummary["snapshot"]["feeds"][FeedName]>;
 
+/** Unpaid obligation for pending / parking rows (never substitute toll charge). */
 export function outstandingOf(row: SalikRecord) {
-  return row.due ?? row.amount;
+  if (row.due !== undefined) return row.due;
+  return row.amount;
+}
+
+export type FeedMetricKind = "outstanding" | "charge";
+
+export function feedMetricKind(feed: FeedName): FeedMetricKind {
+  return feed === "trips" || feed === "violations" ? "charge" : "outstanding";
+}
+
+/** Primary mobile headline — toll history shows `amount`, including zero-cost crossings. */
+export function mobileCardHeadlineFils(feed: FeedName, row: SalikRecord) {
+  if (feedMetricKind(feed) === "charge") return row.amount;
+  return outstandingOf(row);
+}
+
+export function sumFeedTotal(feed: FeedName, rows: SalikRecord[]) {
+  if (feedMetricKind(feed) === "charge") {
+    return rows.reduce((total, row) => total + row.amount, 0);
+  }
+  return rows.reduce((total, row) => total + outstandingOf(row), 0);
 }
 
 export function dubaiDay(value: string) {
@@ -63,9 +84,14 @@ export function matchesSearch(row: SalikRecord, query: string) {
     .some((value) => String(value).toLowerCase().includes(needle));
 }
 
-export function matchesPay(row: SalikRecord, pay: PayFilter) {
-  const due = outstandingOf(row);
+export function matchesPay(row: SalikRecord, pay: PayFilter, feed: FeedName) {
   if (pay === "all") return true;
+  if (feedMetricKind(feed) === "charge") {
+    if (pay === "paid") return row.amount === 0;
+    if (pay === "unpaid" || pay === "outstanding") return row.amount > 0;
+    return true;
+  }
+  const due = outstandingOf(row);
   if (pay === "paid") return due === 0;
   if (pay === "unpaid" || pay === "outstanding") return due > 0;
   return true;
@@ -93,11 +119,12 @@ export function filterRows(
     from: string;
     to: string;
   },
+  feed: FeedName,
 ) {
   return rows.filter(
     (row) =>
       matchesSearch(row, query.search) &&
-      matchesPay(row, query.pay) &&
+      matchesPay(row, query.pay, feed) &&
       matchesVehicle(row, query.vehicle) &&
       matchesRange(row, query.from, query.to),
   );
@@ -141,6 +168,17 @@ export function pageSlice<T>(rows: T[], page: number, size: PageSize) {
 
 export function sumOutstanding(rows: SalikRecord[]) {
   return rows.reduce((total, row) => total + outstandingOf(row), 0);
+}
+
+const FEED_TOTAL_LABEL_KEYS = {
+  pending: { filtered: "totalsPendingFiltered", account: "totalsPendingAccount" },
+  parking: { filtered: "totalsParkingFiltered", account: "totalsParkingAccount" },
+  trips: { filtered: "totalsTripsFiltered", account: "totalsTripsAccount" },
+  violations: { filtered: "totalsViolationsFiltered", account: "totalsViolationsAccount" },
+} as const;
+
+export function feedTotalLabelKeys(feed: FeedName) {
+  return FEED_TOTAL_LABEL_KEYS[feed];
 }
 
 export function uniquePlates(rows: SalikRecord[]) {

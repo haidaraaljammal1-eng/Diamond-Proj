@@ -187,6 +187,39 @@ test.describe("Salik monitor visual", () => {
     await expect(page.getByTestId("salik-row-details")).toContainText(/duration|Duration|المدة/i);
   });
 
+  test("toll history mobile shows toll charge not outstanding due", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 1200 });
+    await openSalikFeed(page, "en", "ELITE", "trips");
+    const ghCard = page
+      .getByTestId("salik-txn-card")
+      .filter({ hasText: "GH 210" })
+      .first();
+    await expect(ghCard.getByTestId("salik-txn-headline")).toContainText("4.00");
+    await expect(ghCard.getByTestId("salik-txn-headline")).not.toContainText("0.00");
+    await page.setViewportSize({ width: 1440, height: 2400 });
+    await openSalikFeed(page, "en", "ELITE", "trips");
+    const ghRow = page.getByTestId("salik-row").filter({ hasText: "GH 210" }).first();
+    await expect(ghRow).toContainText("4.00");
+    await expect(page.getByTestId("salik-totals")).toContainText(/Toll charges in this section/i);
+    await expect(page.getByTestId("salik-totals")).toContainText("148.00");
+  });
+
+  test("mobile pager controls stay visible on narrow pending view", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await openSalikFeed(page, "en", "ELITE", "pending");
+    const pager = page.getByTestId("salik-pager");
+    await expect(pager.getByTestId("salik-next")).toBeVisible();
+    await expect(pager.getByTestId("salik-prev")).toBeVisible();
+    await expect(pager.getByTestId("salik-range")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(overflow).toBeFalsy();
+    const clipped = await pager.getByTestId("salik-next").evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return rect.right > window.innerWidth + 1 || rect.width < 8;
+    });
+    expect(clipped).toBeFalsy();
+  });
+
   test("pagination keeps every cached pending record reachable", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 844 });
     await openSalikFeed(page, "en", "ELITE", "pending");

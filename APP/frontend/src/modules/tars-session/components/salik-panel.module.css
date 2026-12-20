@@ -348,6 +348,16 @@
   color: var(--diamond-ok);
 }
 
+.txnCharge {
+  font-weight: 700;
+  color: var(--diamond-champagne);
+}
+
+.txnChargeZero {
+  font-weight: 650;
+  color: var(--diamond-muted);
+}
+
 .deadlineSoon {
   font-weight: 650;
   color: var(--diamond-danger);
@@ -427,6 +437,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  margin-top: 4px;
 }
 
 .pageNums {
@@ -498,6 +510,16 @@
   .pageBtn {
     min-width: 36px;
     min-height: 36px;
+  }
+
+  .pager {
+    align-items: stretch;
+    row-gap: 10px;
+  }
+
+  .pageNums {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 }
 

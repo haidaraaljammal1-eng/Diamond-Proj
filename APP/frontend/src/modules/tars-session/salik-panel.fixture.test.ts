@@ -32,6 +32,8 @@ function parkingRows(prefix: string, count: number): SalikRecord[] {
     const unpaid = i % 2 === 1;
     const amount = 1500 + i * 50;
     const at = isoFrom("2026-12-02T07:00:00.000Z", i, 380);
+    const duration =
+      i % 3 === 0 ? "2 ساعات" : i % 3 === 1 ? String(1 + (i % 5)) : "45 دقيقة";
     return {
       ref: `${prefix}-PK${2000 + i}`,
       plate: plates[i % plates.length]!,
@@ -40,7 +42,7 @@ function parkingRows(prefix: string, count: number): SalikRecord[] {
       amount,
       due: unpaid ? amount : 0,
       paid: unpaid ? 0 : amount,
-      duration: String(1 + (i % 5)),
+      duration,
       service: unpaid ? "مواقف عامة" : "مواقف مدفوعة مسبقاً",
       entryAt: isoFrom("2026-12-02T05:00:00.000Z", i, 380),
       exitAt: at,
@@ -56,7 +58,7 @@ function tripRows(prefix: string, count: number): SalikRecord[] {
     emirate: "دبي",
     at: isoFrom("2026-12-03T12:20:00.000Z", i, 210),
     place: places[i % places.length]!,
-    amount: 400,
+    amount: i % 17 === 3 ? 0 : 400,
     due: 0,
     direction: i % 2 === 0 ? "شمال" : "جنوب",
   }));

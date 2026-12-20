@@ -16,10 +16,14 @@ import {
   COLUMN_KEYS,
   PAGE_SIZES,
   feedIsVerified,
+  feedMetricKind,
+  feedTotalLabelKeys,
   filterRows,
+  mobileCardHeadlineFils,
   outstandingOf,
   pageSlice,
   sortRows,
+  sumFeedTotal,
   sumOutstanding,
   uniquePlates,
   type ColumnKey,
@@ -287,14 +291,16 @@ export function SalikPanel() {
   const accountOutstanding = pendingVerified ? sumOutstanding(pendingFeed?.rows ?? []) : undefined;
   const filtered = feed
     ? sortRows(
-        filterRows(feed.rows, { search, pay, vehicle, from, to }),
+        filterRows(feed.rows, { search, pay, vehicle, from, to }, source),
         prefs.sortKey,
         prefs.sortDir,
       )
     : [];
   const paged = pageSlice(filtered, page, prefs.pageSize);
   const filtersActive = Boolean(search || pay !== "all" || vehicle || from || to);
-  const filteredOutstanding = feedIsVerified(feed) ? sumOutstanding(filtered) : undefined;
+  const totalLabels = feedTotalLabelKeys(source);
+  const filteredTotal = feed && feedIsVerified(feed) ? sumFeedTotal(source, filtered) : undefined;
+  const accountFeedTotal = feed && feedIsVerified(feed) ? sumFeedTotal(source, feed.rows) : undefined;
   const plates = uniquePlates(feed?.rows ?? []);
 
   return (
@@ -570,16 +576,22 @@ export function SalikPanel() {
 
               <div className={styles.totals} data-testid="salik-totals">
                 <span>
-                  {filtersActive ? t("filteredOutstanding") : t("accountOutstanding")}{" "}
-                  <strong className={filteredOutstanding ? styles.amountDue : undefined}>
-                    {filteredOutstanding === undefined ? "—" : format.format(filteredOutstanding / 100)}
+                  {filtersActive ? t(totalLabels.filtered) : t(totalLabels.account)}{" "}
+                  <strong
+                    className={
+                      feedMetricKind(source) === "outstanding" && filteredTotal
+                        ? styles.amountDue
+                        : undefined
+                    }
+                  >
+                    {filteredTotal === undefined ? "—" : format.format(filteredTotal / 100)}
                   </strong>
                 </span>
                 {filtersActive ? (
                   <span>
-                    {t("accountOutstanding")}{" "}
+                    {t(totalLabels.account)}{" "}
                     <strong>
-                      {feedIsVerified(feed) ? format.format(sumOutstanding(feed.rows) / 100) : "—"}
+                      {accountFeedTotal === undefined ? "—" : format.format(accountFeedTotal / 100)}
                     </strong>
                   </span>
                 ) : null}
@@ -649,8 +661,19 @@ export function SalikPanel() {
                             {row.emirate ? `${row.emirate} ` : null}
                             <bdi dir="ltr">{row.plate}</bdi>
                           </span>
-                          <span className={outstandingOf(row) > 0 ? styles.amountDue : styles.amountPaid}>
-                            {format.format(outstandingOf(row) / 100)}
+                          <span
+                            className={
+                              feedMetricKind(source) === "charge"
+                                ? mobileCardHeadlineFils(source, row) > 0
+                                  ? styles.txnCharge
+                                  : styles.txnChargeZero
+                                : mobileCardHeadlineFils(source, row) > 0
+                                  ? styles.amountDue
+                                  : styles.amountPaid
+                            }
+                            data-testid="salik-txn-headline"
+                          >
+                            {format.format(mobileCardHeadlineFils(source, row) / 100)}
                           </span>
                         </div>
                         <p className={styles.txnMeta}>
