@@ -6,6 +6,7 @@ import { buildMessagePreview } from "src/modules/whatsapp/whatsapp.message-type"
 import { publishWhatsAppRealtime } from "src/modules/whatsapp/whatsapp.realtime-publisher";
 import { writeWhatsAppRealtimeEvent } from "src/modules/whatsapp/whatsapp.realtime-outbox";
 import type { WhatsAppRealtimeEvent } from "src/modules/whatsapp/whatsapp.realtime";
+import { parseWhapiWebhookBatch } from "src/modules/whatsapp/whapi.webhook-parse";
 
 export type WhapiRevisionAction = "update" | "delete";
 
@@ -41,6 +42,37 @@ export function readWhapiRevisionFlags(payload: unknown): { edited: boolean; rev
     edited: typeof row.editedAt === "string" && row.editedAt.length > 0,
     revoked: typeof row.revokedAt === "string" && row.revokedAt.length > 0,
   };
+}
+
+const STALE_REVISION = "WHATSAPP_REVISION_SUPERSEDED";
+
+function storedRevision(payload: unknown): { editedAt: string | null; revokedAt: string | null } {
+  const record =
+    payload && typeof payload === "object" && !Array.isArray(payload)
+      ? ((payload as Record<string, unknown>).whapi as Record<string, unknown> | undefined)
+      : undefined;
+  const read = (key: string) => {
+    const value = record && typeof record === "object" ? record[key] : undefined;
+    return typeof value === "string" && value.length > 0 ? value : null;
+  };
+  return { editedAt: read("editedAt"), revokedAt: read("revokedAt") };
+}
+
+/**
+ * Revisions only move forward: a deleted message is never edited or deleted again, and an
+ * edit older than the stored edit does not overwrite newer content.
+ */
+export function isStaleWhapiRevision(
+  currentPayload: unknown,
+  action: WhapiRevisionAction,
+  stampIso: string,
+): boolean {
+  const stored = storedRevision(currentPayload);
+  if (stored.revokedAt) return true;
+  if (action === "update" && stored.editedAt) {
+    return Date.parse(stampIso) < Date.parse(stored.editedAt);
+  }
+  return false;
 }
 
 export async function applyWhapiMessageRevision(
@@ -96,6 +128,13 @@ export async function applyWhapiMessageRevision(
     if (!message) return { state: "waiting" as const, events: [] as WhatsAppRealtimeEvent[] };
 
     const stamp = (input.occurredAt ?? new Date()).toISOString();
+    if (isStaleWhapiRevision(message.displayPayload, input.action, stamp)) {
+      await tx.whatsAppWebhookEvent.update({
+        where: { id: input.webhookEventId },
+        data: { status: "PROCESSED", processedAt: new Date(), failureCode: STALE_REVISION },
+      });
+      return { state: "applied" as const, events: [] as WhatsAppRealtimeEvent[] };
+    }
     const revoked = input.action === "delete";
     const nextText = revoked
       ? null
@@ -181,38 +220,17 @@ export async function applyDeferredMessageRevisions(
   });
   for (const event of ordered) {
     const action: WhapiRevisionAction = event.providerEventKey.endsWith(":delete") ? "delete" : "update";
+    const parsed = parseWhapiWebhookBatch(event.payload, "").find(
+      (item) => item.providerEventKey === event.providerEventKey,
+    );
     await applyWhapiMessageRevision(prisma, {
       connectionId,
       providerMessageId,
       action,
-      textBody: event.textBody,
-      caption: captionFromPayload(event.payload, providerMessageId),
+      textBody: parsed ? parsed.textBody : event.textBody,
+      caption: parsed?.caption ?? null,
       occurredAt: event.occurredAt,
       webhookEventId: event.id,
     });
   }
-}
-
-function nestedCaption(value: unknown): string | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const caption = (value as Record<string, unknown>).caption;
-  return typeof caption === "string" ? caption : null;
-}
-
-function captionFromPayload(payload: unknown, providerMessageId: string): string | null {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
-  const messages = (payload as Record<string, unknown>).messages;
-  if (!Array.isArray(messages)) return null;
-  for (const item of messages) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const row = item as Record<string, unknown>;
-    if (row.id !== providerMessageId) continue;
-    return (
-      (typeof row.caption === "string" ? row.caption : null) ??
-      nestedCaption(row.image) ??
-      nestedCaption(row.video) ??
-      nestedCaption(row.document)
-    );
-  }
-  return null;
 }

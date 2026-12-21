@@ -143,6 +143,189 @@ function readMessageAction(
   return actionFromName(name);
 }
 
+const EDIT_ACTIONS = new Set(["edit", "edited"]);
+const DELETE_ACTIONS = new Set(["delete", "revoke", "revoked"]);
+/** `messages.patch` also reports polls, event responses and template buttons; only these are edits. */
+const EDIT_CHANGES = new Set(["text", "caption", "body", "content"]);
+
+function editedContent(action: Record<string, unknown>): { textBody: string | null; caption: string | null } {
+  const content = asRecord(action.edited_content) ?? {};
+  const nested =
+    asRecord(content.image) ?? asRecord(content.video) ?? asRecord(content.document) ?? null;
+  const textBody = asString(content.body) ?? asString(asRecord(content.text)?.body);
+  const caption = asString(content.caption) ?? asString(nested?.caption);
+  return { textBody, caption };
+}
+
+/**
+ * A `messages.post` item whose `action` is an object (official MessageAction). Edits and deletes
+ * become revisions of `action.target`; the action itself never becomes a chat bubble.
+ */
+function parseActionItem(
+  message: Record<string, unknown>,
+  action: Record<string, unknown>,
+  channelId: string | null,
+  envelopeHash: string,
+): ParsedWhapiWebhook | null {
+  const type = (asString(action.type) ?? "").toLowerCase();
+  const target = asString(action.target);
+  const isEdit = EDIT_ACTIONS.has(type);
+  const isDelete = DELETE_ACTIONS.has(type);
+  if (!isEdit && !isDelete) return null;
+  const base = parseMessageRecord(message);
+  const content = isEdit ? editedContent(action) : { textBody: null, caption: null };
+  const revisionAction: WhapiWebhookAction = isDelete ? "delete" : "update";
+  return {
+    ...base,
+    kind: "message",
+    action: revisionAction,
+    eventType: "MESSAGE_RECEIVED",
+    providerEventKey: messageEventKey(
+      target,
+      revisionAction,
+      base.occurredAt,
+      content.textBody,
+      content.caption,
+      envelopeHash,
+    ),
+    channelId,
+    providerMessageId: target,
+    textBody: content.textBody,
+    caption: content.caption,
+    status: null,
+    ignoreReason: target ? null : WhatsAppErrorReason.WEBHOOK_UNSUPPORTED_EVENT,
+  };
+}
+
+/** One `messages_updates[]` item (`messages.patch`). */
+function parseMessageUpdateItem(
+  update: Record<string, unknown>,
+  channelId: string | null,
+  envelopeHash: string,
+): ParsedWhapiWebhook {
+  const after = asRecord(update.after_update) ?? {};
+  const trigger = asRecord(update.trigger);
+  const changes = Array.isArray(update.changes)
+    ? update.changes.map((c) => (typeof c === "string" ? c.toLowerCase() : "")).filter(Boolean)
+    : [];
+  const triggerAction = asRecord(trigger?.action);
+  const triggerType = (asString(triggerAction?.type) ?? "").toLowerCase();
+  const isEdit = changes.some((c) => EDIT_CHANGES.has(c)) || EDIT_ACTIONS.has(triggerType);
+  const base = parseMessageRecord(after);
+  const providerMessageId = asString(update.id) ?? base.providerMessageId;
+  // after_update.timestamp is the original send time; the edit time is the trigger's.
+  const editedAt = unixSeconds(trigger?.timestamp) ?? unixSeconds(after.edited_at);
+  const text = isEdit && triggerAction ? editedContent(triggerAction) : null;
+  const textBody = text?.textBody ?? base.textBody;
+  const caption = text?.caption ?? base.caption;
+  if (!isEdit) {
+    const digest = createHash("sha256")
+      .update(`${changes.join(",")}\n${asString(trigger?.id) ?? envelopeHash}`)
+      .digest("hex")
+      .slice(0, 12);
+    return {
+      ...base,
+      kind: "message",
+      action: "update",
+      eventType: "MESSAGE_RECEIVED",
+      providerEventKey: `whapi:message:${providerMessageId ?? "na"}:patch:${digest}`,
+      channelId,
+      providerMessageId,
+      status: null,
+      occurredAt: editedAt,
+      ignoreReason: WhatsAppErrorReason.WEBHOOK_UNSUPPORTED_EVENT,
+    };
+  }
+  return {
+    ...base,
+    kind: "message",
+    action: "update",
+    eventType: "MESSAGE_RECEIVED",
+    providerEventKey: messageEventKey(
+      providerMessageId,
+      "update",
+      editedAt,
+      textBody,
+      caption,
+      envelopeHash,
+    ),
+    channelId,
+    providerMessageId,
+    textBody,
+    caption,
+    status: null,
+    occurredAt: editedAt,
+    ignoreReason: providerMessageId ? null : WhatsAppErrorReason.WEBHOOK_UNSUPPORTED_EVENT,
+  };
+}
+
+/** One `messages_removed[]` id (`messages.delete`). */
+function parseRemovedItem(
+  item: unknown,
+  channelId: string | null,
+  envelopeHash: string,
+): ParsedWhapiWebhook {
+  const record = asRecord(item);
+  const providerMessageId = asString(item) ?? asString(record?.id);
+  return {
+    ...emptyFields(),
+    kind: "message",
+    action: "delete",
+    eventType: "MESSAGE_RECEIVED",
+    providerEventKey: messageEventKey(providerMessageId, "delete", null, null, null, envelopeHash),
+    channelId,
+    providerMessageId,
+    chatId: asString(record?.chat_id),
+    ignoreReason: providerMessageId ? null : WhatsAppErrorReason.WEBHOOK_UNSUPPORTED_EVENT,
+  };
+}
+
+/**
+ * `messages_removed_all` (a chat was cleared on the phone). Diamond keeps its archive, so this
+ * is recorded as a trace only and never removes or hides stored messages.
+ */
+function parseChatClearedItem(
+  chatId: string,
+  channelId: string | null,
+  envelopeHash: string,
+): ParsedWhapiWebhook {
+  return {
+    ...emptyFields(),
+    kind: "unknown",
+    action: "delete",
+    eventType: "UNKNOWN",
+    providerEventKey: `whapi:chat-cleared:${chatId}:${envelopeHash}`,
+    channelId,
+    chatId,
+    customerWaId: conversationWaIdFromWhapiChatId(chatId),
+    ignoreReason: WhatsAppErrorReason.WEBHOOK_CHAT_CLEARED_RETAINED,
+  };
+}
+
+function emptyFields() {
+  return {
+    providerMessageId: null,
+    chatId: null,
+    customerWaId: null,
+    displayName: null,
+    fromMe: false,
+    isGroup: false,
+    senderProviderId: null,
+    quotedProviderMessageId: null,
+    source: null,
+    messageType: null,
+    textBody: null,
+    mediaFilename: null,
+    caption: null,
+    providerMediaId: null,
+    mediaMimeType: null,
+    mediaSizeBytes: null,
+    voiceNote: false,
+    status: null,
+    occurredAt: null,
+  } satisfies Partial<ParsedWhapiWebhook>;
+}
+
 function messageEventKey(
   providerMessageId: string | null,
   action: WhapiWebhookAction,
@@ -287,15 +470,38 @@ export function parseWhapiWebhookBatch(json: unknown, envelopeHash: string): Par
   for (const item of messages) {
     const message = asRecord(item);
     if (!message) continue;
+    const itemChannel = resolveWhapiWebhookItemChannelId(message, channelId);
+    const actionObject = asRecord(message.action);
+    if (actionObject) {
+      const revision = parseActionItem(message, actionObject, itemChannel, envelopeHash);
+      if (revision) {
+        events.push(revision);
+        continue;
+      }
+    }
     events.push(
       parseMessageItem(
         message,
-        resolveWhapiWebhookItemChannelId(message, channelId),
+        itemChannel,
         readMessageAction(message, envelopeAction),
         envelopeHash,
       ),
     );
   }
+  const updates = Array.isArray(root.messages_updates) ? root.messages_updates : [];
+  for (const item of updates) {
+    const update = asRecord(item);
+    if (!update) continue;
+    events.push(
+      parseMessageUpdateItem(update, resolveWhapiWebhookItemChannelId(update, channelId), envelopeHash),
+    );
+  }
+  const removed = Array.isArray(root.messages_removed) ? root.messages_removed : [];
+  for (const item of removed) {
+    events.push(parseRemovedItem(item, channelId, envelopeHash));
+  }
+  const clearedChat = asString(root.messages_removed_all);
+  if (clearedChat) events.push(parseChatClearedItem(clearedChat, channelId, envelopeHash));
   if (events.length > 0) return events;
   const event = asRecord(root.event);
   const typeName = (asString(event?.type) ?? "").toLowerCase();
