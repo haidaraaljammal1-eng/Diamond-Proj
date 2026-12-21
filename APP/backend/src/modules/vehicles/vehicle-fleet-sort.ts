@@ -55,8 +55,8 @@ function compareNullableNumber(
   b: number | null,
   direction: SortDirection,
 ): number {
-  const av = a ?? (direction === "asc" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY);
-  const bv = b ?? (direction === "asc" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY);
+  const av = a ?? Number.NEGATIVE_INFINITY;
+  const bv = b ?? Number.NEGATIVE_INFINITY;
   if (av === bv) return 0;
   return direction === "asc" ? av - bv : bv - av;
 }

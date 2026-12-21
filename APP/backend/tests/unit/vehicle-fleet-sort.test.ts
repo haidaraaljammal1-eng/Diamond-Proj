@@ -58,4 +58,22 @@ describe("vehicle fleet priority sort", () => {
     );
     assert.equal(tier, null);
   });
+
+  it("places null numeric rates first on asc and last on desc", () => {
+    const rows: FleetSortRow[] = [
+      { ...row(1), dailyRate: null },
+      { ...row(2), dailyRate: 0 },
+      { ...row(3), dailyRate: 500 },
+      { ...row(4), dailyRate: 200 },
+    ];
+    const empty = new Map();
+    assert.deepEqual(
+      sortFleetVehicleIds(rows, empty, empty, "dailyRate", "asc"),
+      [1, 2, 4, 3],
+    );
+    assert.deepEqual(
+      sortFleetVehicleIds(rows, empty, empty, "dailyRate", "desc"),
+      [3, 4, 2, 1],
+    );
+  });
 });
