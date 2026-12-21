@@ -7,6 +7,7 @@ import { createComplaintsService } from "src/modules/complaints/complaints.servi
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
 
 import { bindIntegrationDatabase, INTEGRATION_ENABLED, uniqueFixtureName } from "tests/helpers/integration-harness";
+import { signIntegrationAccessToken } from "tests/helpers/integration-access-token";
 
 if (!INTEGRATION_ENABLED) {
   test("complaints integration skipped (set RUN_INTEGRATION=true + TEST_DATABASE_URL)", { skip: true }, () => {});
@@ -38,7 +39,7 @@ if (!INTEGRATION_ENABLED) {
     return user.id;
   }
   const auth = (t: string) => ({ authorization: `Bearer ${t}` });
-  const tokenFor = (userId: number) => app.jwt.sign({ sub: userId, type: "access" });
+  const tokenFor = (userId: number) => signIntegrationAccessToken(app, prisma, userId);
   const CP = ["complaints.read", "complaints.manage", "complaints.create", "complaints.assign", "complaints.escalate", "complaints.resolve", "complaints.close", "complaints.reopen", "complaints.export", "complaint_actions.create", "complaint_attachments.read", "complaint_attachments.upload", "complaint_routing.read", "complaint_routing.manage", "complaint_sla.read", "complaint_sla.manage"];
 
   async function makeExperience(branchId: number, name = "Buyer") {
@@ -70,7 +71,11 @@ if (!INTEGRATION_ENABLED) {
     scopedBId = await seedUser(`cmp-scopedB-${run}@ex.test`, `cmp_scopedB_${run}`, CP);
     const zeroId = await seedUser(`cmp-zero-${run}@ex.test`, `cmp_zero_${run}`, CP);
     const readOnlyId = await seedUser(`cmp-ro-${run}@ex.test`, `cmp_ro_${run}`, ["complaints.read", "complaints.create"]);
-    adminT = tokenFor(adminUserId); scopedAT = tokenFor(scopedAId); scopedBT = tokenFor(scopedBId); zeroT = tokenFor(zeroId); readOnlyT = tokenFor(readOnlyId);
+    adminT = await tokenFor(adminUserId);
+    scopedAT = await tokenFor(scopedAId);
+    scopedBT = await tokenFor(scopedBId);
+    zeroT = await tokenFor(zeroId);
+    readOnlyT = await tokenFor(readOnlyId);
 
     modelId = (await prisma.vehicleModel.create({ data: { code: `MDL-${run}`, name: uniqueFixtureName(run, "Attrage") } })).id;
     deptDelivery = (await prisma.department.create({ data: { code: `DEP-DEL-${run}`, name: "Delivery" } })).id;

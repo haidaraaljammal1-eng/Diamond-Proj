@@ -7,6 +7,7 @@ import { companyId as testCompanyId } from "tests/helpers/operating-company";
 // BE-4 close-out: assignee/actor SafeUserRef projections (no per-row user N+1,
 // no PII). Verifies the additive summary embeds on list / detail / timeline.
 import { bindIntegrationDatabase, INTEGRATION_ENABLED, uniqueFixtureName } from "tests/helpers/integration-harness";
+import { signIntegrationAccessToken } from "tests/helpers/integration-access-token";
 
 const RUN = INTEGRATION_ENABLED;
 
@@ -53,7 +54,7 @@ if (!RUN) {
     prisma = app.prisma;
     adminId = await seedUser(`us-admin-${run}@ex.test`, `us_admin_${run}`, CP, "Admin Runner");
     assigneeId = await seedUser(`us-assignee-${run}@ex.test`, `us_assignee_${run}`, ["complaints.read", "complaints.manage"], "Layla Assignee");
-    adminT = app.jwt.sign({ sub: adminId, type: "access" });
+    adminT = await signIntegrationAccessToken(app, prisma, adminId);
     modelId = (await prisma.vehicleModel.create({ data: { code: `MDL-${run}`, name: uniqueFixtureName(run, "Attrage") } })).id;
     deptId = (await prisma.department.create({ data: { code: `DEP-${run}`, name: uniqueFixtureName(run, "Delivery") } })).id;
     branchA = (await prisma.branch.create({ data: { code: `BR-${run}`, name: uniqueFixtureName(run, "Riyadh") } })).id;
@@ -117,7 +118,7 @@ if (!RUN) {
   test("out-of-scope complaint is 404 (existence hidden), no summary leak", async () => {
     const id = await makeAssignedComplaint();
     const zeroId = await seedUser(`us-zero-${run}@ex.test`, `us_zero_${run}`, ["complaints.read"], "Zero User");
-    const zeroT = app.jwt.sign({ sub: zeroId, type: "access" });
+    const zeroT = await signIntegrationAccessToken(app, prisma, zeroId);
     const res = await app.inject({ method: "GET", url: `/complaints/${id}`, headers: auth(zeroT) });
     assert.equal(res.statusCode, 404);
   });

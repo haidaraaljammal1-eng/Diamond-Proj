@@ -468,9 +468,17 @@ export async function seedRentalStripeCustomerForTests(
     where: { id: contractId },
     select: { customerId: true },
   });
-  assert.ok(contract.customerId, "contract must have customerId before electronic rental payment");
+  let customerId = contract.customerId;
+  if (!customerId) {
+    const { ensureContractCustomerForPayment } = await import(
+      "src/modules/contracts/contract-customer-materialization"
+    );
+    const { withTransaction } = await import("src/lib/db/transaction");
+    customerId = await withTransaction(app.prisma, (tx) =>
+      ensureContractCustomerForPayment(tx, contractId),
+    );
+  }
   const stripeCustomerId = `cus_test_${contractId.slice(0, 12)}`;
-  const customerId = contract.customerId;
   await app.prisma.customer.update({
     where: { id: customerId },
     data: { stripeCustomerId },
@@ -506,6 +514,26 @@ export async function seedRentalStripeCustomerForTests(
   return { stripeCustomerId };
 }
 
+/** Prime CustomerPaymentProfile rows so startPayment never calls live Stripe in integration. */
+export async function prepareElectronicRentalPaymentHarness(
+  app: FastifyInstance,
+  rentalToken: string,
+): Promise<string> {
+  const contractId = await resolveRentalContractId(app, rentalToken);
+  await seedRentalStripeCustomerForTests(app, contractId);
+  return contractId;
+}
+
+async function resolveRentalContractId(app: FastifyInstance, rentalToken: string): Promise<string> {
+  const link = await app.prisma.contractLink.findFirst({
+    where: { tokenHash: hashToken(rentalToken), type: "RENTAL", revokedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { contractId: true },
+  });
+  if (!link) throw new Error("rental contract link not found for token");
+  return link.contractId;
+}
+
 export async function confirmRentalPaymentViaStatusToken(
   app: FastifyInstance,
   payments: ReturnType<typeof createFakePaymentProvider>,
@@ -513,9 +541,8 @@ export async function confirmRentalPaymentViaStatusToken(
   idempotencyKey = `test-pay-${rentalToken.slice(0, 12)}`,
   contractId?: string,
 ) {
-  if (contractId) {
-    await seedRentalStripeCustomerForTests(app, contractId);
-  }
+  const effectiveContractId = contractId ?? (await resolveRentalContractId(app, rentalToken));
+  await seedRentalStripeCustomerForTests(app, effectiveContractId);
   const payStart = await app.inject({
     method: "POST",
     url: `/contracts/rental/${rentalToken}/payment`,

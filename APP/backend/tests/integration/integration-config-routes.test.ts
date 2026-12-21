@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { INTEGRATION_CATALOG } from "src/modules/integrations/catalog";
+import { signIntegrationAccessToken } from "tests/helpers/integration-access-token";
 
 /**
  * Admin HTTP routes for the dynamic integrations config system: GET catalog,
@@ -46,7 +47,7 @@ if (!RUN) {
 
     const { hashPassword } = await import("src/lib/security/password");
     const { normalizeEmail } = await import("src/lib/security/normalize");
-    const tokenFor = (userId: number) => app.jwt.sign({ sub: userId, type: "access" });
+    const tokenFor = (userId: number) => signIntegrationAccessToken(app, prisma, userId);
 
     async function seedUser(email: string, roleKey: string, perms: string[]) {
       const canonicalEmail = normalizeEmail(email);
@@ -69,8 +70,8 @@ if (!RUN) {
     const managerId = await seedUser(`int-manager-${run}@ex.test`, `int_manager_${run}`, ["integrations.read", "integrations.manage"]);
     // Reader: integrations.read only — must be refused on any mutating route.
     const readerId = await seedUser(`int-reader-${run}@ex.test`, `int_reader_${run}`, ["integrations.read"]);
-    managerT = tokenFor(managerId);
-    readerT = tokenFor(readerId);
+    managerT = await tokenFor(managerId);
+    readerT = await tokenFor(readerId);
   });
 
   after(async () => {

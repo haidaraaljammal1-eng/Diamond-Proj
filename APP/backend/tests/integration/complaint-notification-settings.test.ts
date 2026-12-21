@@ -6,6 +6,7 @@ import type { PrismaClient } from "@prisma/client";
 // BE-4 close-out: complaint notification settings (event × channel preferences),
 // optimistic-locked, provider-availability honest. Requires complaint_notifications.manage.
 import { bindIntegrationDatabase, INTEGRATION_ENABLED } from "tests/helpers/integration-harness";
+import { signIntegrationAccessToken } from "tests/helpers/integration-access-token";
 
 if (!INTEGRATION_ENABLED) {
   test("complaint notification-settings integration skipped (set RUN_INTEGRATION=true + TEST_DATABASE_URL)", { skip: true }, () => {});
@@ -47,8 +48,8 @@ if (!INTEGRATION_ENABLED) {
     prisma = app.prisma;
     const manageId = await seedUser(`ns-mgr-${run}@ex.test`, `ns_mgr_${run}`, ["complaint_notifications.manage"]);
     const noPermId = await seedUser(`ns-none-${run}@ex.test`, `ns_none_${run}`, ["complaints.read"]);
-    manageT = app.jwt.sign({ sub: manageId, type: "access" });
-    noPermT = app.jwt.sign({ sub: noPermId, type: "access" });
+    manageT = await signIntegrationAccessToken(app, prisma, manageId);
+    noPermT = await signIntegrationAccessToken(app, prisma, noPermId);
   });
   after(async () => { if (app) await app.close(); });
 

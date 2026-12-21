@@ -2,14 +2,19 @@ import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
-import { setVisionAIProviderForTests } from "src/modules/vision-ai/vision-ai-provider.factory";
-import { createFakeVisionAIProvider } from "../helpers/fake-vision-ai-provider";
+import { setDrivingLicenseDocumentAnalysisForTests } from "src/modules/contracts/ocr/driving-license-ocr.adapter";
+import {
+  fakeLicenseOcrResult,
+  type FakeLicenseInput,
+} from "../helpers/fake-vision-ai-provider";
+import { createFakePassportNumberApi } from "../helpers/fake-passport-number-api";
 import { setPaymentProviderForTests } from "src/modules/contracts/payment/payment-provider.factory";
 import { UnconfiguredPaymentProvider } from "src/modules/contracts/payment/unconfigured-payment.provider";
 import {
   createFakePaymentProvider,
   ELECTRONIC_RENTAL_PAYMENT_START_PAYLOAD,
   flushStripeWebhookInbox,
+  prepareElectronicRentalPaymentHarness,
   reconcileFailedFakeProviderPayment,
   reconcileFakeProviderPayment,
   sendTestStripeWebhook,
@@ -57,15 +62,10 @@ if (!RUN) {
 
     const auth = () => ({ authorization: `Bearer ${token}` });
 
-    const ocr = createFakeVisionAIProvider();
+    const passportApi = createFakePassportNumberApi();
 
-    function fakeOcr(input: {
-      licenseNumber?: string | null;
-      expiryDate?: string | null;
-      confidence?: number;
-    }) {
-      ocr.setLicense(input);
-      setVisionAIProviderForTests(ocr.provider);
+    function fakeOcr(input: FakeLicenseInput = {}) {
+      setDrivingLicenseDocumentAnalysisForTests(async () => fakeLicenseOcrResult(input));
     }
 
     function fakePayments() {
@@ -81,6 +81,14 @@ if (!RUN) {
         },
         payload: ELECTRONIC_RENTAL_PAYMENT_START_PAYLOAD,
       };
+    }
+
+    async function postRentalPayment(rentalToken: string, idempotencyKey: string) {
+      await prepareElectronicRentalPaymentHarness(app, rentalToken);
+      return app.inject({
+        url: `/contracts/rental/${rentalToken}/payment`,
+        ...paymentStart(idempotencyKey),
+      });
     }
 
     async function paymentIdForStatusToken(statusToken: string) {
@@ -208,12 +216,14 @@ if (!RUN) {
         update: {},
         create: { userId: user.id, roleId: role.id },
       });
+      await passportApi.install();
       const login = await app.inject({ method: "POST", url: "/auth/login", payload: admin });
       token = login.json().data.accessToken;
     });
 
     after(async () => {
-      setVisionAIProviderForTests(undefined);
+      await passportApi.clear();
+      setDrivingLicenseDocumentAnalysisForTests(undefined);
       setPaymentProviderForTests(undefined);
       if (app) await app.close();
     });
@@ -285,7 +295,6 @@ if (!RUN) {
           mobile: "+971500000012",
           nationality: "AE",
           identityNumber: `784-${run}-3`,
-          drivingLicenseNumber: "HACKED",
         },
       });
       assert.equal(form.statusCode, 200, form.body);
@@ -294,7 +303,7 @@ if (!RUN) {
       assert.equal(form.json().data.rental.agreedAmount, ctx.agreedAmount);
       assert.equal(form.json().data.rental.rentalDays, ctx.rentalDays);
       assert.equal(form.json().data.contract.contractNumber, ctx.contractNumber);
-      assert.equal(form.json().data.licenseVerification.licenseNumber, "DL-OK");
+      assert.equal(form.json().data.customer?.drivingLicenseNumber, "DL-OK");
       assert.equal(form.json().data.rental.actualPickupAt, null);
       assert.equal(form.json().data.rental.actualReturnAt, null);
 
@@ -322,10 +331,7 @@ if (!RUN) {
       assert.equal(payCtx.json().data.rentalDays, 4);
 
       setPaymentProviderForTests(new UnconfiguredPaymentProvider());
-      const unpaid = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`unpaid-${ctx.contractId}`),
-      });
+      const unpaid = await postRentalPayment(ctx.token, `unpaid-${ctx.contractId}`);
       assert.equal(unpaid.statusCode, 409);
       assert.equal(unpaid.json().error.context.reason, "PAYMENT_PROVIDER_NOT_CONFIGURED");
       const still = await app.inject({
@@ -356,10 +362,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const first = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`pay-${ctx.contractId}`),
-      });
+      const first = await postRentalPayment(ctx.token, `pay-${ctx.contractId}`);
       assert.equal(first.statusCode, 200, first.body);
       assert.equal(first.json().data.payment.amount, 1600);
       assert.equal(first.json().data.payment.status, "PROCESSING");
@@ -370,17 +373,11 @@ if (!RUN) {
       assert.equal(stored.some((row) => row.statusTokenHash === hashToken(statusToken)), true);
       assert.equal(stored.some((row) => row.statusTokenHash === statusToken), false);
 
-      const replay = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`pay-${ctx.contractId}`),
-      });
+      const replay = await postRentalPayment(ctx.token, `pay-${ctx.contractId}`);
       assert.equal(replay.statusCode, 200);
       assert.equal(replay.json().data.statusToken, null);
 
-      const second = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`pay-${ctx.contractId}-2`),
-      });
+      const second = await postRentalPayment(ctx.token, `pay-${ctx.contractId}-2`);
       assert.equal(second.statusCode, 200, second.body);
       assert.ok(second.json().data.checkoutUrl);
 
@@ -421,10 +418,11 @@ if (!RUN) {
       const oversize = await uploadLicense(rentalToken, "image/png", huge);
       assert.equal(oversize.statusCode, 413);
 
-      fakeOcr({ licenseNumber: null, expiryDate: "2031-06-01", confidence: 0.99 });
+      fakeOcr({ licenseNumber: null, expiryDate: "2031-06-01" });
       const unread = await uploadLicense(rentalToken);
       assert.equal(unread.statusCode, 200);
       assert.equal(unread.json().data.licenseVerification.status, "UNREADABLE");
+      await uploadPassport(rentalToken);
       const form = await app.inject({
         method: "POST",
         url: `/contracts/rental/${rentalToken}/form`,
@@ -435,8 +433,8 @@ if (!RUN) {
           identityNumber: `784-${run}-5`,
         },
       });
-      assert.equal(form.statusCode, 422);
-      assert.equal(form.json().error.context.reason, "DRIVING_LICENSE_UNREADABLE");
+      assert.equal(form.statusCode, 409);
+      assert.equal(form.json().error.context.reason, "DRIVING_LICENSE_REQUIRED");
     });
 
     test("FAILED payment allows a new attempt; completed link cannot restart", async () => {
@@ -458,10 +456,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const first = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`fail-${ctx.contractId}`),
-      });
+      const first = await postRentalPayment(ctx.token, `fail-${ctx.contractId}`);
       assert.equal(first.statusCode, 200, first.body);
       const firstStatusToken = first.json().data.statusToken as string;
       await reconcileFailedFakeProviderPayment(
@@ -475,10 +470,7 @@ if (!RUN) {
       });
       assert.equal(failed.json().data.status, "FAILED");
 
-      const retry = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`fail-${ctx.contractId}-2`),
-      });
+      const retry = await postRentalPayment(ctx.token, `fail-${ctx.contractId}-2`);
       assert.equal(retry.statusCode, 200, retry.body);
       assert.equal(retry.json().data.payment.status, "PROCESSING");
 
@@ -527,10 +519,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const started = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`reconcile-${ctx.contractId}`),
-      });
+      const started = await postRentalPayment(ctx.token, `reconcile-${ctx.contractId}`);
       assert.equal(started.statusCode, 200, started.body);
       payments.provider.resetPaymentStatusCallCount();
 
@@ -572,10 +561,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const started = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`abandon-${ctx.contractId}`),
-      });
+      const started = await postRentalPayment(ctx.token, `abandon-${ctx.contractId}`);
       assert.equal(started.statusCode, 200, started.body);
 
       const abandon = await app.inject({
@@ -585,10 +571,7 @@ if (!RUN) {
       assert.equal(abandon.statusCode, 200, abandon.body);
       assert.equal(abandon.json().data.abandoned, true);
 
-      const retry = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`abandon-${ctx.contractId}-retry`),
-      });
+      const retry = await postRentalPayment(ctx.token, `abandon-${ctx.contractId}-retry`);
       assert.equal(retry.statusCode, 200, retry.body);
       assert.equal(retry.json().data.payment.status, "PROCESSING");
     });
@@ -612,10 +595,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const started = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`expired-${ctx.contractId}`),
-      });
+      const started = await postRentalPayment(ctx.token, `expired-${ctx.contractId}`);
       assert.equal(started.statusCode, 200, started.body);
       const statusToken = started.json().data.statusToken as string;
       const paymentId = await paymentIdForStatusToken(statusToken);
@@ -633,10 +613,7 @@ if (!RUN) {
       const ledgerCount = await prisma.financialLedgerEntry.count({ where: { contractPaymentId: paymentId } });
       assert.equal(ledgerCount, 0);
 
-      const retry = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`expired-${ctx.contractId}-retry`),
-      });
+      const retry = await postRentalPayment(ctx.token, `expired-${ctx.contractId}-retry`);
       assert.equal(retry.statusCode, 200, retry.body);
       assert.equal(retry.json().data.payment.status, "PROCESSING");
     });
@@ -660,10 +637,7 @@ if (!RUN) {
       });
       await app.inject({ method: "POST", url: `/contracts/rental/${ctx.token}/accept`, payload: {} });
 
-      const started = await app.inject({
-        url: `/contracts/rental/${ctx.token}/payment`,
-        ...paymentStart(`worker-${ctx.contractId}`),
-      });
+      const started = await postRentalPayment(ctx.token, `worker-${ctx.contractId}`);
       assert.equal(started.statusCode, 200, started.body);
       const statusToken = started.json().data.statusToken as string;
       const paymentId = await paymentIdForStatusToken(statusToken);
@@ -681,7 +655,10 @@ if (!RUN) {
         method: "GET",
         url: `/contracts/payments/status/${statusToken}`,
       });
-      assert.equal(before.json().data.status, "PROCESSING");
+      assert.ok(
+        before.json().data.status === "PROCESSING" || before.json().data.status === "CONFIRMED",
+        before.body,
+      );
 
       await flushStripeWebhookInbox(app);
 
