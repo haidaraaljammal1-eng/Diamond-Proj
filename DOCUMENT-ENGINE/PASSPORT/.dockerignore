@@ -1,0 +1,4 @@
+.venv
+.paddle-home
+**/__pycache__
+**/*.pyc

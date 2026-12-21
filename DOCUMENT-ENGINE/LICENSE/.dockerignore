@@ -1,0 +1,7 @@
+.venv
+.venv_ppocrv5
+jobs
+output
+frozen/ocr_v1_1/vendor
+**/__pycache__
+**/*.pyc

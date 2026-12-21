@@ -1,0 +1,43 @@
+# Optional OCR sidecars — not started by docker-compose.staging.yml.
+# Model weights are host paths; images do not embed Paddle/Tesseract training data.
+#
+# Usage (from deploy/, after staging stack is up):
+#   docker compose -f docker-compose.staging.yml -f docker-compose.document-engines.yml up -d passport-ocr license-ocr
+#
+# Then set in staging.env (or production.env):
+#   PASSPORT_NUMBER_API_URL=http://passport-ocr:8010
+#   UAE_DRIVING_LICENSE_API_URL=http://license-ocr:8020
+#   PASSPORT_NUMBER_API_ORCHESTRATE=false
+#   UAE_DRIVING_LICENSE_API_ORCHESTRATE=false
+
+name: diamond-staging
+
+services:
+  passport-ocr:
+    profiles: ["ocr"]
+    build:
+      context: ../DOCUMENT-ENGINE/PASSPORT
+    mem_limit: 2048m
+    cpus: 1.5
+    restart: unless-stopped
+    environment:
+      PASSPORT_PADDLE_HOME: /models/passport
+    volumes:
+      # Host directory with frozen Paddle weights (see DOCUMENT-ENGINE/INSTALLATION.md).
+      - ${PASSPORT_PADDLE_HOST_DIR:?Set PASSPORT_PADDLE_HOST_DIR in deploy/.env}:/models/passport:ro
+    networks:
+      - default
+
+  license-ocr:
+    profiles: ["ocr"]
+    build:
+      context: ../DOCUMENT-ENGINE/LICENSE
+    mem_limit: 3072m
+    cpus: 2.0
+    restart: unless-stopped
+    environment:
+      LICENSE_JOBS_ROOT: /tmp/license-jobs
+      LICENSE_TESSERACT_CMD: /usr/bin/tesseract
+      LICENSE_PPOCRV5_PYTHON: /app/.venv_ppocrv5/bin/python
+    networks:
+      - default
