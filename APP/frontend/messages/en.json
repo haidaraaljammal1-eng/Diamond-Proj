@@ -1134,6 +1134,7 @@
       "CONTRACT_NOT_FOUND": "This contract was not found.",
       "CONTRACT_INVALID_TRANSITION": "This status change is not allowed.",
       "VEHICLE_NOT_RENTED": "The vehicle must be marked as rented to complete Car-In.",
+      "VEHICLE_NOT_AVAILABLE": "This vehicle is not available for rental.",
       "VEHICLE_ALREADY_RENTED": "This vehicle is already reserved or rented.",
       "CONTRACT_LINK_INVALID": "This contract link is invalid.",
       "CONTRACT_LINK_EXPIRED": "This contract link has expired.",
