@@ -203,9 +203,11 @@ export function createWhatsAppCustomerService(fastify: FastifyInstance) {
       mobile: string | null;
       externalId: string | null;
     } | null = null;
+    let customerVisible = false;
     if (canReadCustomers) {
       try {
         await assertCustomerVisible(prisma, conversation.customerId, auth);
+        customerVisible = true;
         const row = await prisma.customer.findUnique({
           where: { id: conversation.customerId },
           select: { id: true, name: true, mobile: true, externalId: true },
@@ -215,7 +217,12 @@ export function createWhatsAppCustomerService(fastify: FastifyInstance) {
         customer = null;
       }
     }
-    const canReadContracts = hasPermission(auth, PERMISSIONS.CONTRACTS_READ);
+    // Shared office inbox: contract summaries follow the same customer visibility
+    // gate as PII. contracts.read alone must not reveal rentals for a customer
+    // the viewer cannot see. ELITE and UNIQUE contracts stay visible together
+    // once that customer is in scope.
+    const canReadContracts =
+      customerVisible && hasPermission(auth, PERMISSIONS.CONTRACTS_READ);
     if (!canReadContracts) {
       return {
         linked: true as const,

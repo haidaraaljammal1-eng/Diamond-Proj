@@ -21,6 +21,8 @@ if (!RUN) {
     const run = Date.now().toString(36).toUpperCase();
     let linkerToken = "";
     let readerToken = "";
+    let contractsOnlyToken = "";
+    let scopedToken = "";
     let conversationId = "";
     let customerId = 0;
     let eliteContractId = "";
@@ -37,6 +39,8 @@ if (!RUN) {
       await resetWhatsAppTables(prisma);
       const linker = { email: `wa-ctx-l-${run}@example.test`, password: "wa-ctx-link-123" };
       const reader = { email: `wa-ctx-r-${run}@example.test`, password: "wa-ctx-read-123" };
+      const contractsOnly = { email: `wa-ctx-c-${run}@example.test`, password: "wa-ctx-ctr-123" };
+      const scoped = { email: `wa-ctx-s-${run}@example.test`, password: "wa-ctx-scp-123" };
       await seedPaymentUser(prisma, linker.email, linker.password, `wa_ctx_l_${run}`, [
         PERMISSIONS.WHATSAPP_READ,
         PERMISSIONS.WHATSAPP_LINK_CUSTOMER,
@@ -47,8 +51,27 @@ if (!RUN) {
       await seedPaymentUser(prisma, reader.email, reader.password, `wa_ctx_r_${run}`, [
         PERMISSIONS.WHATSAPP_READ,
       ]);
+      await seedPaymentUser(prisma, contractsOnly.email, contractsOnly.password, `wa_ctx_c_${run}`, [
+        PERMISSIONS.WHATSAPP_READ,
+        PERMISSIONS.CONTRACTS_READ,
+      ]);
+      const scopedUserId = await seedPaymentUser(
+        prisma,
+        scoped.email,
+        scoped.password,
+        `wa_ctx_s_${run}`,
+        [PERMISSIONS.WHATSAPP_READ, PERMISSIONS.CUSTOMERS_READ, PERMISSIONS.CONTRACTS_READ],
+      );
+      const branch = await prisma.branch.create({
+        data: { code: `WA-CTX-${run}`.slice(0, 20), name: `WA CTX ${run}` },
+      });
+      await prisma.userBranchAssignment.create({
+        data: { userId: scopedUserId, branchId: branch.id },
+      });
       linkerToken = await login(app, linker);
       readerToken = await login(app, reader);
+      contractsOnlyToken = await login(app, contractsOnly);
+      scopedToken = await login(app, scoped);
       const connection = await prisma.whatsAppConnection.create({
         data: {
           provider: "META_CLOUD_API",
@@ -175,6 +198,37 @@ if (!RUN) {
       assert.equal(blob.includes(eliteContractId), false);
       assert.equal(blob.includes("ELITE"), false);
       assert.equal(blob.includes("UNIQUE"), false);
+    });
+
+    test("contracts.read without a visible customer does not expose rental summaries", async () => {
+      const contractsOnlyRes = await app.inject({
+        method: "GET",
+        url: `/whatsapp/conversations/${conversationId}/customer-context`,
+        headers: auth(contractsOnlyToken),
+      });
+      assert.equal(contractsOnlyRes.statusCode, 200, contractsOnlyRes.body);
+      const contractsOnly = contractsOnlyRes.json().data;
+      assert.equal(contractsOnly.linked, true);
+      assert.equal(contractsOnly.customer, null);
+      assert.equal(contractsOnly.contracts?.canRead, false);
+      assert.equal(contractsOnly.contracts?.active, null);
+      assert.equal(JSON.stringify(contractsOnly).includes(eliteContractId), false);
+
+      const scopedRes = await app.inject({
+        method: "GET",
+        url: `/whatsapp/conversations/${conversationId}/customer-context`,
+        headers: auth(scopedToken),
+      });
+      assert.equal(scopedRes.statusCode, 200, scopedRes.body);
+      const scoped = scopedRes.json().data;
+      assert.equal(scoped.linked, true);
+      assert.equal(scoped.customer, null);
+      assert.equal(scoped.contracts?.canRead, false);
+      assert.equal(scoped.contracts?.active, null);
+      const blob = JSON.stringify(scoped);
+      assert.equal(blob.includes(eliteContractId), false);
+      assert.equal(blob.includes(uniqueContractId), false);
+      assert.equal(blob.includes("CTX ELITE"), false);
     });
   });
 }
