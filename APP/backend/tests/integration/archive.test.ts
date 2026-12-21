@@ -260,7 +260,8 @@ if (!RUN) {
     assert.equal(patch.statusCode, 200, patch.body);
     const updated = patch.json().data;
     assert.equal(updated.parking, 100);
-    assert.equal(updated.total, 1100);
+    // Server-side Archive total sums extra charges only (fuel/salik/parking/blackPoints/fines), excluding rentalTotal.
+    assert.equal(updated.total, 100);
     assert.equal(updated.rentalTotal, 1000);
 
     const patch2 = await app.inject({
@@ -269,7 +270,7 @@ if (!RUN) {
       headers: auth(adminToken),
       payload: { parking: 250 },
     });
-    assert.equal(patch2.json().data.total, 1250);
+    assert.equal(patch2.json().data.total, 250);
   });
 
   test("PATCH updates one field without overwriting others", async () => {
@@ -407,7 +408,15 @@ if (!RUN) {
     assert.equal(patch.json().data.salik, 99);
   });
 
-  test("invalid deliveryTime is rejected", async () => {
+  test("invalid deliveryTime is rejected on create and stored as flexible manual cell value on patch", async () => {
+    const badCreate = await app.inject({
+      method: "POST",
+      url: `/archive/vehicles/${vehicleAId}/rows`,
+      headers: auth(adminToken),
+      payload: { deliveryTime: "25:99" },
+    });
+    assert.equal(badCreate.statusCode, 422);
+
     const create = await app.inject({
       method: "POST",
       url: `/archive/vehicles/${vehicleAId}/rows`,
@@ -423,7 +432,9 @@ if (!RUN) {
       headers: auth(adminToken),
       payload: { deliveryTime: "25:99" },
     });
-    assert.equal(patch.statusCode, 422);
+    assert.equal(patch.statusCode, 200, patch.body);
+    assert.equal(patch.json().data.deliveryTime, null);
+    assert.equal(patch.json().data.manualCellValues?.deliveryTime, "25:99");
   });
 
   test("GET /archive/export requires archive.read and returns XLSX workbook", async () => {
@@ -608,7 +619,8 @@ if (!RUN) {
       String(ws.getCell("A1").value ?? "").includes(`AR ${run} A`),
     );
     assert.ok(targetSheet);
-    targetSheet!.getRow(3).getCell(4).value = "not-a-date";
+    // Negative numeric cells are rejected by import validation (free-text date cells are accepted as flexible manual values).
+    targetSheet!.getRow(3).getCell(1).value = -5;
     const modified = Buffer.from(await wb.xlsx.writeBuffer());
     const { headers, payload } = multipartXlsx("Diamond_Archive.xlsx", modified);
     const res = await app.inject({
@@ -621,6 +633,6 @@ if (!RUN) {
     const preview = res.json().data;
     assert.equal(preview.canConfirm, false);
     assert.ok(preview.errors.length > 0);
-    assert.equal(preview.errors[0].column, "deliveryDate");
+    assert.equal(preview.errors[0].column, "kmOut");
   });
 }

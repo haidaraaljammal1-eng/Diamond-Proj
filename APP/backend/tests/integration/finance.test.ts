@@ -13,6 +13,7 @@ import {
   startReconciliationPayment,
   settlePayment,
 } from "../helpers/payment-integration-helpers";
+import { seedRentalStripeCustomerForTests } from "../helpers/fake-payment-provider";
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
 
 const RUN =
@@ -80,7 +81,12 @@ if (!RUN) {
     });
     vehicleId = vehicle.id;
     const customer = await prisma.customer.create({
-      data: { name: `Finance Customer ${run}` },
+      data: {
+        name: `Finance Customer ${run}`,
+        mobile: `+971500003333`,
+        drivingLicenseNumber: `dl-fin-${run.toLowerCase()}`,
+        drivingLicenseExpiry: new Date("2030-01-01T00:00:00.000Z"),
+      },
     });
     customerId = customer.id;
   });
@@ -228,6 +234,14 @@ if (!RUN) {
         durationUnit: "DAY",
         agreedAmount: 1500,
           collectionMode: "ELECTRONIC",
+        snapshot: {
+          customer: {
+            name: `Finance Customer ${run}`,
+            mobile: `+971500003333`,
+            drivingLicenseNumber: `DL-FIN-${run}`,
+            drivingLicenseExpiry: "2030-01-01",
+          },
+        },
         acceptance: {
           create: {
             acceptedAt: new Date("2026-06-01T10:00:00.000Z"),
@@ -257,6 +271,7 @@ if (!RUN) {
     const { PAYMENT_METHOD_AUTHORIZATION_VERSION_V2 } = await import(
       "src/modules/contracts/payment/payment-consent.catalog"
     );
+    await seedRentalStripeCustomerForTests(app, signed.id);
     const started = await paymentService.startPayment({
       purpose: "RENTAL",
       targetId: signed.id,

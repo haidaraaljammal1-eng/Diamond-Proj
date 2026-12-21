@@ -21,6 +21,7 @@ import {
   confirmRentalPaymentViaStatusToken,
   createFakePaymentProvider,
   ELECTRONIC_RENTAL_PAYMENT_START_PAYLOAD,
+  prepareElectronicRentalPaymentHarness,
   sendTestStripeWebhook,
 } from "../helpers/fake-payment-provider";
 import { resetPaymentProviderReconcileCooldown } from "src/modules/contracts/payment/payment-reconcile-policy";
@@ -151,6 +152,7 @@ if (!RUN) {
       });
       const payProvider = createFakePaymentProvider(`${run}-rn-${seq}`);
       setPaymentProviderForTests(payProvider.provider);
+      await prepareElectronicRentalPaymentHarness(app, rentalToken);
       const payStart = await app.inject({
         method: "POST",
         url: `/contracts/rental/${rentalToken}/payment`,
@@ -370,7 +372,21 @@ if (!RUN) {
       assert.equal(await ledgerCount(contract.id), 1);
       assert.equal(
         await prisma.domainOutboxEvent.count({
-          where: { aggregateId: contract.id, eventType: "contract.closed" },
+          where: {
+            aggregateId: contract.id,
+            eventType: "contract.closed",
+            dedupeKey: `contract.closed:${contract.id}:reconciliation_close`,
+          },
+        }),
+        1,
+      );
+      assert.equal(
+        await prisma.domainOutboxEvent.count({
+          where: {
+            aggregateId: contract.id,
+            eventType: "contract.closed",
+            dedupeKey: `contract.closed:${contract.id}:pushover`,
+          },
         }),
         1,
       );

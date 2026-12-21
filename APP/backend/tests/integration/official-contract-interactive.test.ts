@@ -124,6 +124,13 @@ if (!RUN) {
     test("OCR identity fields stay locked; empty manual fields are editable", async () => {
       const ctx = await offer();
       await seedReadyIdentity(app, ctx.token);
+      const passportRow = await prisma.passportExtraction.findFirstOrThrow({
+        where: { contractId: ctx.contractId },
+      });
+      await prisma.passportExtraction.update({
+        where: { id: passportRow.id },
+        data: { fullName: "TEST PERSON", nationality: "TEST" },
+      });
       const locked = await patch(ctx.token, { hirerName: "EDITED" });
       assert.equal(locked.statusCode, 403, locked.body);
       assert.equal(locked.json().error.context.reason, "OFFICIAL_CONTRACT_FIELD_LOCKED");
@@ -279,10 +286,18 @@ if (!RUN) {
       res = await sign(ctx.token);
       assert.equal(res.statusCode, 409, res.body);
       assert.equal(res.json().error.context.reason, "OFFICIAL_CONTRACT_INCOMPLETE");
-      assert.deepEqual(res.json().error.context.missing, ["ADDRESS", "TELEPHONE", "SIGNATURE_HIRER"]);
+      assert.deepEqual(res.json().error.context.missing, [
+        "HIRER_NAME",
+        "NATIONALITY",
+        "ADDRESS",
+        "TELEPHONE",
+        "SIGNATURE_HIRER",
+      ]);
 
       await putSignature(ctx.token, "hirer");
       await patch(ctx.token, {
+        hirerName: "TEST PERSON",
+        nationality: "UAE",
         telephone: "+971500000000",
         address: "Dubai Marina",
       });

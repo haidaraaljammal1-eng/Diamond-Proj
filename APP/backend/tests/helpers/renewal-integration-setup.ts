@@ -182,20 +182,35 @@ export async function createActiveRentalContract(
     contractId,
   );
 
-  const photos = await Promise.all(CAR_OUT_REQUIRED_ANGLES.map(async () => nextAttachment()));
-  const carOut = await app.inject({
-    method: "POST",
+  const carOutDraft = await app.inject({
+    method: "PATCH",
     url: `/contracts/${contractId}/car-out`,
     headers: authHeaders(),
-    payload: {
-      mileageOut: 1000,
-      fuelOut: "F",
-      photos: CAR_OUT_REQUIRED_ANGLES.map((angle, i) => ({
-        attachmentId: photos[i]!,
-        angle,
-      })),
-      hirerSignatureAttachmentId: await nextAttachment(),
-    },
+    payload: { mileageOut: 1000, fuelOut: "F" },
+  });
+  assert.equal(carOutDraft.statusCode, 200, carOutDraft.body);
+  for (const angle of CAR_OUT_REQUIRED_ANGLES) {
+    const body = multipart(png);
+    const uploaded = await app.inject({
+      method: "POST",
+      url: `/contracts/${contractId}/car-out/photos?angle=${angle}`,
+      payload: body.payload,
+      headers: { ...body.headers, ...authHeaders() },
+    });
+    assert.equal(uploaded.statusCode, 200, `${angle}: ${uploaded.body}`);
+  }
+  const sigBody = multipart(png);
+  const signature = await app.inject({
+    method: "POST",
+    url: `/contracts/${contractId}/car-out/signature`,
+    payload: sigBody.payload,
+    headers: { ...sigBody.headers, ...authHeaders() },
+  });
+  assert.equal(signature.statusCode, 200, signature.body);
+  const carOut = await app.inject({
+    method: "POST",
+    url: `/contracts/${contractId}/car-out/complete`,
+    headers: authHeaders(),
   });
   assert.equal(carOut.statusCode, 200, carOut.body);
 

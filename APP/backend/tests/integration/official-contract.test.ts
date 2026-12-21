@@ -126,8 +126,8 @@ if (!RUN) {
       assert.equal(v.vehicle.color, "Silver");
       assert.equal(v.vehicle.yearMade, 2024);
       assert.equal(v.vehicle.plateCode, null);
-      assert.equal(v.hirer.name, "TEST PERSON");
-      assert.equal(v.hirer.nationality, "TEST");
+      assert.equal(v.hirer.name, null);
+      assert.equal(v.hirer.nationality, null);
       assert.equal(v.hirer.passportNumber, "TEST123456");
       assert.equal(v.hirer.driverLicenseNumber, "DL-OC-1");
       assert.equal(v.hirer.driverLicenseExpiryDate, "2031-02-03");
@@ -135,7 +135,8 @@ if (!RUN) {
       assert.equal(v.hirer.telephone, null);
       assert.deepEqual(v.additionalDriver, { name: null, nationality: null, driverLicenseNumber: null });
       assert.deepEqual(v.sponsor, { name: null, idNumber: null });
-      assert.equal(v.rental.numberOfDays, 7);
+      assert.equal(v.rental.durationValue, 1);
+      assert.equal(v.rental.durationUnit, "WEEK");
       assert.equal(v.rental.periodConsistent, true);
       assert.equal(v.rental.includedKmPerDay, null);
       assert.equal(v.rental.extraKmRate, null);
@@ -202,7 +203,11 @@ if (!RUN) {
     test("customer review: allowed fields persist as overrides; OCR rows untouched; no OCR call; audit has no PII", async () => {
       const ctx = await offer();
       await seedReadyIdentity(app, ctx.token);
-      const passportBefore = await prisma.passportExtraction.findFirstOrThrow({ where: { contractId: ctx.contractId } });
+      const passportSeed = await prisma.passportExtraction.findFirstOrThrow({ where: { contractId: ctx.contractId } });
+      const passportBefore = await prisma.passportExtraction.update({
+        where: { id: passportSeed.id },
+        data: { fullName: "TEST PERSON", nationality: "TEST" },
+      });
       const licenseBefore = await prisma.drivingLicenseVerification.findFirstOrThrow({ where: { contractId: ctx.contractId } });
 
       const counter = createFakeVisionAIProvider();
@@ -268,7 +273,8 @@ if (!RUN) {
       assert.equal(await prisma.officialContractReviewDraft.count({ where: { contractId: ctx.contractId } }), 0);
       const v = (await getOfficial(ctx.token)).json().data;
       assert.equal(v.contract.agreementNumber, ctx.contractNumber);
-      assert.equal(v.rental.numberOfDays, 7);
+      assert.equal(v.rental.durationValue, 1);
+      assert.equal(v.rental.durationUnit, "WEEK");
     });
 
     test("review is blocked before identity is ready and after signature", async () => {

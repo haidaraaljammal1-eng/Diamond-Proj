@@ -83,7 +83,7 @@ if (!RUN) {
       await app.close();
     });
 
-    test("electronic AWAITING_PAYMENT is excluded from finance office receivables", async () => {
+    test("electronic AWAITING_PAYMENT appears in finance receivables and is superseded by office renewal", async () => {
       const active = await nextActive();
       const renewToken = await issueElectronicLink(active.contractId, 2, 250);
       const confirm = await app.inject({
@@ -105,10 +105,11 @@ if (!RUN) {
         headers: auth(),
       });
       assert.equal(receivables.statusCode, 200, receivables.body);
-      assert.equal(
-        receivables.json().data.some((row: { sourceId: string }) => row.sourceId === awaiting.id),
-        false,
+      const awaitingRow = receivables.json().data.find(
+        (row: { sourceId: string; outstandingAmount: number }) => row.sourceId === awaiting.id,
       );
+      assert.ok(awaitingRow, "awaiting electronic renewal appears in Finance RENEWAL receivables");
+      assert.equal(awaitingRow.outstandingAmount, 250);
 
       const office = await officeRenew(active.contractId, 1, 120);
       assert.equal(office.statusCode, 200, office.body);
@@ -120,6 +121,11 @@ if (!RUN) {
         url: `/finance/open-receivables?sourceType=RENEWAL&pageSize=100&search=${encodeURIComponent(active.contractNumber)}`,
         headers: auth(),
       });
+      assert.equal(
+        afterOffice.json().data.some((r: { sourceId: string }) => r.sourceId === awaiting.id),
+        false,
+        "superseded awaiting electronic renewal is removed from Finance open receivables",
+      );
       const row = afterOffice.json().data.find(
         (r: { sourceId: string }) => r.sourceId === officeRenewal?.id,
       );

@@ -24,6 +24,7 @@ import {
   seedPaymentUser,
   settlePayment,
 } from "../helpers/payment-integration-helpers";
+import { seedRentalStripeCustomerForTests } from "../helpers/fake-payment-provider";
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
 
 const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -171,7 +172,14 @@ if (!RUN) {
     });
     eliteVehicleId = eliteVehicle.id;
 
-    const customer = await prisma.customer.create({ data: { name: `FC Customer ${run}` } });
+    const customer = await prisma.customer.create({
+      data: {
+        name: `FC Customer ${run}`,
+        mobile: `+971500001111`,
+        drivingLicenseNumber: `dl-fc-${run.toLowerCase()}`,
+        drivingLicenseExpiry: new Date("2030-01-01T00:00:00.000Z"),
+      },
+    });
     customerId = customer.id;
   });
 
@@ -322,6 +330,14 @@ if (!RUN) {
         durationUnit: "DAY",
         agreedAmount: 1500,
           collectionMode: "ELECTRONIC",
+        snapshot: {
+          customer: {
+            name: `FC Customer ${run}`,
+            mobile: `+971500001111`,
+            drivingLicenseNumber: `DL-FC-${run}`,
+            drivingLicenseExpiry: "2030-01-01",
+          },
+        },
         acceptance: {
           create: {
             acceptedAt: new Date("2026-06-01T10:00:00.000Z"),
@@ -331,6 +347,7 @@ if (!RUN) {
       },
     });
 
+    await seedRentalStripeCustomerForTests(app, contract.id);
     const { createContractPaymentService } = await import(
       "src/modules/contracts/payment/contract-payment.service"
     );

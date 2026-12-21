@@ -22,12 +22,13 @@ if (!RUN) {
     const run = Date.now().toString(36).toUpperCase();
     let readerToken = "";
     let strangerToken = "";
+    let readerUserId = 0;
 
     before(async () => {
       const { buildApp } = await import("src/app");
       app = await buildApp();
       prisma = app.prisma;
-      await seedPaymentUser(
+      readerUserId = await seedPaymentUser(
         prisma,
         `fin-stmt-${run}@example.test`,
         "fin-stmt-pass",
@@ -100,6 +101,86 @@ if (!RUN) {
     });
 
     test("ELITE Oct 2026 collections carry distinct contract numbers", async () => {
+      const eliteId = await companyId(prisma, "ELITE");
+      const vehicle = await prisma.vehicle.create({
+        data: {
+          companyId: eliteId,
+          vehicleName: `Stmt Elite ${run}`,
+          plateNumber: `ST ${run}`,
+          operationalStatus: "AVAILABLE",
+          dailyRate: 500,
+        },
+      });
+      const customer = await prisma.customer.create({
+        data: { name: `Stmt Customer ${run}` },
+      });
+      const contractNumA = `DE-2026-STMT-A-${run}`;
+      const contractNumB = `DE-2026-STMT-B-${run}`;
+      const [contractA, contractB] = await Promise.all([
+        prisma.contract.create({
+          data: {
+            companyId: eliteId,
+            contractNumber: contractNumA,
+            status: "PAID",
+            vehicleId: vehicle.id,
+            customerId: customer.id,
+            createdByUserId: readerUserId,
+            priceType: "DAILY",
+            rentalDays: 2,
+            durationValue: 2,
+            durationUnit: "DAY",
+            agreedAmount: 1000,
+            collectionMode: "ELECTRONIC",
+          },
+        }),
+        prisma.contract.create({
+          data: {
+            companyId: eliteId,
+            contractNumber: contractNumB,
+            status: "PAID",
+            vehicleId: vehicle.id,
+            customerId: customer.id,
+            createdByUserId: readerUserId,
+            priceType: "DAILY",
+            rentalDays: 3,
+            durationValue: 3,
+            durationUnit: "DAY",
+            agreedAmount: 1500,
+            collectionMode: "ELECTRONIC",
+          },
+        }),
+      ]);
+      await prisma.financialLedgerEntry.createMany({
+        data: [
+          {
+            kind: "RENTAL_PAYMENT",
+            sourceType: "CONTRACT_PAYMENT",
+            sourceId: `stmt-a-${run}`,
+            dedupeKey: `stmt:oct2026:a:${run}`,
+            amount: 1000,
+            currency: "AED",
+            occurredAt: new Date("2026-10-10T10:00:00.000Z"),
+            contractId: contractA.id,
+            customerId: customer.id,
+            vehicleId: vehicle.id,
+            companyId: eliteId,
+          },
+          {
+            kind: "RENTAL_PAYMENT",
+            sourceType: "CONTRACT_PAYMENT",
+            sourceId: `stmt-b-${run}`,
+            dedupeKey: `stmt:oct2026:b:${run}`,
+            amount: 1500,
+            currency: "AED",
+            occurredAt: new Date("2026-10-15T10:00:00.000Z"),
+            contractId: contractB.id,
+            customerId: customer.id,
+            vehicleId: vehicle.id,
+            companyId: eliteId,
+          },
+        ],
+      });
+
       const statements = createFinanceStatementService(prisma);
       const snapshot = await statements.loadSnapshot("ELITE", {
         periodType: "MONTHLY",
@@ -113,8 +194,9 @@ if (!RUN) {
           .map((l) => l.contractNumber)
           .filter(Boolean),
       );
-      assert.ok(contracts.has("DE-2026-000192"));
-      assert.ok(contracts.has("DE-2026-000201"));
+      assert.ok(contracts.has(contractNumA), `expected ${contractNumA} in ${[...contracts].join(",")}`);
+      assert.ok(contracts.has(contractNumB), `expected ${contractNumB} in ${[...contracts].join(",")}`);
+      assert.ok(contracts.size >= 2);
       assert.equal(snapshot.lines.length, contracts.size >= 1 ? snapshot.lines.length : 0);
     });
 

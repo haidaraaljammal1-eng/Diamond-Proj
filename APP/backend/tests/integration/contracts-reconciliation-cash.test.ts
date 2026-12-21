@@ -244,10 +244,22 @@ if (!RUN) {
       });
       assert.equal(confirmed.length, 1);
       assert.equal(await ledgerCount(contract.id), 1);
-      const closes = await prisma.domainOutboxEvent.count({
-        where: { aggregateId: contract.id, eventType: "contract.closed" },
+      const reconciliationCloses = await prisma.domainOutboxEvent.count({
+        where: {
+          aggregateId: contract.id,
+          eventType: "contract.closed",
+          dedupeKey: `contract.closed:${contract.id}:reconciliation_close`,
+        },
       });
-      assert.equal(closes, 1);
+      const pushoverCloses = await prisma.domainOutboxEvent.count({
+        where: {
+          aggregateId: contract.id,
+          eventType: "contract.closed",
+          dedupeKey: `contract.closed:${contract.id}:pushover`,
+        },
+      });
+      assert.equal(reconciliationCloses, 1);
+      assert.equal(pushoverCloses, 1);
     });
 
     test("unresolved road liability blocks cash", async () => {

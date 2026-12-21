@@ -13,7 +13,10 @@ import {
   startReconciliationPayment,
   settlePayment,
 } from "../helpers/payment-integration-helpers";
-import { sendTestStripeWebhook } from "../helpers/fake-payment-provider";
+import {
+  seedRentalStripeCustomerForTests,
+  sendTestStripeWebhook,
+} from "../helpers/fake-payment-provider";
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
 
 const RUN =
@@ -204,7 +207,16 @@ if (!RUN) {
         },
       });
       vehicleId = vehicle.id;
-      customerId = (await prisma.customer.create({ data: { name: `OR Customer ${run}` } })).id;
+      customerId = (
+        await prisma.customer.create({
+          data: {
+            name: `OR Customer ${run}`,
+            mobile: `+971500002222`,
+            drivingLicenseNumber: `dl-or-${run.toLowerCase()}`,
+            drivingLicenseExpiry: new Date("2030-01-01T00:00:00.000Z"),
+          },
+        })
+      ).id;
     });
 
     after(async () => {
@@ -239,6 +251,14 @@ if (!RUN) {
           durationUnit: "DAY",
           agreedAmount: 1500,
           collectionMode: "ELECTRONIC",
+          snapshot: {
+            customer: {
+              name: `OR Customer ${run}`,
+              mobile: `+971500002222`,
+              drivingLicenseNumber: `DL-OR-${run}`,
+              drivingLicenseExpiry: "2030-01-01",
+            },
+          },
           acceptance: {
             create: {
               acceptedAt: new Date("2026-06-01T10:00:00.000Z"),
@@ -342,6 +362,7 @@ if (!RUN) {
       const { PAYMENT_METHOD_AUTHORIZATION_VERSION_V2 } = await import(
         "src/modules/contracts/payment/payment-consent.catalog"
       );
+      await seedRentalStripeCustomerForTests(app, rentalContract.id);
       const rentalStarted = await paymentService.startPayment({
         purpose: "RENTAL",
         targetId: rentalContract.id,
