@@ -20,6 +20,7 @@ export function connectionBanner(connection: WhatsAppConnectionDto | null): What
   if (!connection || connection.status === "DISCONNECTED") return "disconnected";
   if (connection.status === "REAUTH_REQUIRED") return "reauth";
   if (connection.status === "ERROR") return "error";
+  if (connection.suspended) return "suspended";
   const caps = connectionCapabilities(connection);
   if (caps.supportsQrAuthentication) {
     const session = connection.providerSessionStatus;

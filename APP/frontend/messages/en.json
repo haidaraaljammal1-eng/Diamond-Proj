@@ -3424,6 +3424,10 @@
       "selectConversation": "Select a conversation to send a message.",
       "readyHint": "Manual text messages only. Recipient is set by the conversation.",
       "noPermission": "You do not have permission to send WhatsApp messages.",
+      "outcome": {
+        "failed": "The message was not sent. You can edit it and send again.",
+        "unknown": "WhatsApp has not confirmed this message yet. Check the chat before sending it again."
+      },
       "reason": {
         "READY": "Manual text messages only. Recipient is set by the conversation.",
         "NO_ACTIVE_CONNECTION": "WhatsApp is not connected for sending.",
@@ -3433,7 +3437,8 @@
         "CUSTOMER_SERVICE_WINDOW_UNKNOWN": "The customer service window cannot be verified, so free-form messages cannot be sent.",
         "PROVIDER_NOT_CONFIGURED": "WhatsApp messaging is not configured.",
         "PROVIDER_NOT_AUTHENTICATED": "WhatsApp connection is not ready.",
-        "QR_REQUIRED": "Scan the QR code to connect WhatsApp."
+        "QR_REQUIRED": "Scan the QR code to connect WhatsApp.",
+        "CONNECTION_SUSPENDED": "Sending is paused on this WhatsApp number. A manager must resume it from WhatsApp settings."
       }
     },
     "message": {
@@ -3508,6 +3513,10 @@
         "title": "WhatsApp on standby",
         "body": "The WhatsApp session is on standby and is not ready to send."
       },
+      "suspended": {
+        "title": "Sending is paused",
+        "body": "Diamond paused sending on this number because the channel changed or could not be verified. Received messages still arrive. A manager can resume sending from WhatsApp settings."
+      },
       "status": {
         "disconnected": "No connection",
         "LINKING": "Account linking",
@@ -3559,6 +3568,15 @@
       "WHATSAPP_MEDIA_UNAVAILABLE": "This media is no longer available.",
       "WHATSAPP_MEDIA_INVALID_TYPE": "This file type is not allowed.",
       "WHATSAPP_MEDIA_TOO_LARGE": "This file is too large.",
+      "WHATSAPP_CONNECTION_SUSPENDED": "Sending is paused on this WhatsApp number. A manager must resume it from WhatsApp settings.",
+      "WHATSAPP_CONNECTION_NOT_SUSPENDED": "This WhatsApp number is not paused.",
+      "WHATSAPP_RESUME_VERIFICATION_FAILED": "The WhatsApp number could not be verified, so sending stays paused. Check the channel and try again.",
+      "WHATSAPP_CONNECTION_CHANGE_IN_PROGRESS": "Another WhatsApp connection change is in progress. Try again in a moment.",
+      "WHATSAPP_CONNECTION_ALREADY_CHANGED": "The WhatsApp connection changed meanwhile. Refresh and try again.",
+      "WHATSAPP_CONNECTION_NOT_FOUND": "No WhatsApp connection was found.",
+      "WHATSAPP_CONNECTION_VALIDATION_FAILED": "The WhatsApp connection could not be validated.",
+      "WHATSAPP_PROVIDER_AUTH_FAILED": "WhatsApp rejected the saved credentials. Reconnect the number.",
+      "WHATSAPP_GROUP_CUSTOMER_OPERATIONS_FORBIDDEN": "Customers cannot be linked to a group chat.",
       "WHATSAPP_VOICE_UNSUPPORTED": "This recording cannot be sent as a WhatsApp voice note.",
       "WHATSAPP_TEMPLATE_NOT_APPROVED": "This template is not approved for sending.",
       "WHATSAPP_TEMPLATE_NOT_FOUND": "This template was not found.",
@@ -3607,6 +3625,7 @@
       "sendVoice": "Send voice note",
       "micDenied": "Microphone permission is required to record a voice note.",
       "micMissing": "This browser cannot record a voice note. You can still attach an audio file.",
+      "tooLarge": "This file is too large to send. The limit for {kind} is {limit} MB.",
       "recording": "Recording",
       "playVoice": "Play voice message",
       "pauseVoice": "Pause voice message",
@@ -3647,6 +3666,8 @@
       "showQr": "Show QR Code",
       "qrHint": "Scan the QR code to connect WhatsApp.",
       "qrLoading": "Loading QR code…",
+      "resumeSending": "Resume sending",
+      "resumeSendingHint": "Diamond checks the session, channel and webhook again before sending resumes.",
       "historySync": "Sync history",
       "historySyncRunning": "Syncing chat history…",
       "historySyncPartial": "Whapi may not include the full phone archive. Diamond imports what the channel exposes.",

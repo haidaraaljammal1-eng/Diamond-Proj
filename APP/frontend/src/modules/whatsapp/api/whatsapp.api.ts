@@ -313,6 +313,13 @@ export async function configureWhapiConnection(input: {
   return response.data;
 }
 
+export async function resumeWhapiConnection(): Promise<WhatsAppConnectionDto> {
+  const response = await apiRequest<WhatsAppConnectionDto>(`${WHATSAPP_PATH}/connection/whapi/resume`, {
+    method: "POST",
+  });
+  return response.data;
+}
+
 export async function bootstrapWhatsAppConnection(): Promise<WhatsAppConnectionDto> {
   const response = await apiRequest<WhatsAppConnectionDto>(
     `${WHATSAPP_PATH}/connection/bootstrap`,

@@ -201,7 +201,12 @@ export function WhatsAppChatPane({
         ))}
       </div>
 
-      <WhatsAppComposer replyTo={replyTo} onClearReply={() => setReplyTo(null)} />
+      <WhatsAppComposer
+        key={conversation.id}
+        conversationId={conversation.id}
+        replyTo={replyTo}
+        onClearReply={() => setReplyTo(null)}
+      />
     </section>
   );
 }

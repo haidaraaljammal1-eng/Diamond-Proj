@@ -304,6 +304,18 @@ export function WhatsAppConnectionSettings({
     }
   }
 
+  async function resume() {
+    setBusy(true);
+    setError(null);
+    try {
+      await inbox.resumeConnection();
+    } catch (err) {
+      setError(resolveWhatsAppErrorMessage(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function disconnect() {
     setBusy(true);
     try {
@@ -502,6 +514,20 @@ export function WhatsAppConnectionSettings({
               <Button type="button" variant="secondary" disabled={busy} onClick={() => void activate()}>
                 {t("manage.completeSetup")}
               </Button>
+            ) : null}
+            {linked && banner === "suspended" && inbox.hasManageConnectionPermission && !inbox.simulationActive ? (
+              <>
+                <p>{t("manage.resumeSendingHint")}</p>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={busy}
+                  data-testid="whatsapp-resume-sending"
+                  onClick={() => void resume()}
+                >
+                  {t("manage.resumeSending")}
+                </Button>
+              </>
             ) : null}
             {linked ? (
               <Button

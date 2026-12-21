@@ -31,6 +31,7 @@ import type {
   WhatsAppListQuery,
   WhatsAppMessageDto,
   WhatsAppPageMeta,
+  WhatsAppSendOutcome,
   WhatsAppTemplateDto,
 } from "../types/whatsapp.types";
 import { WHATSAPP_MESSAGE_PAGE_SIZE, WHATSAPP_PAGE_SIZE } from "../types/whatsapp.types";
@@ -43,6 +44,10 @@ import {
   reconcileSelectedConversation,
 } from "../utils/whatsapp-view-model";
 import type { WhatsAppRealtimeTransportStatus } from "../realtime/whatsapp.realtime";
+
+async function simulatedOutcome(sent: boolean | Promise<boolean>): Promise<WhatsAppSendOutcome> {
+  return (await sent) ? "ACCEPTED" : "ERROR";
+}
 
 export interface UseWhatsAppResult {
   connection: WhatsAppConnectionDto | null;
@@ -77,13 +82,14 @@ export interface UseWhatsAppResult {
   customerMatchRevision: number;
   load: () => Promise<void>;
   refresh: () => Promise<void>;
+  resumeConnection: () => Promise<void>;
   applySearch: (search: string) => void;
   setUnreadFilter: (unread: boolean) => void;
   loadMoreConversations: () => Promise<void>;
   selectConversation: (id: string) => void;
   clearSelection: () => void;
   loadOlderMessages: () => Promise<void>;
-  sendText: (text: string, idempotencyKey: string, replyToMessageId?: string) => Promise<boolean>;
+  sendText: (text: string, idempotencyKey: string, replyToMessageId?: string) => Promise<WhatsAppSendOutcome>;
   sendTemplate: (
     input: {
       name: string;
@@ -92,11 +98,11 @@ export interface UseWhatsAppResult {
       bodyParameters: string[];
     },
     idempotencyKey: string,
-  ) => Promise<boolean>;
+  ) => Promise<WhatsAppSendOutcome>;
   sendMedia: (
     input: { file: File; messageType: string; caption?: string },
     idempotencyKey: string,
-  ) => Promise<boolean>;
+  ) => Promise<WhatsAppSendOutcome>;
   simulationSetConnection?: (state: "DISCONNECTED" | "LINKED" | "LINKED_ACTIVE") => void;
   simulationLinkCustomer?: (customerId: number) => void;
   simulationUnlinkCustomer?: () => void;
@@ -141,8 +147,12 @@ export function useWhatsApp(options?: { disableSimulation?: boolean }): UseWhats
   const messagesStatus = useWhatsAppStore((state) => state.messagesStatus);
   const messagesError = useWhatsAppStore((state) => state.messagesError);
   const markReadError = useWhatsAppStore((state) => state.markReadError);
-  const sending = useWhatsAppStore((state) => state.sending);
-  const sendError = useWhatsAppStore((state) => state.sendError);
+  const sending = useWhatsAppStore((state) =>
+    state.selectedConversationId ? (state.sendingByConversation[state.selectedConversationId] ?? false) : false,
+  );
+  const sendError = useWhatsAppStore((state) =>
+    state.selectedConversationId ? (state.sendErrorByConversation[state.selectedConversationId] ?? null) : null,
+  );
   const realtimeStatus = useWhatsAppStore((state) => state.realtimeStatus);
   const customerMatchRevision = useWhatsAppStore((state) => state.customerMatchRevision);
   const sendText = useWhatsAppStore((state) => state.sendText);
@@ -150,6 +160,7 @@ export function useWhatsApp(options?: { disableSimulation?: boolean }): UseWhats
   const sendMedia = useWhatsAppStore((state) => state.sendMedia);
   const load = useWhatsAppStore((state) => state.load);
   const refresh = useWhatsAppStore((state) => state.refresh);
+  const resumeConnection = useWhatsAppStore((state) => state.resumeConnection);
   const setSearch = useWhatsAppStore((state) => state.setSearch);
   const setUnreadFilter = useWhatsAppStore((state) => state.setUnreadFilter);
   const loadMoreConversations = useWhatsAppStore((state) => state.loadMoreConversations);
@@ -301,6 +312,7 @@ export function useWhatsApp(options?: { disableSimulation?: boolean }): UseWhats
       customerMatchRevision,
       load,
       refresh,
+      resumeConnection,
       applySearch: (search: string) => {
         if (simulationActive) {
           setSimSearch(search);
@@ -341,23 +353,23 @@ export function useWhatsApp(options?: { disableSimulation?: boolean }): UseWhats
         await loadOlderMessages();
       },
       sendText: async (text: string, idempotencyKey: string, replyToMessageId?: string) => {
-        if (!displaySelectedId) return false;
+        if (!displaySelectedId) return "ERROR";
         if (simulationActive) {
-          return sendSim(displaySelectedId, text);
+          return simulatedOutcome(sendSim(displaySelectedId, text));
         }
         return sendText(displaySelectedId, text, idempotencyKey, replyToMessageId);
       },
       sendTemplate: async (input, idempotencyKey) => {
-        if (!displaySelectedId) return false;
+        if (!displaySelectedId) return "ERROR";
         if (simulationActive) {
-          return sendSimTemplate(displaySelectedId, input);
+          return simulatedOutcome(sendSimTemplate(displaySelectedId, input));
         }
         return sendTemplate(displaySelectedId, input, idempotencyKey);
       },
       sendMedia: async (input, idempotencyKey) => {
-        if (!displaySelectedId) return false;
+        if (!displaySelectedId) return "ERROR";
         if (simulationActive) {
-          return sendSimMedia(displaySelectedId, input);
+          return simulatedOutcome(sendSimMedia(displaySelectedId, input));
         }
         return sendMedia(displaySelectedId, input, idempotencyKey);
       },
@@ -397,6 +409,7 @@ export function useWhatsApp(options?: { disableSimulation?: boolean }): UseWhats
       customerMatchRevision,
       load,
       refresh,
+      resumeConnection,
       setSearch,
       setSimSearch,
       setUnreadFilter,

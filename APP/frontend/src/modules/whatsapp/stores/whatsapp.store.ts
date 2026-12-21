@@ -9,6 +9,7 @@ import {
   listWhatsAppConversations,
   listWhatsAppMessages,
   markWhatsAppConversationRead,
+  resumeWhapiConnection,
   sendWhatsAppMediaMessage,
   sendWhatsAppTemplateMessage,
   sendWhatsAppTextMessage,
@@ -21,6 +22,7 @@ import type {
   WhatsAppLoadStatus,
   WhatsAppMessageDto,
   WhatsAppPageMeta,
+  WhatsAppSendOutcome,
   WhatsAppSendResult,
 } from "../types/whatsapp.types";
 import { WHATSAPP_MESSAGE_PAGE_SIZE, WHATSAPP_PAGE_SIZE } from "../types/whatsapp.types";
@@ -37,6 +39,7 @@ import {
   toChronologicalPage,
   upsertConversationForRealtime,
 } from "../utils/whatsapp-view-model";
+import { sendOutcomeFromHttpStatus, sendOutcomeFromState } from "../utils/whatsapp-send-outcome";
 import { whatsappCustomerMatch } from "../utils/whatsapp-customer-match";
 import { whatsappCustomerContext } from "../utils/whatsapp-customer-context";
 import { traceWhatsAppRealtime } from "../utils/whatsapp-realtime-trace";
@@ -59,12 +62,14 @@ interface WhatsAppState {
   messagesStatus: WhatsAppLoadStatus;
   messagesError: ApiRequestError | null;
   markReadError: ApiRequestError | null;
-  sending: boolean;
-  sendError: ApiRequestError | null;
+  sendingByConversation: Record<string, boolean>;
+  sendErrorByConversation: Record<string, ApiRequestError | null>;
   realtimeStatus: WhatsAppRealtimeTransportStatus;
   customerMatchRevision: number;
   load: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Re-verifies the Whapi channel and lifts a suspension; throws the backend error. */
+  resumeConnection: () => Promise<void>;
   reconcileRealtime: () => Promise<void>;
   setRealtimeStatus: (status: WhatsAppRealtimeTransportStatus) => void;
   applyRealtimeEvent: (event: WhatsAppRealtimeEvent) => Promise<void>;
@@ -79,7 +84,7 @@ interface WhatsAppState {
     text: string,
     idempotencyKey: string,
     replyToMessageId?: string,
-  ) => Promise<boolean>;
+  ) => Promise<WhatsAppSendOutcome>;
   sendTemplate: (
     conversationId: string,
     input: {
@@ -89,12 +94,12 @@ interface WhatsAppState {
       bodyParameters?: string[];
     },
     idempotencyKey: string,
-  ) => Promise<boolean>;
+  ) => Promise<WhatsAppSendOutcome>;
   sendMedia: (
     conversationId: string,
     input: { file: File; messageType: string; caption?: string },
     idempotencyKey: string,
-  ) => Promise<boolean>;
+  ) => Promise<WhatsAppSendOutcome>;
 }
 
 const DEFAULT_QUERY: WhatsAppListQuery = {
@@ -106,7 +111,6 @@ const DEFAULT_QUERY: WhatsAppListQuery = {
 
 let connectionRequestId = 0;
 let listRequestId = 0;
-let messagesRequestId = 0;
 let listInFlight: Promise<void> | null = null;
 const seenRealtimeEventIds = new Set<string>();
 /** Per-conversation generation: stale realtime/select responses are ignored per id. */
@@ -162,8 +166,8 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => ({
   messagesStatus: "idle",
   messagesError: null,
   markReadError: null,
-  sending: false,
-  sendError: null,
+  sendingByConversation: {},
+  sendErrorByConversation: {},
   realtimeStatus: "idle",
   customerMatchRevision: 0,
 
@@ -177,6 +181,14 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => ({
     const selectedId = get().selectedConversationId;
     set({ customerMatchRevision: get().customerMatchRevision + 1 });
     await Promise.all([loadConnection(set), loadConversations(get, set, { replace: true })]);
+    if (selectedId) get().selectConversation(selectedId);
+  },
+
+  async resumeConnection() {
+    const connection = await resumeWhapiConnection();
+    connectionRequestId += 1;
+    set({ connection, connectionStatus: "ready", connectionError: null });
+    const selectedId = get().selectedConversationId;
     if (selectedId) get().selectConversation(selectedId);
   },
 
@@ -271,7 +283,6 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => ({
   },
 
   clearSelection() {
-    messagesRequestId += 1;
     set({
       selectedConversationId: null,
       selectedConversation: null,
@@ -323,91 +334,70 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => ({
     }
   },
 
-  async sendText(conversationId, text, idempotencyKey, replyToMessageId) {
-    if (get().sending) return false;
-    set({ sending: true, sendError: null });
-    try {
-      const result = await sendWhatsAppTextMessage(
-        conversationId,
-        text,
-        idempotencyKey,
-        replyToMessageId,
-      );
-      if (get().selectedConversationId !== conversationId) {
-        set({ sending: false });
-        return true;
-      }
-      const current = get().messagesByConversation[conversationId] ?? [];
-      set({
-        sending: false,
-        sendError: null,
-        selectedConversation: reconcileSelectedConversation(
-          get().conversations.map((item) =>
-            item.id === conversationId
-              ? {
-                  ...item,
-                  lastMessagePreview: result.conversation.lastMessagePreview,
-                  lastMessageType: result.conversation.lastMessageType,
-                  lastMessageAt: result.conversation.lastMessageAt,
-                  unreadCount: result.conversation.unreadCount,
-                }
-              : item,
-          ),
-          result.conversation,
-        ),
-        messagesByConversation: {
-          ...get().messagesByConversation,
-          [conversationId]: appendMessageById(current, result.message),
-        },
-        conversations: get().conversations.map((item) =>
-          item.id === conversationId
-            ? {
-                ...item,
-                lastMessagePreview: result.conversation.lastMessagePreview,
-                lastMessageType: result.conversation.lastMessageType,
-                lastMessageAt: result.conversation.lastMessageAt,
-                unreadCount: result.conversation.unreadCount,
-              }
-            : item,
-        ),
-      });
-      return true;
-    } catch (error) {
-      if (get().selectedConversationId !== conversationId) {
-        set({ sending: false });
-        return false;
-      }
-      set({ sending: false, sendError: normalizeApiError(error) });
-      return false;
-    }
+  sendText(conversationId, text, idempotencyKey, replyToMessageId) {
+    return runSend(
+      conversationId,
+      () => sendWhatsAppTextMessage(conversationId, text, idempotencyKey, replyToMessageId),
+      get,
+      set,
+    );
   },
 
-  async sendTemplate(conversationId, input, idempotencyKey) {
-    if (get().sending) return false;
-    set({ sending: true, sendError: null });
-    try {
-      const result = await sendWhatsAppTemplateMessage(conversationId, input, idempotencyKey);
-      applySendResult(conversationId, result, get, set);
-      return true;
-    } catch (error) {
-      set({ sending: false, sendError: normalizeApiError(error) });
-      return false;
-    }
+  sendTemplate(conversationId, input, idempotencyKey) {
+    return runSend(
+      conversationId,
+      () => sendWhatsAppTemplateMessage(conversationId, input, idempotencyKey),
+      get,
+      set,
+    );
   },
 
-  async sendMedia(conversationId, input, idempotencyKey) {
-    if (get().sending) return false;
-    set({ sending: true, sendError: null });
-    try {
-      const result = await sendWhatsAppMediaMessage(conversationId, input, idempotencyKey);
-      applySendResult(conversationId, result, get, set);
-      return true;
-    } catch (error) {
-      set({ sending: false, sendError: normalizeApiError(error) });
-      return false;
-    }
+  sendMedia(conversationId, input, idempotencyKey) {
+    return runSend(
+      conversationId,
+      () => sendWhatsAppMediaMessage(conversationId, input, idempotencyKey),
+      get,
+      set,
+    );
   },
 }));
+
+/**
+ * Sending and errors are tracked per conversation, and results always land on the
+ * conversation they were sent to, whichever conversation is open when they return.
+ */
+async function runSend(
+  conversationId: string,
+  request: () => Promise<WhatsAppSendResult>,
+  get: () => WhatsAppState,
+  set: (partial: Partial<WhatsAppState>) => void,
+): Promise<WhatsAppSendOutcome> {
+  if (get().sendingByConversation[conversationId]) return "BUSY";
+  setConversationSendState(conversationId, true, null, get, set);
+  try {
+    const result = await request();
+    applySendResult(conversationId, result, get, set);
+    setConversationSendState(conversationId, false, null, get, set);
+    return sendOutcomeFromState(result.message.sendState);
+  } catch (error) {
+    const normalized = normalizeApiError(error);
+    setConversationSendState(conversationId, false, normalized, get, set);
+    return sendOutcomeFromHttpStatus(normalized.status);
+  }
+}
+
+function setConversationSendState(
+  conversationId: string,
+  sending: boolean,
+  error: ApiRequestError | null,
+  get: () => WhatsAppState,
+  set: (partial: Partial<WhatsAppState>) => void,
+) {
+  set({
+    sendingByConversation: { ...get().sendingByConversation, [conversationId]: sending },
+    sendErrorByConversation: { ...get().sendErrorByConversation, [conversationId]: error },
+  });
+}
 
 function applySendResult(
   conversationId: string,
@@ -415,11 +405,6 @@ function applySendResult(
   get: () => WhatsAppState,
   set: (partial: Partial<WhatsAppState>) => void,
 ) {
-  if (get().selectedConversationId !== conversationId) {
-    set({ sending: false });
-    return;
-  }
-  const current = get().messagesByConversation[conversationId] ?? [];
   const nextConversations = get().conversations.map((item) =>
     item.id === conversationId
       ? {
@@ -432,15 +417,21 @@ function applySendResult(
         }
       : item,
   );
+  const cached = get().messagesByConversation[conversationId];
+  const selected = get().selectedConversationId === conversationId;
   set({
-    sending: false,
-    sendError: null,
-    selectedConversation: reconcileSelectedConversation(nextConversations, result.conversation),
-    messagesByConversation: {
-      ...get().messagesByConversation,
-      [conversationId]: appendMessageById(current, result.message),
-    },
     conversations: nextConversations,
+    ...(selected
+      ? { selectedConversation: reconcileSelectedConversation(nextConversations, result.conversation) }
+      : {}),
+    ...(cached
+      ? {
+          messagesByConversation: {
+            ...get().messagesByConversation,
+            [conversationId]: appendMessageById(cached, result.message),
+          },
+        }
+      : {}),
   });
 }
 
@@ -550,7 +541,6 @@ async function selectConversation(
   set: (partial: Partial<WhatsAppState>) => void,
 ) {
   const requestId = bumpMessagesLoad(id);
-  messagesRequestId += 1;
   const fromList = get().conversations.find((item) => item.id === id) ?? null;
   const previous =
     get().selectedConversationId === id ? get().selectedConversation : fromList;
@@ -772,7 +762,6 @@ async function reconcileConversationFromServer(
 export function resetWhatsAppStoreForTests(): void {
   connectionRequestId = 0;
   listRequestId = 0;
-  messagesRequestId = 0;
   conversationSyncGeneration.clear();
   messagesLoadGeneration.clear();
   reconcilePending.clear();
@@ -795,8 +784,8 @@ export function resetWhatsAppStoreForTests(): void {
     messagesStatus: "idle",
     messagesError: null,
     markReadError: null,
-    sending: false,
-    sendError: null,
+    sendingByConversation: {},
+    sendErrorByConversation: {},
     realtimeStatus: "idle",
     customerMatchRevision: 0,
   });

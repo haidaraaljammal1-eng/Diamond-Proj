@@ -19,10 +19,7 @@ import type {
   WhatsAppCustomerMatchDto,
   WhatsAppLinkedCustomerDto,
 } from "../../types/whatsapp.types";
-import {
-  CUSTOMERS_READ_PERMISSION,
-  WHATSAPP_LINK_CUSTOMER_PERMISSION,
-} from "../../whatsapp.permissions";
+import { CUSTOMERS_READ_PERMISSION } from "../../whatsapp.permissions";
 import { resolveWhatsAppErrorMessage } from "../../utils/resolve-whatsapp-error";
 import { useWhatsApp } from "../../hooks/use-whatsapp";
 import { isGroupConversation } from "../../utils/whatsapp-view-model";
@@ -38,7 +35,7 @@ export function WhatsAppCustomerControls({
   const t = useTranslations("WhatsApp");
   const { hasPermission } = usePermissions();
   const inbox = useWhatsApp();
-  const canLink = hasPermission(WHATSAPP_LINK_CUSTOMER_PERMISSION);
+  const canLink = inbox.hasLinkCustomerPermission;
   const canReadCustomers = hasPermission(CUSTOMERS_READ_PERMISSION);
   const detail = "customerLink" in conversation ? conversation : null;
   const matchKey = detail ? `${conversation.id}:${detail.customerLink.linked ? "linked" : "open"}` : "";

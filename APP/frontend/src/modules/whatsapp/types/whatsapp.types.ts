@@ -53,7 +53,8 @@ export type WhatsAppMessagingEligibilityReason =
   | "CUSTOMER_SERVICE_WINDOW_UNKNOWN"
   | "PROVIDER_NOT_CONFIGURED"
   | "PROVIDER_NOT_AUTHENTICATED"
-  | "QR_REQUIRED";
+  | "QR_REQUIRED"
+  | "CONNECTION_SUSPENDED";
 
 export type WhatsAppCapabilityProvider = "META_CLOUD" | "ULTRAMSG" | "WHAPI";
 
@@ -209,7 +210,32 @@ export interface WhatsAppConnectionDto {
   lastWebhookAt: string | null;
   providerSessionStatus: WhatsAppProviderSessionStatus | null;
   capabilities: WhatsAppProviderCapabilities;
+  webhookVerifiedAt?: string | null;
+  webhookDelivery?: WhatsAppWebhookDelivery;
+  /** Outbound sending is paused until a manager resumes the channel. */
+  suspended?: boolean;
+  suspendedAt?: string | null;
+  suspendedReason?: string | null;
+  /** Effective per-kind upload limit (bytes); the backend enforces the same values. */
+  mediaUploadMaxBytes?: Record<WhatsAppUploadKind, number>;
 }
+
+export type WhatsAppWebhookDelivery =
+  | "NOT_CONFIGURED"
+  | "CONFIGURED_UNVERIFIED"
+  | "VERIFIED_AWAITING_FIRST_EVENT"
+  | "RECEIVING"
+  | "ERROR";
+
+export type WhatsAppUploadKind = "IMAGE" | "DOCUMENT" | "AUDIO" | "VIDEO";
+
+/**
+ * Outcome of one send call. ACCEPTED / UNKNOWN / FAILED come from the backend send state.
+ * REJECTED: the request was refused (4xx) and repeating it cannot succeed. ERROR: transport
+ * or server failure, so the same idempotency key must be reused for a safe retry.
+ * BUSY: this conversation already has a send in flight.
+ */
+export type WhatsAppSendOutcome = "ACCEPTED" | "UNKNOWN" | "FAILED" | "REJECTED" | "ERROR" | "BUSY";
 
 export interface WhatsAppConversationConnectionDto {
   displayPhoneNumber: string | null;
@@ -386,4 +412,5 @@ export type WhatsAppConnectionBanner =
   | "connecting"
   | "retrying"
   | "sessionDisconnected"
-  | "standby";
+  | "standby"
+  | "suspended";
