@@ -30,6 +30,8 @@ if (!RUN) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
   process.env.WHATSAPP_PROVIDER = "WHAPI";
   process.env.PUBLIC_BACKEND_URL = "https://office.example";
+  process.env.WHAPI_TOKEN = TOKEN_A;
+  process.env.WHAPI_CHANNEL_ID = CHANNEL_A;
 
   describe("Whapi office channel configuration", { concurrency: false }, () => {
     let app: FastifyInstance;
@@ -429,6 +431,66 @@ if (!RUN) {
       });
       assert.equal(active.providerInstanceId, CHANNEL_C);
       assert.equal(active.providerSessionStatus, "AUTHENTICATED");
+    });
+
+    test("bootstrap replacement uses the same suspension when webhook verification fails", async () => {
+      const current = await prisma.whatsAppConnection.findFirstOrThrow({ where: { status: "LINKED" } });
+      const conversation = await prisma.whatsAppConversation.create({
+        data: {
+          connectionId: current.id,
+          customerWaId: "971500000999",
+          providerChatId: "971500000999@s.whatsapp.net",
+        },
+      });
+      failWebhook = true;
+      identityChannel = CHANNEL_A;
+      const sendsBefore = sendCalls;
+      const res = await app.inject({
+        method: "POST",
+        url: "/whatsapp/connection/bootstrap",
+        headers: auth(managerToken),
+      });
+      assert.notEqual(res.statusCode, 200, res.body);
+      const row = await prisma.whatsAppConnection.findUniqueOrThrow({ where: { id: current.id } });
+      assert.equal(row.status, "LINKED");
+      assert.ok(row.suspendedAt);
+      assert.equal(row.suspendedReason, "REPLACEMENT_FAILED");
+      assert.equal(await prisma.whatsAppConnection.count({ where: { providerInstanceId: CHANNEL_A, status: "LINKED" } }), 0);
+      const send = await app.inject({
+        method: "POST",
+        url: `/whatsapp/conversations/${conversation.id}/messages`,
+        headers: { ...auth(senderToken), "idempotency-key": `p1-bootstrap-suspended-${run}` },
+        payload: { text: "must not leave" },
+      });
+      assert.equal(reason(send.body), "WHATSAPP_CONNECTION_SUSPENDED");
+      assert.equal(sendCalls, sendsBefore);
+      failWebhook = false;
+    });
+
+    test("first bootstrap initializes only after identity and webhook verification", async () => {
+      await resetWhatsAppTables(prisma);
+      failWebhook = true;
+      identityChannel = CHANNEL_A;
+      const blocked = await app.inject({
+        method: "POST",
+        url: "/whatsapp/connection/bootstrap",
+        headers: auth(managerToken),
+      });
+      assert.notEqual(blocked.statusCode, 200);
+      assert.equal(await prisma.whatsAppConnection.count(), 0);
+
+      failWebhook = false;
+      const created = await app.inject({
+        method: "POST",
+        url: "/whatsapp/connection/bootstrap",
+        headers: auth(managerToken),
+      });
+      assert.equal(created.statusCode, 200, created.body);
+      const row = await prisma.whatsAppConnection.findFirstOrThrow({ where: { status: "LINKED" } });
+      assert.equal(row.providerInstanceId, CHANNEL_A);
+      assert.equal(row.suspendedAt, null);
+      assert.equal(row.webhookStatus, "ACTIVE");
+      assert.ok(row.webhookVerifiedAt);
     });
   });
 }

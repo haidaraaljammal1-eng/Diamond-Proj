@@ -596,7 +596,21 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
       throw whatsappError.providerNotConfigured();
     }
     if (env.WHATSAPP_PROVIDER === "WHAPI") {
-      return bootstrapWhapi(userId, audit, provider);
+      const cfg = whapiRuntimeConfig();
+      if (!cfg.token) throw whatsappError.providerNotConfigured();
+      const session = await provider.getSession(cfg.token);
+      if (!session.ok) throw whatsappError.validationFailed(session.providerErrorCode);
+      if (session.value.status !== "AUTHENTICATED") {
+        throw whatsappError.validationFailed("WHATSAPP_PROVIDER_NOT_AUTHENTICATED");
+      }
+      const identity = await provider.getInstanceIdentity(cfg.token);
+      if (!identity.ok) throw whatsappError.validationFailed(identity.providerErrorCode);
+      const reported = identity.value.channelId?.trim() || identity.value.chatId?.trim() || "";
+      const channelId = cfg.channelId.trim() || reported;
+      if (!channelId || !whapiReportedChannelMatches(channelId, identity.value)) {
+        throw whatsappError.whapiChannelMismatch();
+      }
+      return configureWhapi(userId, { token: cfg.token, channelId }, audit);
     }
     const cfg = ultramsgRuntimeConfig();
     if (!cfg.token) throw whatsappError.providerNotConfigured();
@@ -732,138 +746,6 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
     const qr = await provider.getQr(token);
     if (!qr.ok) throw whatsappError.qrUnavailable();
     return qr.value;
-  }
-
-  async function bootstrapWhapi(
-    userId: number,
-    audit: AuditWrite,
-    provider: ReturnType<typeof createWhatsAppProvider>,
-  ) {
-    const cfg = whapiRuntimeConfig();
-    if (!cfg.token) throw whatsappError.providerNotConfigured();
-    const session = await provider.getSession(cfg.token);
-    if (!session.ok) throw whatsappError.validationFailed(session.providerErrorCode);
-    if (session.value.status !== "AUTHENTICATED") {
-      throw whatsappError.validationFailed("WHATSAPP_PROVIDER_NOT_AUTHENTICATED");
-    }
-    const identity = await provider.getInstanceIdentity(cfg.token);
-    const providerChannelId = identity.ok ? (identity.value.channelId?.trim() ?? "") : "";
-    const resolvedChannelId =
-      cfg.channelId.trim() ||
-      providerChannelId ||
-      (identity.ok && !providerChannelId ? (identity.value.chatId ?? "").trim() : "") ||
-      "whapi";
-    if (cfg.channelId && identity.ok && !whapiReportedChannelMatches(cfg.channelId, identity.value)) {
-      throw whatsappError.validationFailed("WHAPI_CHANNEL_MISMATCH");
-    }
-    const instanceId = resolvedChannelId;
-    const ciphertext = encryptWhatsAppCredential(cfg.token);
-    const callbackKey = cfg.webhookCallbackKey || generateOpaqueToken();
-    const callbackCipher = encryptWhatsAppCredential(callbackKey);
-
-    const promoted = await withTransaction(prisma, async (tx) => {
-      await acquireAdvisoryLock(tx, WHATSAPP_CONNECTION_LOCK_NS, WHATSAPP_OFFICE_LOCK_ID);
-      const current = await tx.whatsAppConnection.findFirst({ where: CURRENT_WHERE });
-      if (
-        current &&
-        current.provider === "WHAPI" &&
-        current.providerInstanceId === instanceId
-      ) {
-        const updated = await tx.whatsAppConnection.update({
-          where: { id: current.id },
-          data: {
-            status: "LINKED",
-            credentialCiphertext: ciphertext,
-            providerApiUrl: cfg.apiUrl,
-            providerInstanceId: instanceId,
-            phoneNumberId: null,
-            providerSessionStatus: session.value.status,
-            providerSessionCheckedAt: new Date(),
-            webhookCallbackCiphertext: callbackCipher,
-            displayPhoneNumber: identity.ok ? identity.value.displayPhone : current.displayPhoneNumber,
-            verifiedName: identity.ok ? identity.value.displayName : current.verifiedName,
-            connectedByUserId: userId,
-            connectedAt: current.connectedAt ?? new Date(),
-            lastValidatedAt: new Date(),
-            lastProviderErrorCode: null,
-          },
-          select: CONNECTION_PUBLIC,
-        });
-        const event = await writeWhatsAppRealtimeEvent(tx, {
-          type: "whatsapp.connection.updated",
-          dedupeKey: `whatsapp.connection.updated:${updated.id}:${updated.status}:${session.value.status}`,
-          connectionId: updated.id,
-        });
-        return { created: updated, previousId: null as string | null, events: event ? [event] : [] };
-      }
-
-      if (current) {
-        await tx.whatsAppConnection.update({
-          where: { id: current.id },
-          data: {
-            status: "DISCONNECTED",
-            credentialCiphertext: null,
-            credentialExpiresAt: null,
-            disconnectedAt: new Date(),
-            disconnectedByUserId: userId,
-            webhookStatus: "NOT_CONFIGURED",
-          },
-        });
-      }
-
-      const created = await tx.whatsAppConnection.create({
-        data: {
-          provider: "WHAPI",
-          status: "LINKED",
-          providerInstanceId: instanceId,
-          providerApiUrl: cfg.apiUrl,
-          phoneNumberId: null,
-          providerSessionStatus: session.value.status,
-          providerSessionCheckedAt: new Date(),
-          webhookCallbackCiphertext: callbackCipher,
-          displayPhoneNumber: identity.ok ? identity.value.displayPhone : null,
-          verifiedName: identity.ok ? identity.value.displayName : null,
-          credentialCiphertext: ciphertext,
-          connectedByUserId: userId,
-          connectedAt: new Date(),
-          lastValidatedAt: new Date(),
-          webhookStatus: "NOT_CONFIGURED",
-        },
-        select: CONNECTION_PUBLIC,
-      });
-      const events: WhatsAppRealtimeEvent[] = [];
-      if (current) {
-        const previousEvent = await writeWhatsAppRealtimeEvent(tx, {
-          type: "whatsapp.connection.updated",
-          dedupeKey: `whatsapp.connection.updated:${current.id}:DISCONNECTED`,
-          connectionId: current.id,
-        });
-        if (previousEvent) events.push(previousEvent);
-      }
-      const createdEvent = await writeWhatsAppRealtimeEvent(tx, {
-        type: "whatsapp.connection.updated",
-        dedupeKey: `whatsapp.connection.updated:${created.id}:${created.status}:${created.webhookStatus}`,
-        connectionId: created.id,
-      });
-      if (createdEvent) events.push(createdEvent);
-      return { created, previousId: current?.id ?? null, events };
-    });
-
-    publishWhatsAppRealtime(promoted.events);
-    audit({
-      action: promoted.previousId ? WHATSAPP_AUDIT.CONNECTION_CHANGED : WHATSAPP_AUDIT.CONNECTION_LINKED,
-      entityType: "WhatsAppConnection",
-      entityId: promoted.created.id,
-      metadata: {
-        connectionId: promoted.created.id,
-        previousConnectionId: promoted.previousId,
-        provider: "WHAPI",
-        providerInstanceId: instanceId,
-        status: "LINKED",
-        providerSessionStatus: session.value.status,
-      },
-    });
-    return toConnectionDto(promoted.created, provider.capabilities());
   }
 
   async function activateWhapiWebhook(userId: number, audit: AuditWrite) {
