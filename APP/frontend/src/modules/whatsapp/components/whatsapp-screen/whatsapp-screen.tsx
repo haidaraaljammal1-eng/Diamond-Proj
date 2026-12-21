@@ -64,6 +64,20 @@ export function WhatsAppScreen() {
       data-chat-open={inbox.selectedConversationId ? "true" : "false"}
     >
       {header}
+      <p
+        className={styles.realtime}
+        data-testid="whatsapp-realtime-status"
+        data-status={inbox.realtimeStatus === "idle" ? "offline" : inbox.realtimeStatus}
+        role="status"
+      >
+        {t(
+          inbox.realtimeStatus === "live"
+            ? "realtime.live"
+            : inbox.realtimeStatus === "reconnecting"
+              ? "realtime.reconnecting"
+              : "realtime.offline",
+        )}
+      </p>
       <WhatsAppConnectionBanner
         connection={inbox.connection}
         loading={inbox.isConnectionLoading}

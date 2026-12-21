@@ -386,7 +386,8 @@ describe("prohibited WhatsApp UI", () => {
     assert.match(screen, /useWhatsAppRealtimeSubscription/);
     assert.match(screen, /disableSimulation: true/);
     assert.doesNotMatch(screen, /WhatsAppSimulationControls/);
-    assert.doesNotMatch(screen, /realtime\.live/);
+    assert.match(screen, /whatsapp-realtime-status/);
+    assert.match(screen, /realtime\.live/);
     assert.doesNotMatch(screen, /t\("refresh"\)/);
     assert.doesNotMatch(store, /markWhatsAppConversationRead/);
     assert.doesNotMatch(store, /listWhatsAppConversations/);
@@ -850,6 +851,8 @@ describe("final Inbox UX", () => {
     assert.match(strip, /searchDiamondCustomers/);
     assert.match(strip, /linkSuggested/);
     assert.match(strip, /whatsappCustomerContext/);
+    assert.match(strip, /inbox\.hasLinkCustomerPermission/);
+    assert.doesNotMatch(strip, /WHATSAPP_LINK_CUSTOMER_PERMISSION/);
     const contextPanel = readFileSync(
       join(moduleDir, "components/customer-context-panel/customer-context-panel.tsx"),
       "utf8",
