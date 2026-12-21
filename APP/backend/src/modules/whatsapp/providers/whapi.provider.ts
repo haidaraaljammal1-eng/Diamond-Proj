@@ -4,9 +4,9 @@ import {
   WHAPI_DOCUMENT_FILENAME_MAX,
   WHAPI_MEDIA_MAX_BYTES,
   whapiRuntimeConfig,
-  whapiWebhookSecretHeaderName,
 } from "src/modules/whatsapp/whapi.config";
 import { whapiMediaIdFromLocator, whapiMediaLocator } from "src/modules/whatsapp/whapi.media-fields";
+import { planDiamondWhapiSettings, verifyDiamondWhapiHook } from "src/modules/whatsapp/whapi.settings";
 import { mapWhapiHealthStatus } from "src/modules/whatsapp/whapi.status";
 import { WHAPI_CAPABILITIES } from "src/modules/whatsapp/whatsapp.capabilities";
 import {
@@ -46,98 +46,45 @@ function asString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-function asBool(value: unknown): boolean {
-  if (value === true || value === 1) return true;
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-    return v === "true" || v === "on" || v === "1";
-  }
-  return false;
-}
-
-function isDiamondWhapiHook(hook: unknown, webhookUrl: string): boolean {
-  const record = asRecord(hook);
-  if (!record) return false;
-  const url = asString(record.url) ?? "";
-  return url === webhookUrl || url.includes("/whatsapp/webhooks/whapi/");
-}
-
-function whapiHookAlreadyMatches(
-  hook: unknown,
-  desired: { url: string; mode: string; headers: Record<string, string>; events: { type: string; method: string }[] },
-): boolean {
-  const record = asRecord(hook);
-  if (!record) return false;
-  if ((asString(record.url) ?? "") !== desired.url) return false;
-  if ((asString(record.mode) ?? "") !== desired.mode) return false;
-  const headers = asRecord(record.headers) ?? {};
-  const headerName = whapiWebhookSecretHeaderName();
-  const presented =
-    asString(headers[headerName]) ?? asString(headers[headerName.toLowerCase()]) ?? "";
-  if (presented !== desired.headers[headerName]) return false;
-  const events = Array.isArray(record.events) ? record.events : null;
-  if (!events || events.length !== desired.events.length) return false;
-  return desired.events.every((wanted, index) => {
-    const event = asRecord(events[index]);
-    return asString(event?.type) === wanted.type && asString(event?.method) === wanted.method;
-  });
-}
-
-function parseSendAccepted(json: unknown): WhatsAppSendTextAccepted | null {
+/**
+ * Whapi SentMessage is `{ sent: boolean, message: Message }`. HTTP 2xx alone is not a send:
+ * `sent: false` is a provider refusal, and an accepted send without a message id cannot be
+ * reconciled, so its outcome is unknown.
+ */
+export function parseWhapiSendResponse(
+  json: unknown,
+): WhatsAppProviderResult<WhatsAppSendTextAccepted> {
   const body = asRecord(json);
-  if (!body) return null;
-  const message = asRecord(body.message) ?? body;
-  const id = asString(message.id) ?? asString(body.id);
-  if (id) return { providerMessageId: id };
-  return { providerMessageId: "" };
+  if (!body) return { ok: false, code: "SEND_UNKNOWN", providerErrorCode: "whapi:unparsable_response" };
+  if (body.sent === false) return { ok: false, code: "SEND_REJECTED", providerErrorCode: "whapi:sent_false" };
+  const message = asRecord(body.message);
+  const id = asString(message?.id) ?? asString(body.id);
+  if (!id) return { ok: false, code: "SEND_UNKNOWN", providerErrorCode: "whapi:message_id_missing" };
+  return { ok: true, value: { providerMessageId: id } };
 }
 
-function whapiWebhookEventEnabled(
-  webhooks: unknown,
-  eventType: string,
-  method = "post",
-): boolean {
-  if (!Array.isArray(webhooks)) return false;
-  for (const entry of webhooks) {
-    const hook = asRecord(entry);
-    const url = asString(hook?.url);
-    if (!url) continue;
-    const events = hook?.events;
-    if (!Array.isArray(events)) continue;
-    for (const ev of events) {
-      const row = asRecord(ev);
-      if (!row) continue;
-      const type = asString(row.type)?.toLowerCase();
-      const evMethod = asString(row.method)?.toLowerCase() ?? "post";
-      if (type === eventType.toLowerCase() && evMethod === method.toLowerCase()) return true;
-    }
-  }
-  return false;
-}
-
-function parseWhapiSettings(json: unknown): WhatsAppInstanceSettings {
+/**
+ * Settings view of one hook. With a Diamond callback URL only that exact hook counts;
+ * subscriptions on unrelated hooks are never added together.
+ */
+function parseWhapiSettings(json: unknown, diamond?: { webhookUrl: string; secret: string }): WhatsAppInstanceSettings {
   const body = asRecord(json) ?? {};
-  const webhookList = Array.isArray(body.webhooks) ? body.webhooks : null;
-  const firstHook = webhookList?.length ? asRecord(webhookList[0]) : null;
-  const webhookUrl =
-    asString(firstHook?.url) ?? asString(body.webhook_url) ?? asString(body.webhookUrl);
-  const messagesFromHooks = whapiWebhookEventEnabled(webhookList, "messages");
-  const statusesFromHooks = whapiWebhookEventEnabled(webhookList, "statuses");
-  const events = asRecord(body.webhooks) ?? asRecord(body.events) ?? body;
-  const messages =
-    messagesFromHooks ||
-    asBool(events.messages) ||
-    asBool(events.message) ||
-    asBool(body.webhook_messages) ||
-    asBool(body.messages);
-  const statuses =
-    statusesFromHooks ||
-    asBool(events.statuses) ||
-    asBool(events.status) ||
-    asBool(body.webhook_statuses) ||
-    asBool(body.statuses);
-  const media = asRecord(body.media);
-  const autoDownload = media?.auto_download;
+  if (diamond) {
+    const check = verifyDiamondWhapiHook(body, diamond);
+    const has = (key: string) => check.hookFound && !check.missingEvents.includes(key);
+    return {
+      sendDelay: 0,
+      sendDelayMax: 0,
+      webhookUrl: check.hookFound ? diamond.webhookUrl : null,
+      webhookMessageReceived: has("messages.post"),
+      webhookMessageCreate: has("messages.post"),
+      webhookMessageAck: has("statuses.post"),
+      webhookMessageDownloadMedia: !check.downloadsDisabled,
+      webhookMessageRevisions: has("messages.patch") && has("messages.delete"),
+      webhookVerified: check.ok,
+    };
+  }
+  const autoDownload = asRecord(body.media)?.auto_download;
   const downloadDisabled =
     autoDownload === undefined ||
     autoDownload === false ||
@@ -145,11 +92,13 @@ function parseWhapiSettings(json: unknown): WhatsAppInstanceSettings {
   return {
     sendDelay: 0,
     sendDelayMax: 0,
-    webhookUrl,
-    webhookMessageReceived: messages,
-    webhookMessageCreate: messages,
-    webhookMessageAck: statuses,
+    webhookUrl: null,
+    webhookMessageReceived: false,
+    webhookMessageCreate: false,
+    webhookMessageAck: false,
     webhookMessageDownloadMedia: !downloadDisabled,
+    webhookMessageRevisions: false,
+    webhookVerified: false,
   };
 }
 
@@ -296,56 +245,30 @@ export class WhapiWhatsAppProvider implements WhatsAppProvider {
       return { ok: false, code: "NOT_CONFIGURED" };
     }
     const secret = (options?.webhookSecret ?? env.WHAPI_WEBHOOK_SECRET).trim();
-    if (!secret) return { ok: false, code: "NOT_CONFIGURED" };
+    const webhookUrl = settings.webhookUrl?.trim() ?? "";
+    if (!secret || !webhookUrl) return { ok: false, code: "NOT_CONFIGURED" };
+    const diamond = { webhookUrl, secret };
     try {
-      const events: { type: string; method: string }[] = [];
-      if (settings.webhookMessageReceived || settings.webhookMessageCreate) {
-        events.push({ type: "messages", method: "post" });
-      }
-      if (settings.webhookMessageAck) {
-        events.push({ type: "statuses", method: "post" });
-      }
-      const diamondHook = {
-        url: settings.webhookUrl ?? "",
-        mode: "body",
-        headers: {
-          [whapiWebhookSecretHeaderName()]: secret,
-        },
-        events,
-      };
       const client = this.client(accessToken);
-      if (force) {
-        const current = await client.getJson("/settings");
-        if (current.status < 200 || current.status >= 300) {
-          return { ok: false, code: mapWhapiHttpFailure(current.status, current.json) };
-        }
-        const root = asRecord(current.json) ?? {};
-        const existing = Array.isArray(root.webhooks) ? root.webhooks : [];
-        const media = asRecord(root.media);
-        const autoDownload = media?.auto_download;
-        const downloadsDisabled =
-          autoDownload === undefined || (Array.isArray(autoDownload) && autoDownload.length === 0);
-        if (downloadsDisabled && whapiHookAlreadyMatches(existing[0], diamondHook)) {
-          return this.getInstanceSettings(accessToken);
-        }
-        const kept = existing.filter((hook) => !isDiamondWhapiHook(hook, diamondHook.url));
-        const patchBody = {
-          webhooks: [diamondHook, ...kept],
-          media: { auto_download: [] },
-        };
-        const patched = await client.patchJson("/settings", patchBody);
+      const current = await client.getJson("/settings");
+      if (current.status < 200 || current.status >= 300) {
+        return { ok: false, code: mapWhapiHttpFailure(current.status, current.json) };
+      }
+      const plan = planDiamondWhapiSettings(current.json, diamond);
+      if (plan.kind === "unsafe") {
+        return { ok: false, code: "VALIDATION_FAILED", providerErrorCode: `whapi:${plan.reason}` };
+      }
+      if (plan.kind === "patch") {
+        const patched = await client.patchJson("/settings", plan.body);
         if (patched.status < 200 || patched.status >= 300) {
           return { ok: false, code: mapWhapiHttpFailure(patched.status, patched.json) };
         }
-        return this.getInstanceSettings(accessToken);
       }
-      const patchBody: Record<string, unknown> = {
-        webhooks: [diamondHook],
-        media: { auto_download: [] },
-      };
-      const { status, json } = await client.patchJson("/settings", patchBody);
-      if (status < 200 || status >= 300) return { ok: false, code: mapWhapiHttpFailure(status, json) };
-      return this.getInstanceSettings(accessToken);
+      const readBack = await client.getJson("/settings");
+      if (readBack.status < 200 || readBack.status >= 300) {
+        return { ok: false, code: mapWhapiHttpFailure(readBack.status, readBack.json) };
+      }
+      return { ok: true, value: parseWhapiSettings(readBack.json, diamond) };
     } catch (error) {
       return { ok: false, code: error instanceof WhapiHttpError ? error.code : "SEND_UNKNOWN" };
     }
@@ -372,9 +295,7 @@ export class WhapiWhatsAppProvider implements WhatsAppProvider {
       }
       const { status, json } = await this.client(input.accessToken).postJson("/messages/text", body);
       if (status < 200 || status >= 300) return { ok: false, code: mapWhapiHttpFailure(status, json) };
-      const accepted = parseSendAccepted(json);
-      if (!accepted) return { ok: false, code: "SEND_REJECTED" };
-      return { ok: true, value: accepted };
+      return parseWhapiSendResponse(json);
     } catch (error) {
       return { ok: false, code: error instanceof WhapiHttpError ? error.code : "SEND_UNKNOWN" };
     }
@@ -408,9 +329,7 @@ export class WhapiWhatsAppProvider implements WhatsAppProvider {
     try {
       const { status, json } = await this.client(input.accessToken).postJson(path, body);
       if (status < 200 || status >= 300) return { ok: false, code: mapWhapiHttpFailure(status, json) };
-      const accepted = parseSendAccepted(json);
-      if (!accepted) return { ok: false, code: "SEND_REJECTED" };
-      return { ok: true, value: accepted };
+      return parseWhapiSendResponse(json);
     } catch (error) {
       return { ok: false, code: error instanceof WhapiHttpError ? error.code : "SEND_UNKNOWN" };
     }

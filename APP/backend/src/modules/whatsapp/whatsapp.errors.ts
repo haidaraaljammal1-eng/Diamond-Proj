@@ -60,6 +60,10 @@ export const WhatsAppErrorReason = {
   GROUP_NOT_SUPPORTED: "ULTRAMSG_GROUP_NOT_SUPPORTED",
   QR_UNAVAILABLE: "WHATSAPP_QR_UNAVAILABLE",
   WEBHOOK_SETUP_FAILED: "ULTRAMSG_WEBHOOK_SETUP_FAILED",
+  CONNECTION_SUSPENDED: "WHATSAPP_CONNECTION_SUSPENDED",
+  CONNECTION_NOT_SUSPENDED: "WHATSAPP_CONNECTION_NOT_SUSPENDED",
+  RESUME_VERIFICATION_FAILED: "WHATSAPP_RESUME_VERIFICATION_FAILED",
+  CONNECTION_CHANGE_IN_PROGRESS: "WHATSAPP_CONNECTION_CHANGE_IN_PROGRESS",
 } as const;
 
 const R = WhatsAppErrorReason;
@@ -277,5 +281,29 @@ export const whatsappError = {
       ErrorCode.CONFLICT,
       "WhatsApp webhook setup could not be completed",
       "ULTRAMSG_WEBHOOK_SETUP_FAILED",
+    ),
+  connectionSuspended: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "The office WhatsApp connection is suspended",
+      R.CONNECTION_SUSPENDED,
+    ),
+  connectionNotSuspended: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "The office WhatsApp connection is not suspended",
+      R.CONNECTION_NOT_SUSPENDED,
+    ),
+  resumeVerificationFailed: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "The WhatsApp connection could not be verified for resume",
+      R.RESUME_VERIFICATION_FAILED,
+    ),
+  connectionChangeInProgress: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "Another WhatsApp connection change is in progress",
+      R.CONNECTION_CHANGE_IN_PROGRESS,
     ),
 };

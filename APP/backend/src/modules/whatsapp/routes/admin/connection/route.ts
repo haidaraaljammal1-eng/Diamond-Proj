@@ -89,6 +89,28 @@ export default async function whatsappConnectionRoutes(fastify: FastifyInstance)
   );
 
   app.post(
+    "/whapi/resume",
+    {
+      config: sensitiveMutationRateLimit(),
+      schema: {
+        summary: "Lift a local Whapi suspension after re-verifying session, channel, and webhook",
+        operationId: "resumeWhapiConnection",
+        tags: T,
+        permissions: [PERMISSIONS.WHATSAPP_MANAGE_CONNECTION],
+        response: {
+          200: dataResponse(WhatsAppConnectionSchema),
+          ...commonErrorResponses,
+        },
+      },
+    },
+    async (request) => {
+      const identity = requireAuth(request);
+      const data = await whatsapp.resumeWhapi(identity.id, (partial) => request.setAudit(partial));
+      return { data };
+    },
+  );
+
+  app.post(
     "/bootstrap",
     {
       config: sensitiveMutationRateLimit(),

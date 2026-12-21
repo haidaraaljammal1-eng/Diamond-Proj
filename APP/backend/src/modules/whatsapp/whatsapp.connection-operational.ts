@@ -10,6 +10,7 @@ export type WhatsAppConnectionOperationalRow = {
   wabaId: string | null;
   providerInstanceId: string | null;
   providerSessionStatus: WhatsAppProviderSessionStatus | null;
+  suspendedAt: Date | null;
 };
 
 export function isWhatsAppConnectionOperational(
@@ -21,6 +22,7 @@ export function isWhatsAppConnectionOperational(
     return false;
   }
   if (connection.status !== "LINKED" || !connection.credentialCiphertext) return false;
+  if (connection.suspendedAt) return false;
 
   switch (connection.provider) {
     case "META_CLOUD_API":

@@ -15,7 +15,8 @@ export type WhatsAppMessagingEligibilityReason =
   | "CUSTOMER_SERVICE_WINDOW_UNKNOWN"
   | "PROVIDER_NOT_CONFIGURED"
   | "PROVIDER_NOT_AUTHENTICATED"
-  | "QR_REQUIRED";
+  | "QR_REQUIRED"
+  | "CONNECTION_SUSPENDED";
 
 export interface WhatsAppMessagingEligibility {
   canSendText: boolean;
@@ -34,6 +35,7 @@ export interface WhatsAppEligibilityInput {
     webhookStatus: WhatsAppConnectionWebhookStatus;
     hasCredential: boolean;
     providerSessionStatus?: WhatsAppProviderSessionStatusName | null;
+    suspendedAt: Date | null;
   } | null;
   providerConfigured: boolean;
   capabilities?: WhatsAppProviderCapabilities;
@@ -83,6 +85,9 @@ export function evaluateMessagingEligibility(
     !input.currentConnection.hasCredential
   ) {
     return blocked("CONNECTION_INACTIVE");
+  }
+  if (input.currentConnection.suspendedAt) {
+    return blocked("CONNECTION_SUSPENDED");
   }
 
   if (caps.supportsQrAuthentication) {

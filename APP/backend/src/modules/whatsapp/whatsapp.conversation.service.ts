@@ -183,6 +183,7 @@ export function createWhatsAppConversationService(fastify: FastifyInstance) {
         webhookStatus: true,
         credentialCiphertext: true,
         providerSessionStatus: true,
+        suspendedAt: true,
       },
     });
     const provider = createWhatsAppProvider();
@@ -196,6 +197,7 @@ export function createWhatsAppConversationService(fastify: FastifyInstance) {
             webhookStatus: current.webhookStatus,
             hasCredential: Boolean(current.credentialCiphertext),
             providerSessionStatus: current.providerSessionStatus,
+            suspendedAt: current.suspendedAt,
           }
         : null,
       providerConfigured: provider.configured,

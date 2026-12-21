@@ -1,5 +1,5 @@
 import type { PrismaClient, WhatsAppConnectionStatus } from "@prisma/client";
-import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
+import { acquireAdvisoryLock, advisoryLockKey } from "src/lib/db/advisory-lock";
 import { withTransaction } from "src/lib/db/transaction";
 import { generateOpaqueToken } from "src/lib/security/tokens";
 import type { AuditContext } from "src/types/fastify";
@@ -45,6 +45,9 @@ const CONNECTION_PUBLIC = {
   webhookStatus: true,
   lastWebhookAt: true,
   providerSessionStatus: true,
+  webhookVerifiedAt: true,
+  suspendedAt: true,
+  suspendedReason: true,
   connectedBy: { select: { id: true, name: true } },
 } as const;
 
@@ -69,13 +72,46 @@ export function whapiDeferredSyncPlan(connectionId: string): {
  */
 export async function configureWhapiOfficeConnection(
   prisma: PrismaClient,
-  input: {
-    userId: number;
-    token: string;
-    channelId: string;
-    audit: AuditWrite;
-    provider: WhatsAppProvider;
-  },
+  input: ConfigureWhapiInput,
+) {
+  return withWhapiConnectionLease(prisma, () => configureWhapiOfficeConnectionLeased(prisma, input));
+}
+
+type ConfigureWhapiInput = {
+  userId: number;
+  token: string;
+  channelId: string;
+  audit: AuditWrite;
+  provider: WhatsAppProvider;
+};
+
+const WHAPI_CONNECTION_LEASE_NS = "whatsapp_whapi_connection_lease";
+
+/**
+ * One replacement or resume at a time across replicas. A transaction-scoped advisory lock is
+ * held for the whole provider exchange; a second caller fails fast instead of interleaving
+ * its settings write with ours.
+ */
+export async function withWhapiConnectionLease<T>(
+  prisma: PrismaClient,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      const [a, b] = advisoryLockKey(WHAPI_CONNECTION_LEASE_NS, WHATSAPP_OFFICE_LOCK_ID);
+      const rows = await tx.$queryRaw<Array<{ acquired: boolean }>>`
+        SELECT pg_try_advisory_xact_lock(${a}::integer, ${b}::integer) AS acquired
+      `;
+      if (rows[0]?.acquired !== true) throw whatsappError.connectionChangeInProgress();
+      return fn();
+    },
+    { maxWait: 10_000, timeout: 180_000 },
+  );
+}
+
+async function configureWhapiOfficeConnectionLeased(
+  prisma: PrismaClient,
+  input: ConfigureWhapiInput,
 ) {
   if (env.WHATSAPP_PROVIDER !== "WHAPI") throw whatsappError.providerNotConfigured();
   if (!input.provider.configured) throw whatsappError.providerNotConfigured();
@@ -98,7 +134,7 @@ export async function configureWhapiOfficeConnection(
   const webhookUrl = diamondWhapiWebhookUrl(callbackKey);
   if (!webhookUrl) throw whatsappError.publicWebhookUrlRequired();
 
-  await suspendCurrentWhapi(prisma);
+  await suspendCurrentWhapi(prisma, input.userId, WHAPI_SUSPENSION_REASON.REPLACEMENT_IN_PROGRESS);
 
   const applied = await input.provider.applyWebhookSettings(
     token,
@@ -113,13 +149,10 @@ export async function configureWhapiOfficeConnection(
     },
     { webhookSecret, force: true },
   );
-  const verified =
-    applied.ok &&
-    applied.value.webhookUrl === webhookUrl &&
-    applied.value.webhookMessageReceived &&
-    applied.value.webhookMessageAck &&
-    applied.value.webhookMessageDownloadMedia === false;
-  if (!verified) throw whatsappError.webhookSetupFailed();
+  if (!applied.ok || !whapiDiamondHookVerified(applied.value, webhookUrl)) {
+    await markReplacementFailed(prisma);
+    throw whatsappError.webhookSetupFailed();
+  }
 
   const cfg = whapiRuntimeConfig();
   const ciphertext = encryptWhatsAppCredential(token);
@@ -149,6 +182,10 @@ export async function configureWhapiOfficeConnection(
           providerSessionCheckedAt: now,
           webhookCallbackCiphertext: callbackCipher,
           webhookStatus: "ACTIVE",
+          webhookVerifiedAt: now,
+          suspendedAt: null,
+          suspendedReason: null,
+          suspendedByUserId: null,
           displayPhoneNumber: identity.value.displayPhone ?? current.displayPhoneNumber,
           verifiedName: identity.value.displayName ?? current.verifiedName,
           connectedByUserId: input.userId,
@@ -198,6 +235,7 @@ export async function configureWhapiOfficeConnection(
         providerSessionCheckedAt: now,
         webhookCallbackCiphertext: callbackCipher,
         webhookStatus: "ACTIVE",
+        webhookVerifiedAt: now,
         displayPhoneNumber: identity.value.displayPhone,
         verifiedName: identity.value.displayName,
         credentialCiphertext: ciphertext,
@@ -242,28 +280,83 @@ export async function configureWhapiOfficeConnection(
   return toConnectionDto(promoted.created, input.provider.capabilities());
 }
 
-async function suspendCurrentWhapi(prisma: PrismaClient): Promise<void> {
+export const WHAPI_SUSPENSION_REASON = {
+  REPLACEMENT_IN_PROGRESS: "REPLACEMENT_IN_PROGRESS",
+  REPLACEMENT_FAILED: "REPLACEMENT_FAILED",
+  REPLACEMENT_INCOMPLETE: "REPLACEMENT_INCOMPLETE",
+  PROVIDER_CHANNEL_MISMATCH: "PROVIDER_CHANNEL_MISMATCH",
+} as const;
+
+/** Only the exact Diamond hook read back from the provider counts as verified. */
+export function whapiDiamondHookVerified(
+  settings: {
+    webhookUrl: string | null;
+    webhookVerified?: boolean;
+    webhookMessageRevisions?: boolean;
+    webhookMessageReceived: boolean;
+    webhookMessageAck: boolean;
+    webhookMessageDownloadMedia: boolean;
+  },
+  webhookUrl: string,
+): boolean {
+  return (
+    settings.webhookVerified === true &&
+    settings.webhookUrl === webhookUrl &&
+    settings.webhookMessageReceived &&
+    settings.webhookMessageAck &&
+    settings.webhookMessageRevisions === true &&
+    settings.webhookMessageDownloadMedia === false
+  );
+}
+
+/**
+ * Durable local suspension of the current office Whapi connection. It lives in
+ * `suspendedAt`, which provider health refreshes never write, so it survives restarts and
+ * session checks until a verified replacement or an explicit verified resume clears it.
+ */
+export async function suspendCurrentWhapi(
+  prisma: PrismaClient,
+  userId: number | null,
+  reason: string,
+): Promise<void> {
   const suspended = await withTransaction(prisma, async (tx) => {
     await acquireAdvisoryLock(tx, WHATSAPP_CONNECTION_LOCK_NS, WHATSAPP_OFFICE_LOCK_ID);
     const current = await tx.whatsAppConnection.findFirst({
       where: { status: { in: CURRENT_STATUSES }, provider: "WHAPI" },
-      select: { id: true, providerSessionStatus: true },
+      select: { id: true, suspendedAt: true },
     });
-    if (!current || current.providerSessionStatus === "STANDBY") {
+    if (!current) return null;
+    if (current.suspendedAt) {
+      await tx.whatsAppConnection.update({
+        where: { id: current.id },
+        data: { suspendedReason: reason },
+      });
       return null;
     }
+    const at = new Date();
     const row = await tx.whatsAppConnection.update({
       where: { id: current.id },
-      data: { providerSessionStatus: "STANDBY", providerSessionCheckedAt: new Date() },
+      data: { suspendedAt: at, suspendedReason: reason, suspendedByUserId: userId },
       select: { id: true },
     });
     const event = await writeWhatsAppRealtimeEvent(tx, {
       type: "whatsapp.connection.updated",
-      dedupeKey: `whatsapp.connection.updated:${row.id}:STANDBY`,
+      dedupeKey: `whatsapp.connection.updated:${row.id}:SUSPENDED:${at.toISOString()}`,
       connectionId: row.id,
     });
     return { events: event ? [event] : [], connectionId: row.id };
   });
   if (!suspended) return;
   publishWhatsAppRealtime(suspended.events);
+}
+
+async function markReplacementFailed(prisma: PrismaClient): Promise<void> {
+  await prisma.whatsAppConnection.updateMany({
+    where: {
+      status: { in: CURRENT_STATUSES },
+      provider: "WHAPI",
+      suspendedReason: WHAPI_SUSPENSION_REASON.REPLACEMENT_IN_PROGRESS,
+    },
+    data: { suspendedReason: WHAPI_SUSPENSION_REASON.REPLACEMENT_FAILED },
+  });
 }

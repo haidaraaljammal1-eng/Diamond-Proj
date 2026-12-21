@@ -109,6 +109,7 @@ export function whapiWebhookEventChannelAccepted(
  * Whapi health returns `channel_id` and `user.id` as different fields.
  * When `channel_id` is present it is the only channel comparison.
  * `user.id` remains the WhatsApp account and is used only when no channel id was returned.
+ * A health response with neither cannot prove the channel and does not match.
  */
 export function whapiReportedChannelMatches(
   expectedChannelId: string,
@@ -117,7 +118,7 @@ export function whapiReportedChannelMatches(
   const reported = identity.channelId?.trim() ?? "";
   if (reported.length > 0) return whapiChannelIdsMatch(expectedChannelId, reported);
   const accountId = identity.chatId?.trim() ?? "";
-  if (!accountId) return true;
+  if (!accountId) return false;
   return whapiChannelIdsMatch(expectedChannelId, accountId);
 }
 

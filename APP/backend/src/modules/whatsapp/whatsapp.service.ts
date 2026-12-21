@@ -48,7 +48,13 @@ import {
   whapiReportedChannelMatches,
   whapiRuntimeConfig,
 } from "src/modules/whatsapp/whapi.config";
-import { configureWhapiOfficeConnection } from "src/modules/whatsapp/whapi.office-connection";
+import {
+  configureWhapiOfficeConnection,
+  suspendCurrentWhapi,
+  WHAPI_SUSPENSION_REASON,
+  whapiDiamondHookVerified,
+} from "src/modules/whatsapp/whapi.office-connection";
+import { resumeWhapiOfficeConnection } from "src/modules/whatsapp/whapi.connection-resume";
 import { enqueueWhapiHistorySyncAfterConnect } from "src/modules/whatsapp/whatsapp.history-sync.service";
 import {
   decodeWhapiWebhookMaterial,
@@ -75,6 +81,9 @@ const CONNECTION_PUBLIC = {
   webhookStatus: true,
   lastWebhookAt: true,
   providerSessionStatus: true,
+  webhookVerifiedAt: true,
+  suspendedAt: true,
+  suspendedReason: true,
   connectedBy: { select: { id: true, name: true } },
 } as const;
 
@@ -112,7 +121,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
   async function getConnection() {
     const row = await prisma.whatsAppConnection.findFirst({
       where: CURRENT_WHERE,
-      select: { ...CONNECTION_PUBLIC, credentialCiphertext: true },
+      select: { ...CONNECTION_PUBLIC, credentialCiphertext: true, providerInstanceId: true },
     });
     const provider = createWhatsAppProvider();
     if (
@@ -120,7 +129,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
       provider.configured &&
       provider.capabilities().supportsQrAuthentication
     ) {
-      await refreshUltraMsgSession(row.id, row.credentialCiphertext);
+      await refreshUltraMsgSession(row);
       const fresh = await prisma.whatsAppConnection.findFirst({
         where: { id: row.id },
         select: CONNECTION_PUBLIC,
@@ -130,23 +139,37 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
     return toConnectionDto(row, provider.capabilities());
   }
 
-  async function refreshUltraMsgSession(connectionId: string, credentialCiphertext: string) {
+  /**
+   * Records provider health only. It never writes the suspension columns, so a healthy
+   * session cannot lift a local suspension. A Whapi token that now reports another
+   * channel is suspended instead of adopting that channel's identity.
+   */
+  async function refreshUltraMsgSession(row: {
+    id: string;
+    provider: string;
+    credentialCiphertext: string | null;
+    providerInstanceId: string | null;
+  }) {
     const provider = createWhatsAppProvider();
     let token: string;
     try {
-      token = decryptWhatsAppCredential(credentialCiphertext);
+      token = decryptWhatsAppCredential(row.credentialCiphertext ?? "");
     } catch {
       return;
     }
     const session = await provider.getSession(token);
     const identity = session.ok ? await provider.getInstanceIdentity(token) : null;
+    const channelMismatch =
+      row.provider === "WHAPI" &&
+      identity?.ok === true &&
+      !whapiReportedChannelMatches(row.providerInstanceId ?? "", identity.value);
     await prisma.whatsAppConnection.update({
-      where: { id: connectionId },
+      where: { id: row.id },
       data: {
         providerSessionStatus: session.ok ? session.value.status : "UNKNOWN",
         providerSessionCheckedAt: new Date(),
         lastValidatedAt: new Date(),
-        ...(identity?.ok
+        ...(identity?.ok && !channelMismatch
           ? {
               displayPhoneNumber: identity.value.displayPhone,
               verifiedName: identity.value.displayName,
@@ -154,6 +177,9 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
           : {}),
       },
     });
+    if (channelMismatch) {
+      await suspendCurrentWhapi(prisma, null, WHAPI_SUSPENSION_REASON.PROVIDER_CHANNEL_MISMATCH);
+    }
   }
 
   async function startAttempt(userId: number, audit: AuditWrite) {
@@ -538,6 +564,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
         data: {
           webhookStatus: active ? "ACTIVE" : "ERROR",
           lastProviderErrorCode: active ? null : "WHATSAPP_WEBHOOK_NOT_ACTIVE",
+          ...(active ? { webhookVerifiedAt: new Date() } : {}),
         },
         select: CONNECTION_PUBLIC,
       });
@@ -911,11 +938,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
         force: Boolean(storedMaterial?.webhookSecret),
       },
     );
-    const verified =
-      applied.ok &&
-      applied.value.webhookUrl === webhookUrl &&
-      applied.value.webhookMessageReceived &&
-      applied.value.webhookMessageAck;
+    const verified = applied.ok && whapiDiamondHookVerified(applied.value, webhookUrl);
 
     const updated = await withTransaction(prisma, async (tx) => {
       const row = await tx.whatsAppConnection.update({
@@ -923,6 +946,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
         data: {
           webhookStatus: verified ? "ACTIVE" : "ERROR",
           lastProviderErrorCode: verified ? null : WhatsAppErrorReason.WEBHOOK_SETUP_FAILED,
+          ...(verified ? { webhookVerifiedAt: new Date() } : {}),
           webhookCallbackCiphertext: encryptWhatsAppCredential(
             encodeWhapiWebhookMaterial({ callbackKey, webhookSecret }),
           ),
@@ -1023,6 +1047,7 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
         data: {
           webhookStatus: verified ? "ACTIVE" : "ERROR",
           lastProviderErrorCode: verified ? null : WhatsAppErrorReason.WEBHOOK_SETUP_FAILED,
+          ...(verified ? { webhookVerifiedAt: new Date() } : {}),
           webhookCallbackCiphertext: encryptWhatsAppCredential(callbackKey),
         },
         select: CONNECTION_PUBLIC,
@@ -1071,8 +1096,17 @@ export function createWhatsAppConnectionService(fastify: FastifyInstance) {
     return data;
   }
 
+  async function resumeWhapi(userId: number, audit: AuditWrite) {
+    return resumeWhapiOfficeConnection(prisma, {
+      userId,
+      audit,
+      provider: createWhatsAppProvider(),
+    });
+  }
+
   return {
     getConnection,
+    resumeWhapi,
     startAttempt,
     authorize,
     select,

@@ -72,7 +72,23 @@ export const WhatsAppConnectionSchema = z.object({
   lastValidatedAt: z.date().nullable(),
   webhookStatus: WhatsAppWebhookStatusSchema,
   lastWebhookAt: z.date().nullable(),
+  webhookVerifiedAt: z.date().nullable(),
+  /**
+   * NOT_CONFIGURED / ERROR mirror webhookStatus. CONFIGURED_UNVERIFIED: saved but the exact
+   * Diamond hook was never read back. VERIFIED_AWAITING_FIRST_EVENT: read back, no authenticated
+   * webhook received since. RECEIVING: an authenticated webhook arrived after verification.
+   */
+  webhookDelivery: z.enum([
+    "NOT_CONFIGURED",
+    "CONFIGURED_UNVERIFIED",
+    "VERIFIED_AWAITING_FIRST_EVENT",
+    "RECEIVING",
+    "ERROR",
+  ]),
   providerSessionStatus: WhatsAppProviderSessionStatusSchema.nullable(),
+  suspended: z.boolean(),
+  suspendedAt: z.date().nullable(),
+  suspendedReason: z.string().nullable(),
   capabilities: WhatsAppCapabilitySchema,
 });
 
@@ -218,6 +234,7 @@ export const WhatsAppConversationDetailSchema = WhatsAppConversationListItemSche
       "PROVIDER_NOT_CONFIGURED",
       "PROVIDER_NOT_AUTHENTICATED",
       "QR_REQUIRED",
+      "CONNECTION_SUSPENDED",
     ]),
     windowExpiresAt: z.date().nullable(),
   }),

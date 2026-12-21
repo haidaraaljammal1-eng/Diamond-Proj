@@ -175,6 +175,10 @@ export interface WhatsAppInstanceSettings {
   webhookMessageCreate: boolean;
   webhookMessageAck: boolean;
   webhookMessageDownloadMedia: boolean;
+  /** Whapi: the exact Diamond hook also carries messages.patch and messages.delete. */
+  webhookMessageRevisions?: boolean;
+  /** Whapi: the exact Diamond hook was read back with URL, body mode, events and secret header. */
+  webhookVerified?: boolean;
 }
 
 export interface WhatsAppQrPayload {

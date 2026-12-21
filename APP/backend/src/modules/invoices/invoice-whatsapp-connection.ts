@@ -26,6 +26,7 @@ export async function findOperationalWhatsAppConnection(
       wabaId: true,
       providerInstanceId: true,
       providerSessionStatus: true,
+      suspendedAt: true,
     },
   });
   if (!isWhatsAppConnectionOperational(connection, provider.capabilities())) return null;

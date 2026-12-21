@@ -208,6 +208,7 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   disconnectWhatsAppConnection: all(FN.whatsapp.full),
   activateWhatsAppWebhook: all(FN.whatsapp.full),
   configureWhapiConnection: all(FN.whatsapp.full),
+  resumeWhapiConnection: all(FN.whatsapp.full),
   getWhatsAppHistorySyncStatus: all(FN.whatsapp.full),
   startWhatsAppHistorySync: all(FN.whatsapp.full),
   cancelWhatsAppHistorySync: all(FN.whatsapp.full),

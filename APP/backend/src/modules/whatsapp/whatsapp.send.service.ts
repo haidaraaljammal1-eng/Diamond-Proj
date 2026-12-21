@@ -79,6 +79,7 @@ const CONVERSATION_DETAIL_SELECT = {
       wabaId: true,
       provider: true,
       providerSessionStatus: true,
+          suspendedAt: true,
     },
   },
 } as const;
@@ -130,6 +131,8 @@ function throwForEligibility(reason: WhatsAppMessagingEligibility["reason"]): ne
       throw whatsappError.providerNotAuthenticated();
     case "QR_REQUIRED":
       throw whatsappError.qrRequired();
+    case "CONNECTION_SUSPENDED":
+      throw whatsappError.connectionSuspended();
     case "NO_ACTIVE_CONNECTION":
     case "CONNECTION_INACTIVE":
       throw whatsappError.conversationConnectionInactive();
@@ -152,6 +155,7 @@ function eligibilityFrom(
     webhookStatus: WhatsAppConnectionWebhookStatus;
     credentialCiphertext: string | null;
     providerSessionStatus?: WhatsAppProviderSessionStatus | null;
+    suspendedAt: Date | null;
   } | null,
 ): WhatsAppMessagingEligibility {
   const provider = createWhatsAppProvider();
@@ -165,6 +169,7 @@ function eligibilityFrom(
           webhookStatus: current.webhookStatus,
           hasCredential: Boolean(current.credentialCiphertext),
           providerSessionStatus: current.providerSessionStatus ?? null,
+          suspendedAt: current.suspendedAt,
         }
       : null,
     providerConfigured: provider.configured,
@@ -207,6 +212,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
         provider: true,
         status: true,
         providerSessionStatus: true,
+          suspendedAt: true,
         credentialCiphertext: true,
       },
     });
@@ -224,6 +230,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
           phoneNumberId: true,
           wabaId: true,
           providerSessionStatus: true,
+          suspendedAt: true,
         },
     });
   }
@@ -244,6 +251,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
             webhookStatus: current.webhookStatus,
             hasCredential: Boolean(current.credentialCiphertext),
             providerSessionStatus: current.providerSessionStatus,
+            suspendedAt: current.suspendedAt,
           }
         : null,
       providerConfigured: createWhatsAppProvider().configured,
@@ -287,6 +295,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
           credentialCiphertext: true,
           phoneNumberId: true,
           providerSessionStatus: true,
+          suspendedAt: true,
         },
       });
       const eligibility = eligibilityFrom(conversation, current);
@@ -926,6 +935,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
           credentialCiphertext: true,
           phoneNumberId: true,
           providerSessionStatus: true,
+          suspendedAt: true,
         },
       });
       const eligibility = eligibilityFrom(conversation, current);

@@ -34,6 +34,9 @@ export function toConnectionDto(
         | "webhookStatus"
         | "lastWebhookAt"
         | "providerSessionStatus"
+        | "webhookVerifiedAt"
+        | "suspendedAt"
+        | "suspendedReason"
       > & { connectedBy?: Pick<User, "id" | "name"> | null })
     | null,
   capabilities: WhatsAppProviderCapabilities = createWhatsAppProvider().capabilities(),
@@ -55,7 +58,12 @@ export function toConnectionDto(
       lastValidatedAt: null,
       webhookStatus: "NOT_CONFIGURED",
       lastWebhookAt: null,
+      webhookVerifiedAt: null,
+      webhookDelivery: "NOT_CONFIGURED",
       providerSessionStatus: null,
+      suspended: false,
+      suspendedAt: null,
+      suspendedReason: null,
       capabilities,
     };
   }
@@ -70,9 +78,26 @@ export function toConnectionDto(
     lastValidatedAt: row.lastValidatedAt,
     webhookStatus: row.webhookStatus,
     lastWebhookAt: row.lastWebhookAt,
+    webhookVerifiedAt: row.webhookVerifiedAt,
+    webhookDelivery: webhookDeliveryState(row),
     providerSessionStatus: row.providerSessionStatus,
+    suspended: row.suspendedAt !== null,
+    suspendedAt: row.suspendedAt,
+    suspendedReason: row.suspendedReason,
     capabilities,
   };
+}
+
+export function webhookDeliveryState(
+  row: Pick<WhatsAppConnection, "webhookStatus" | "webhookVerifiedAt" | "lastWebhookAt">,
+): WhatsAppConnectionDto["webhookDelivery"] {
+  if (row.webhookStatus === "NOT_CONFIGURED") return "NOT_CONFIGURED";
+  if (row.webhookStatus === "ERROR") return "ERROR";
+  if (row.webhookStatus !== "ACTIVE" || !row.webhookVerifiedAt) return "CONFIGURED_UNVERIFIED";
+  if (row.lastWebhookAt && row.lastWebhookAt.getTime() >= row.webhookVerifiedAt.getTime()) {
+    return "RECEIVING";
+  }
+  return "VERIFIED_AWAITING_FIRST_EVENT";
 }
 
 export function toSelectableChoices(
