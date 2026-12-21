@@ -207,7 +207,8 @@ export function createWhatsAppContactSyncService(deps: FastifyInstance | Contact
       const groups = createWhapiGroupsClient(
         new WhapiClient({ apiUrl: connection.providerApiUrl ?? apiUrl, token }),
       );
-      const result = await groups.getGroupIcon(chatId);
+      const result = await groups.getGroupIcon(chatId).catch(() => null);
+      if (!result) return null;
       if (result.status < 200 || result.status >= 300 || result.body.length === 0) return null;
       return {
         contentType: result.contentType ?? "image/jpeg",
@@ -221,7 +222,8 @@ export function createWhatsAppContactSyncService(deps: FastifyInstance | Contact
     if (!profile?.hasProfilePicture) return null;
 
     const client = await resolveClient(connectionId);
-    const result = await client.getProfilePicture(chatId);
+    const result = await client.getProfilePicture(chatId).catch(() => null);
+    if (!result) return null;
     if (result.status < 200 || result.status >= 300 || result.body.length === 0) return null;
     return {
       contentType: result.contentType ?? "image/jpeg",

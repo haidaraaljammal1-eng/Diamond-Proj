@@ -8,6 +8,9 @@ import {
 } from "src/modules/whatsapp/whatsapp.constants";
 import { whatsappError } from "src/modules/whatsapp/whatsapp.errors";
 import type { WhatsAppOutboundMediaKind } from "src/modules/whatsapp/whatsapp.types";
+import type { WhatsAppProviderCapabilities } from "src/modules/whatsapp/whatsapp.capabilities";
+import { WHAPI_BASE64_MAX_LENGTH, WHAPI_MEDIA_MAX_BYTES } from "src/modules/whatsapp/whapi.config";
+import { ULTRAMSG_BASE64_MAX_LENGTH, ULTRAMSG_MEDIA_MAX_BYTES } from "src/modules/whatsapp/ultramsg.config";
 
 const IMAGE_MIME = new Set(["image/jpeg", "image/png"]);
 const AUDIO_MIME = new Set(["audio/mpeg", "audio/ogg", "audio/mp4", "audio/amr", "audio/aac"]);
@@ -76,6 +79,41 @@ export function normalizeMediaCaption(
   if (!trimmed) return null;
   if (trimmed.length > WHATSAPP_MEDIA_CAPTION_MAX) throw whatsappError.invalidText();
   return trimmed;
+}
+
+export type WhatsAppOutboundMediaLimits = Record<WhatsAppOutboundMediaKind, number>;
+
+/** Largest raw byte length whose base64 encoding fits within `maxEncodedLength`. */
+export function base64RawMaxBytes(maxEncodedLength: number): number {
+  return Math.floor(maxEncodedLength / 4) * 3;
+}
+
+/**
+ * Effective outbound bytes per kind: the strictest of Diamond policy, the provider's per-kind
+ * limit, the provider's base64 payload limit, and the HTTP upload limit.
+ */
+export function whatsappOutboundMediaMaxBytes(
+  capabilities: Pick<WhatsAppProviderCapabilities, "provider" | "supportsDirectOutboundMedia">,
+): WhatsAppOutboundMediaLimits {
+  const direct = capabilities.supportsDirectOutboundMedia;
+  const perKind = !direct
+    ? null
+    : capabilities.provider === "WHAPI"
+      ? WHAPI_MEDIA_MAX_BYTES
+      : ULTRAMSG_MEDIA_MAX_BYTES;
+  const encodedCap = !direct
+    ? Number.POSITIVE_INFINITY
+    : base64RawMaxBytes(
+        capabilities.provider === "WHAPI" ? WHAPI_BASE64_MAX_LENGTH : ULTRAMSG_BASE64_MAX_LENGTH,
+      );
+  const limit = (kind: WhatsAppOutboundMediaKind) =>
+    Math.min(
+      WHATSAPP_MEDIA_MAX_BYTES[kind],
+      perKind?.[kind] ?? Number.POSITIVE_INFINITY,
+      encodedCap,
+      env.MAX_UPLOAD_SIZE,
+    );
+  return { IMAGE: limit("IMAGE"), DOCUMENT: limit("DOCUMENT"), AUDIO: limit("AUDIO"), VIDEO: limit("VIDEO") };
 }
 
 export function validateOutboundMedia(input: {

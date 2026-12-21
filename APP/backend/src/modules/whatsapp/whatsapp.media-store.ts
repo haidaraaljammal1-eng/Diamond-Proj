@@ -3,8 +3,12 @@ import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { env } from "src/config/env";
 
-/** Shared office copies expire 168 hours after the bytes are stored. */
+/** Shared office copies expire 168 hours after the message row was created; never extended. */
 export const WHATSAPP_MEDIA_RETENTION_MS = 168 * 60 * 60 * 1000;
+
+export function whatsappMediaExpiresAt(messageCreatedAt: Date): Date {
+  return new Date(messageCreatedAt.getTime() + WHATSAPP_MEDIA_RETENTION_MS);
+}
 
 const KEY_PATTERN = /^[a-f0-9]{2}\/[a-f0-9]{2}\/[0-9a-f-]{36}$/;
 
@@ -36,6 +40,8 @@ export function buildMediaStoreRecord(input: {
   sha256: string;
   bytes: number;
   ingestedAt: Date;
+  /** Defaults to ingestedAt + retention; archive passes the message-anchored deadline. */
+  expiresAt?: Date;
   voice: boolean;
 }): WhatsAppMediaStoreRecord {
   return {
@@ -44,7 +50,7 @@ export function buildMediaStoreRecord(input: {
     sha256: input.sha256,
     bytes: input.bytes,
     ingestedAt: input.ingestedAt.toISOString(),
-    expiresAt: new Date(input.ingestedAt.getTime() + WHATSAPP_MEDIA_RETENTION_MS).toISOString(),
+    expiresAt: (input.expiresAt ?? new Date(input.ingestedAt.getTime() + WHATSAPP_MEDIA_RETENTION_MS)).toISOString(),
     voice: input.voice,
   };
 }
@@ -91,10 +97,11 @@ export function mergeMediaStore(current: unknown, store: WhatsAppMediaStoreRecor
   return base;
 }
 
-export function markMediaStoreExpired(current: unknown, now: Date): Record<string, unknown> | null {
+/** `force` expires a record whose message passed its createdAt deadline (legacy expiresAt). */
+export function markMediaStoreExpired(current: unknown, now: Date, force = false): Record<string, unknown> | null {
   const record = readMediaStore(current);
   if (!record || !record.key) return null;
-  if (!mediaStoreExpired(record, now) && record.expired !== true) return null;
+  if (!force && !mediaStoreExpired(record, now) && record.expired !== true) return null;
   const base = asRecord(current) ? { ...(current as Record<string, unknown>) } : {};
   base.mediaStore = {
     v: 1,

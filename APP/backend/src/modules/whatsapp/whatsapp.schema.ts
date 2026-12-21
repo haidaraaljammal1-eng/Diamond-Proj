@@ -90,6 +90,13 @@ export const WhatsAppConnectionSchema = z.object({
   suspendedAt: z.date().nullable(),
   suspendedReason: z.string().nullable(),
   capabilities: WhatsAppCapabilitySchema,
+  /** Effective outbound upload limit per kind (bytes); the backend enforces the same values. */
+  mediaUploadMaxBytes: z.object({
+    IMAGE: z.number().int(),
+    DOCUMENT: z.number().int(),
+    AUDIO: z.number().int(),
+    VIDEO: z.number().int(),
+  }),
 });
 
 export const WhatsAppQrSchema = z.object({

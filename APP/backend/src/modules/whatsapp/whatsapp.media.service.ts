@@ -12,6 +12,7 @@ import {
   readMediaStore,
   readStoredMedia,
   readVoiceNoteFlag,
+  whatsappMediaExpiresAt,
   whatsappMediaRoot,
 } from "src/modules/whatsapp/whatsapp.media-store";
 import { createWhatsAppProvider } from "src/modules/whatsapp/whatsapp.provider";
@@ -33,6 +34,7 @@ export function createWhatsAppMediaService(fastify: FastifyInstance) {
         mediaFilename: true,
         mediaMimeType: true,
         displayPayload: true,
+        createdAt: true,
         connection: { select: { credentialCiphertext: true } },
       },
     });
@@ -56,6 +58,9 @@ export function createWhatsAppMediaService(fastify: FastifyInstance) {
     const root = whatsappMediaRoot();
     const stored = readMediaStore(message.displayPayload);
     if (mediaStoreExpired(stored, now)) throw whatsappError.mediaUnavailable();
+    if (whatsappMediaExpiresAt(message.createdAt).getTime() <= now.getTime()) {
+      throw whatsappError.mediaUnavailable();
+    }
     if (stored?.key) {
       try {
         const body = await readStoredMedia(root, stored.key);

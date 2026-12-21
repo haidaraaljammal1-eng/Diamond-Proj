@@ -39,12 +39,12 @@ import {
   sanitizeMediaFilename,
   sniffWhatsAppMedia,
   validateOutboundMedia,
+  whatsappOutboundMediaMaxBytes,
 } from "src/modules/whatsapp/whatsapp.media";
 import { prepareWhatsAppVoice } from "src/modules/whatsapp/whapi.voice";
-import { WHAPI_MEDIA_MAX_BYTES } from "src/modules/whatsapp/whapi.config";
 import { assertDirectConversation } from "src/modules/whatsapp/whatsapp.conversation-guards";
 import { resolveProviderRecipient } from "src/modules/whatsapp/whatsapp.recipient-addressing";
-import { ULTRAMSG_DOCUMENT_FILENAME_MAX, ULTRAMSG_MEDIA_MAX_BYTES } from "src/modules/whatsapp/ultramsg.config";
+import { ULTRAMSG_DOCUMENT_FILENAME_MAX } from "src/modules/whatsapp/ultramsg.config";
 import { writeWhatsAppRealtimeEvent } from "src/modules/whatsapp/whatsapp.realtime-outbox";
 import { publishWhatsAppRealtime } from "src/modules/whatsapp/whatsapp.realtime-publisher";
 import type { WhatsAppRealtimeEvent } from "src/modules/whatsapp/whatsapp.realtime";
@@ -921,8 +921,10 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
     let deliveryVoice = false;
     let deliverySticker = false;
     let validated: { kind: "IMAGE" | "DOCUMENT" | "AUDIO" | "VIDEO"; mimeType: string };
+    const mediaLimits = whatsappOutboundMediaMaxBytes(createWhatsAppProvider().capabilities());
     if (voiceRequested) {
       const prepared = await prepareWhatsAppVoice(params.bytes, params.declaredMime);
+      if (prepared.bytes.length > mediaLimits.AUDIO) throw whatsappError.mediaTooLarge();
       outboundBytes = prepared.bytes;
       validated = { kind: "AUDIO", mimeType: prepared.mimeType };
       deliveryVoice = true;
@@ -932,7 +934,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
       if (sniffed !== "image/webp" || (declared && declared !== "image/webp")) {
         throw whatsappError.mediaInvalidType();
       }
-      if (params.bytes.length > WHAPI_MEDIA_MAX_BYTES.IMAGE) throw whatsappError.mediaTooLarge();
+      if (params.bytes.length > mediaLimits.IMAGE) throw whatsappError.mediaTooLarge();
       validated = { kind: "IMAGE", mimeType: "image/webp" };
       deliverySticker = true;
     } else {
@@ -940,9 +942,7 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
         bytes: params.bytes,
         declaredMime: params.declaredMime,
         requestedKind: params.requestedKind,
-        providerMaxBytes: createWhatsAppProvider().capabilities().supportsDirectOutboundMedia
-          ? ULTRAMSG_MEDIA_MAX_BYTES
-          : undefined,
+        providerMaxBytes: mediaLimits,
       });
     }
     const caption = normalizeMediaCaption(validated.kind, params.caption);

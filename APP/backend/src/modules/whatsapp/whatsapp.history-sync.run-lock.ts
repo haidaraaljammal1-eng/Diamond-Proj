@@ -1,24 +1,14 @@
 import type { PrismaClient } from "@prisma/client";
-import { advisoryLockKey } from "src/lib/db/advisory-lock";
 import { WHATSAPP_HISTORY_SYNC_LOCK_NS } from "src/modules/whatsapp/whatsapp.constants";
+import { withWhatsAppRunLock, type WhatsAppRunLockResult } from "src/modules/whatsapp/whatsapp.run-lock";
 
-export async function tryAcquireHistorySyncRunLock(
+/** Upper bound for one history batch while the run lock is held. */
+export const WHATSAPP_HISTORY_SYNC_LOCK_TIMEOUT_MS = 15 * 60_000;
+
+export function withHistorySyncRunLock<T>(
   prisma: PrismaClient,
   runId: string,
-): Promise<boolean> {
-  const [lockA, lockB] = advisoryLockKey(WHATSAPP_HISTORY_SYNC_LOCK_NS, runId);
-  const rows = await prisma.$queryRaw<Array<{ acquired: boolean }>>`
-    SELECT pg_try_advisory_lock(${lockA}::integer, ${lockB}::integer) AS acquired
-  `;
-  return rows[0]?.acquired === true;
-}
-
-export async function releaseHistorySyncRunLock(
-  prisma: PrismaClient,
-  runId: string,
-): Promise<void> {
-  const [lockA, lockB] = advisoryLockKey(WHATSAPP_HISTORY_SYNC_LOCK_NS, runId);
-  await prisma.$executeRaw`
-    SELECT pg_advisory_unlock(${lockA}::integer, ${lockB}::integer)
-  `;
+  run: () => Promise<T>,
+): Promise<WhatsAppRunLockResult<T>> {
+  return withWhatsAppRunLock(prisma, WHATSAPP_HISTORY_SYNC_LOCK_NS, runId, WHATSAPP_HISTORY_SYNC_LOCK_TIMEOUT_MS, run);
 }

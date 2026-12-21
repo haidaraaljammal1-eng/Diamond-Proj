@@ -25,8 +25,8 @@ export const whatsappMediaCleanupPlugin = fp(async (fastify) => {
     running = true;
     try {
       const result = await runWhatsAppMediaCleanupCycle(fastify.prisma, fastify.log);
-      if (!result.skipped && result.expired > 0) {
-        fastify.log.info(result, "whatsapp-media: expired files removed");
+      if (!result.skipped && (result.expired > 0 || result.recovered > 0)) {
+        fastify.log.info(result, "whatsapp-media: cleanup cycle completed");
       }
     } catch (err) {
       fastify.log.error({ err }, "whatsapp-media: cleanup failed");

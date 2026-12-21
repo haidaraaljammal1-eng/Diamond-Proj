@@ -401,7 +401,11 @@ export class WhapiWhatsAppProvider implements WhatsAppProvider {
     const id = whapiMediaIdFromLocator(url);
     if (!id) return { ok: false, code: "VALIDATION_FAILED" };
     try {
-      const binary = await this.client(accessToken).getBinary(`/media/${encodeURIComponent(id)}`, 30_000);
+      const binary = await this.client(accessToken).getBinary(
+        `/media/${encodeURIComponent(id)}`,
+        30_000,
+        WHAPI_MEDIA_MAX_BYTES.VIDEO,
+      );
       if (binary.status === 404) return { ok: false, code: "VALIDATION_FAILED" };
       if (binary.status < 200 || binary.status >= 300) {
         return { ok: false, code: mapWhapiHttpFailure(binary.status, null) };

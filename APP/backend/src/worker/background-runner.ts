@@ -118,8 +118,8 @@ export function createBackgroundRunner(app: FastifyInstance) {
     }
     try {
       const media = await runWhatsAppMediaCleanupCycle(app.prisma, app.log);
-      if (!media.skipped && media.expired > 0) {
-        app.log.info(media, "whatsapp-media: expired files removed");
+      if (!media.skipped && (media.expired > 0 || media.recovered > 0)) {
+        app.log.info(media, "whatsapp-media: cleanup cycle completed");
       }
     } catch (err) {
       app.log.error({ err }, "whatsapp-media: cleanup failed");

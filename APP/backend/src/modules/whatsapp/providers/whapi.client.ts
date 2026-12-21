@@ -22,6 +22,32 @@ export interface WhapiClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** Avatars, group icons and QR images. Message media passes its own (larger) bound. */
+export const WHAPI_BINARY_DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
+
+async function readBounded(response: Response, maxBytes: number, controller: AbortController): Promise<Buffer> {
+  if (!response.body) {
+    const whole = Buffer.from(await response.arrayBuffer());
+    if (whole.length > maxBytes) throw new WhapiHttpError("VALIDATION_FAILED", response.status);
+    return whole;
+  }
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      controller.abort();
+      await reader.cancel().catch(() => undefined);
+      throw new WhapiHttpError("VALIDATION_FAILED", response.status);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 function safeJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -69,7 +95,12 @@ export class WhapiClient {
     return this.request("PATCH", path, JSON.stringify(body), timeoutMs);
   }
 
-  async getBinary(path: string, timeoutMs = WHAPI_GET_TIMEOUT_MS): Promise<{
+  /** Reads at most `maxBytes`; a larger body is aborted mid-stream with VALIDATION_FAILED. */
+  async getBinary(
+    path: string,
+    timeoutMs = WHAPI_GET_TIMEOUT_MS,
+    maxBytes = WHAPI_BINARY_DEFAULT_MAX_BYTES,
+  ): Promise<{
     status: number;
     contentType: string | null;
     body: Buffer;
@@ -84,12 +115,18 @@ export class WhapiClient {
         signal: controller.signal,
         redirect: "error",
       });
-      const buffer = Buffer.from(await response.arrayBuffer());
-      return {
-        status: response.status,
-        contentType: response.headers.get("content-type"),
-        body: buffer,
-      };
+      const contentType = response.headers.get("content-type");
+      if (response.status < 200 || response.status >= 300) {
+        controller.abort();
+        return { status: response.status, contentType, body: Buffer.alloc(0) };
+      }
+      const declared = Number(response.headers.get("content-length"));
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        controller.abort();
+        throw new WhapiHttpError("VALIDATION_FAILED", response.status);
+      }
+      const body = await readBounded(response, maxBytes, controller);
+      return { status: response.status, contentType, body };
     } catch (error) {
       if (error instanceof WhapiHttpError) throw error;
       throw new WhapiHttpError("SEND_UNKNOWN", null);

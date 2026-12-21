@@ -7,6 +7,7 @@ import {
   readVoiceNoteFlag,
 } from "src/modules/whatsapp/whatsapp.media-store";
 import { createWhatsAppProvider } from "src/modules/whatsapp/whatsapp.provider";
+import { whatsappOutboundMediaMaxBytes } from "src/modules/whatsapp/whatsapp.media";
 import type { WhatsAppProviderCapabilities } from "src/modules/whatsapp/whatsapp.capabilities";
 import type {
   WhatsAppConnectionDto,
@@ -65,6 +66,7 @@ export function toConnectionDto(
       suspendedAt: null,
       suspendedReason: null,
       capabilities,
+      mediaUploadMaxBytes: whatsappOutboundMediaMaxBytes(capabilities),
     };
   }
   return {
@@ -85,6 +87,7 @@ export function toConnectionDto(
     suspendedAt: row.suspendedAt,
     suspendedReason: row.suspendedReason,
     capabilities,
+    mediaUploadMaxBytes: whatsappOutboundMediaMaxBytes(capabilities),
   };
 }
 

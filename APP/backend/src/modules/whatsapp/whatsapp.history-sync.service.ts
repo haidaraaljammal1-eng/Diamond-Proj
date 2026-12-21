@@ -42,10 +42,7 @@ import {
   isRetriableWhapiHistoryError,
   isWhapiHistoryAuthError,
 } from "src/modules/whatsapp/whatsapp.history-sync.provider-errors";
-import {
-  releaseHistorySyncRunLock,
-  tryAcquireHistorySyncRunLock,
-} from "src/modules/whatsapp/whatsapp.history-sync.run-lock";
+import { withHistorySyncRunLock } from "src/modules/whatsapp/whatsapp.history-sync.run-lock";
 import { decryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
 import { whatsappError } from "src/modules/whatsapp/whatsapp.errors";
 import { materializeInboundMessage } from "src/modules/whatsapp/whatsapp.inbound.service";
@@ -443,15 +440,10 @@ export function createWhatsAppHistorySyncService(deps: FastifyInstance | History
   async function processHistorySyncBatch(runId: string): Promise<boolean> {
     if (batchInFlight.has(runId)) return true;
     batchInFlight.add(runId);
-    const acquired = await tryAcquireHistorySyncRunLock(prisma, runId);
-    if (!acquired) {
-      batchInFlight.delete(runId);
-      return true;
-    }
     try {
-      return await processHistorySyncBatchInner(runId);
+      const locked = await withHistorySyncRunLock(prisma, runId, () => processHistorySyncBatchInner(runId));
+      return locked.acquired ? locked.value : true;
     } finally {
-      await releaseHistorySyncRunLock(prisma, runId);
       batchInFlight.delete(runId);
     }
   }
