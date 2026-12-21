@@ -135,9 +135,14 @@ export function createVehicleWhatsAppShareService(fastify: FastifyInstance) {
 
     for (const photo of selected) {
       const photoKey = perPhotoIdempotencyKey(batchKey, photo.id);
+      let bytes: Buffer;
       try {
-        const absolutePath = resolveStoragePath(storageDir, photo.attachment.storageKey);
-        const bytes = await readFile(absolutePath);
+        bytes = await readFile(resolveStoragePath(storageDir, photo.attachment.storageKey));
+      } catch {
+        results.push({ photoId: photo.id, status: "FAILED", reason: "PHOTO_FILE_UNAVAILABLE" });
+        continue;
+      }
+      try {
         const sendResult = await whatsappSend.sendMedia({
           conversationId,
           bytes,
@@ -163,7 +168,8 @@ export function createVehicleWhatsAppShareService(fastify: FastifyInstance) {
         const state = sendResult.message.sendState;
         if (state === "ACCEPTED") {
           results.push({ photoId: photo.id, status: "SENT", messageId: sendResult.message.id });
-        } else if (state === "UNKNOWN") {
+        } else if (state === "UNKNOWN" || state === "PENDING") {
+          // PENDING is an in-flight replay of the same photo key: the outcome is not known yet.
           results.push({ photoId: photo.id, status: "UNCERTAIN", messageId: sendResult.message.id });
         } else {
           results.push({
@@ -174,13 +180,14 @@ export function createVehicleWhatsAppShareService(fastify: FastifyInstance) {
           });
         }
       } catch (err) {
-        const reason =
-          err instanceof AppError
-            ? String(err.context?.reason ?? err.code)
-            : err instanceof Error
-              ? err.message.slice(0, 120)
-              : "SEND_FAILED";
-        results.push({ photoId: photo.id, status: "FAILED", reason });
+        if (err instanceof AppError) {
+          results.push({ photoId: photo.id, status: "FAILED", reason: String(err.context?.reason ?? err.code) });
+        } else {
+          // An unexpected error may come after the provider accepted the photo; never report
+          // that as a definite failure, and never expose internal error text.
+          fastify.log.error({ err, photoId: photo.id }, "vehicle whatsapp share photo outcome unknown");
+          results.push({ photoId: photo.id, status: "UNCERTAIN", reason: "SEND_OUTCOME_UNKNOWN" });
+        }
       }
     }
 

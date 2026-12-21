@@ -8,6 +8,10 @@ import { createInvoiceIssuanceService } from "src/modules/invoices/invoice-issua
 import { createInvoicePdfService } from "src/modules/invoices/invoice-pdf.service";
 import { mapInvoiceDeliveryFromWhatsAppMessage } from "src/modules/invoices/invoice-delivery-whatsapp-map";
 import { buildInvoiceWhatsAppMessage } from "src/modules/invoices/invoice-whatsapp-message";
+import {
+  invoiceDeliveryPatchFromSend,
+  reconcileInvoiceWhatsAppDeliveries,
+} from "src/modules/invoices/invoice-delivery-reconcile";
 import { findOperationalWhatsAppConnection } from "src/modules/invoices/invoice-whatsapp-connection";
 import { resolveInvoiceWhatsAppConversation } from "src/modules/invoices/invoice-whatsapp-conversation";
 import {
@@ -73,6 +77,7 @@ export function createInvoiceDeliveryService(fastify: FastifyInstance) {
 
       const guard = await withTransaction(prisma, async (tx) => {
         await acquireAdvisoryLock(tx, INVOICE_WHATSAPP_DELIVERY_LOCK_NS, invoiceId);
+        await reconcileInvoiceWhatsAppDeliveries(tx, invoiceId);
         const uncertain = await tx.invoiceDelivery.findFirst({
           where: {
             invoiceId,
@@ -190,9 +195,21 @@ export function createInvoiceDeliveryService(fastify: FastifyInstance) {
             return raced;
           }
         }
-        const code =
-          err instanceof Error && "code" in err ? String((err as { code?: string }).code) : "DELIVERY_FAILED";
-        return markFailed(code, err instanceof Error ? err.message.slice(0, 240) : "Delivery failed");
+        fastify.log.error({ err, deliveryId: delivery.id }, "invoice whatsapp delivery interrupted");
+        // Once a WhatsApp send is reserved the document may have gone out; take its state
+        // instead of reporting a failure that would invite a duplicate send.
+        const fromSend = await invoiceDeliveryPatchFromSend(
+          prisma,
+          { ...delivery, createdAt: new Date(0) },
+          new Date(),
+        );
+        if (fromSend) {
+          return prisma.invoiceDelivery.update({
+            where: { id: delivery.id },
+            data: { ...fromSend, provider: providerName },
+          });
+        }
+        return markFailed("DELIVERY_FAILED", "Delivery failed");
       }
     },
   };

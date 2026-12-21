@@ -5,6 +5,10 @@ import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import { isUniqueViolation } from "src/lib/db/prisma-error";
 import { withTransaction } from "src/lib/db/transaction";
 import { fingerprintIdempotentPayload } from "src/lib/db/idempotency";
+import {
+  flushDeferredEchoesForConversation,
+  releaseDeferredEchoesFor,
+} from "src/modules/whatsapp/whatsapp.outbound-recovery";
 import type { AuditContext } from "src/types/fastify";
 import {
   WHATSAPP_AUDIT,
@@ -104,7 +108,7 @@ const MESSAGE_DTO_SELECT = {
   sendState: true,
 } as const;
 
-function hashIdempotencyKey(key: string): string {
+export function hashIdempotencyKey(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
@@ -275,6 +279,8 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
       actorUserId: params.actorUserId,
       conversationId: params.conversationId,
       text,
+      // Present only for replies so fingerprints of earlier plain sends stay identical.
+      ...(params.replyToMessageId ? { replyToMessageId: params.replyToMessageId } : {}),
     });
 
     const reserved = await withTransaction(prisma, async (tx) => {
@@ -569,7 +575,10 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
     providerMessageId: string | null,
     safeProviderErrorCode: string | null,
   ) {
-    const events = await withTransaction(prisma, async (tx) => {
+    let conversationId: string | null = null;
+    let connectionId: string | null = null;
+    let claimedProviderId = false;
+    const complete = () => withTransaction(prisma, async (tx) => {
       await tx.whatsAppOutboundAttempt.update({
         where: { messageId },
         data: {
@@ -579,14 +588,33 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
           completedAt: new Date(),
         },
       });
+      const owner = await tx.whatsAppMessage.findUniqueOrThrow({
+        where: { id: messageId },
+        select: { connectionId: true },
+      });
+      const holder = providerMessageId
+        ? await tx.whatsAppMessage.findFirst({
+            where: { connectionId: owner.connectionId, providerMessageId, NOT: { id: messageId } },
+            select: { id: true },
+          })
+        : null;
+      if (holder) {
+        fastify.log.warn(
+          { messageId, holderMessageId: holder.id },
+          "whatsapp send result already stored from an echo; provider id left on the echo row",
+        );
+      }
+      claimedProviderId = Boolean(providerMessageId) && !holder;
       const message = await tx.whatsAppMessage.update({
         where: { id: messageId },
         data: {
           sendState: state,
-          ...(providerMessageId ? { providerMessageId } : {}),
+          ...(claimedProviderId && providerMessageId ? { providerMessageId } : {}),
         },
         select: { id: true, conversationId: true, connectionId: true },
       });
+      conversationId = message.conversationId;
+      connectionId = message.connectionId;
       const sendState =
         state === "PENDING" || state === "ACCEPTED" || state === "FAILED" || state === "UNKNOWN"
           ? state
@@ -601,7 +629,23 @@ export function createWhatsAppSendService(fastify: FastifyInstance) {
       });
       return realtime ? [realtime] : ([] as WhatsAppRealtimeEvent[]);
     });
+    let events: WhatsAppRealtimeEvent[];
+    try {
+      events = await complete();
+    } catch (err) {
+      // An echo stored the same provider id between the check and the write.
+      if (!isUniqueViolation(err)) throw err;
+      events = await complete();
+    }
     publishWhatsAppRealtime(events);
+    try {
+      if (claimedProviderId && providerMessageId && connectionId) {
+        await releaseDeferredEchoesFor(prisma, connectionId, providerMessageId);
+      }
+      if (conversationId) await flushDeferredEchoesForConversation(prisma, fastify.log, conversationId);
+    } catch (err) {
+      fastify.log.warn({ err, messageId }, "whatsapp deferred echo follow-up skipped");
+    }
   }
 
   async function loadSendResult(messageId: string, conversationId: string) {

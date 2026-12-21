@@ -9,6 +9,7 @@ import { createInvoiceOutboxConsumer } from "src/modules/invoices/invoice-outbox
 import { createReportExecService } from "src/modules/reports/report-exec.service";
 import { createGpsProviderSyncService } from "src/modules/gps/gps-provider-sync.service";
 import { runWhatsAppMediaCleanupCycle } from "src/modules/whatsapp/whatsapp.media-cleanup";
+import { runWhatsAppOutboundRecoveryCycle } from "src/modules/whatsapp/whatsapp.outbound-recovery";
 import { runPushoverInAppNotificationCleanup } from "src/modules/notification-delivery/pushover-in-app-mirror.service";
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
@@ -122,6 +123,14 @@ export function createBackgroundRunner(app: FastifyInstance) {
       }
     } catch (err) {
       app.log.error({ err }, "whatsapp-media: cleanup failed");
+    }
+    try {
+      const outbound = await runWhatsAppOutboundRecoveryCycle(app.prisma, app.log);
+      if (outbound.expiredSends > 0 || outbound.recoveredEchoes > 0) {
+        app.log.info(outbound, "whatsapp-outbound: recovery cycle");
+      }
+    } catch (err) {
+      app.log.error({ err }, "whatsapp-outbound: recovery failed");
     }
     try {
       const removed = await runPushoverInAppNotificationCleanup(app.prisma);

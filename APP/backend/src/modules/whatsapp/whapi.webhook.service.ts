@@ -10,7 +10,10 @@ import { whapiWebhookAuthorized } from "src/modules/whatsapp/whapi.webhook-mater
 import { archiveWhatsAppProviderMedia } from "src/modules/whatsapp/whatsapp.media-archive";
 import { materializeInboundMessage } from "src/modules/whatsapp/whatsapp.inbound.service";
 import { choosePendingEchoCandidate } from "src/modules/whatsapp/whatsapp.echo-match";
-import { materializeOutboundEchoMessage } from "src/modules/whatsapp/whatsapp.outbound-echo.service";
+import {
+  materializeWhapiOutboundEcho,
+  WHATSAPP_ECHO_DEFERRED,
+} from "src/modules/whatsapp/whatsapp.outbound-recovery";
 import {
   applyOutboundProviderStatus,
   reconcileOutboundStatusEvents,
@@ -306,7 +309,7 @@ export function createWhapiWebhookService(fastify: FastifyInstance) {
           createdAt: { gte: new Date(receivedAt.getTime() - 15 * 60_000) },
         },
         orderBy: { createdAt: "asc" },
-        select: { id: true, textBody: true, messageType: true, createdAt: true },
+        select: { id: true, textBody: true, messageType: true, createdAt: true, sendState: true },
       });
       const chosen = choosePendingEchoCandidate(candidates, { textBody: parsed.textBody });
       if (chosen) {
@@ -324,34 +327,28 @@ export function createWhapiWebhookService(fastify: FastifyInstance) {
         await touchConnection(connectionId, receivedAt);
         return;
       }
+      if (candidates.some((candidate) => candidate.sendState === "PENDING")) {
+        // An in-flight send may still return this provider id; storing the echo now would
+        // create a second row for the same message.
+        const held = await ensureReceivedEvent(parsed, json, receivedAt, connectionId);
+        if (held && held.status === "RECEIVED") {
+          await prisma.whatsAppWebhookEvent.update({
+            where: { id: held.id },
+            data: { failureCode: WHATSAPP_ECHO_DEFERRED },
+          });
+        }
+        await touchConnection(connectionId, receivedAt);
+        return;
+      }
     }
 
     const eventRow = await ensureReceivedEvent(parsed, json, receivedAt, connectionId);
     if (!eventRow || eventRow.status === "PROCESSED") return;
-    const echoed = await materializeOutboundEchoMessage(prisma, {
+    await materializeWhapiOutboundEcho(prisma, fastify.log, parsed, {
       connectionId,
-      customerWaId: parsed.customerWaId,
-      providerChatId: parsed.chatId,
-      providerMessageId: parsed.providerMessageId,
-      messageType: parsed.messageType,
-      textBody: parsed.textBody,
-      caption: parsed.caption,
-      mediaFilename: parsed.mediaFilename,
-      providerMediaId: parsed.providerMediaId,
-      mediaMimeType: parsed.mediaMimeType,
-      voiceNote: parsed.voiceNote,
-      providerOccurredAt: parsed.occurredAt,
       receivedAt,
       webhookEventId: eventRow.id,
-      source: parsed.source,
     });
-    if (parsed.providerMediaId) {
-      void archiveWhatsAppProviderMedia(prisma, echoed.messageId).catch((err) => {
-        fastify.log.warn({ err, messageId: echoed.messageId }, "whatsapp media archive skipped");
-      });
-    }
-    await reconcileEchoStatuses(connectionId, parsed.providerMessageId);
-    await applyDeferredMessageRevisions(prisma, connectionId, parsed.providerMessageId);
     await touchConnection(connectionId, receivedAt);
   }
 
