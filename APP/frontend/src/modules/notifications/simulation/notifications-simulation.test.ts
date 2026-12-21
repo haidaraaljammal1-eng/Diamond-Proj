@@ -11,7 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 describe("notification browser demo", () => {
   it("is explicitly gated and never enabled in production", () => {
-    assert.equal(isUiDemoSimulationEnabled("notifications", "true", "development"), true);
+    // The notifications UI simulation is retired: it stays off even when the flag is set.
+    assert.equal(isUiDemoSimulationEnabled("notifications", "true", "development"), false);
     assert.equal(isUiDemoSimulationEnabled("notifications", "false", "development"), false);
     assert.equal(isUiDemoSimulationEnabled("notifications", "true", "production"), false);
   });

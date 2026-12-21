@@ -252,6 +252,14 @@ describe("connection banners", () => {
       connectionBanner({ ...disconnected, status: "REAUTH_REQUIRED", webhookStatus: "ACTIVE" }),
       "reauth",
     );
+    assert.equal(
+      connectionBanner({ ...disconnected, status: "LINKED", webhookStatus: "ACTIVE", suspended: true }),
+      "suspended",
+    );
+    assert.equal(
+      connectionBanner({ ...disconnected, status: "LINKED", webhookStatus: "ACTIVE", suspended: false }),
+      "none",
+    );
   });
 });
 
@@ -266,7 +274,8 @@ describe("error resolver", () => {
 
 describe("simulation isolation", () => {
   it("is frontend-only, gated, and never mixed with real data", () => {
-    assert.equal(isUiDemoSimulationEnabled("whatsapp", "true", "development"), true);
+    // The WhatsApp UI simulation is retired: it stays off even when the flag is set.
+    assert.equal(isUiDemoSimulationEnabled("whatsapp", "true", "development"), false);
     assert.equal(isUiDemoSimulationEnabled("whatsapp", "false", "development"), false);
     assert.equal(isUiDemoSimulationEnabled("whatsapp", "true", "production"), false);
     const fixture = buildWhatsAppSimulationInbox();
@@ -368,7 +377,7 @@ describe("prohibited WhatsApp UI", () => {
     assert.match(store, /isWhatsAppDemoEnabled\(\)/);
     assert.match(hook, /simulationActive/);
     assert.match(hook, /selectSim\(id\)/);
-    assert.match(hook, /if \(simulationActive\) \{\s*return sendSim/);
+    assert.match(hook, /if \(simulationActive\) \{\s*return simulatedOutcome\(sendSim\(/);
     assert.doesNotMatch(hook, /acquireWhatsAppRealtime/);
     assert.match(realtimeHook, /sessionStatus === "authenticated" && isAllowed/);
     assert.match(realtimeHook, /sessionStatus === "loading"/);
@@ -588,7 +597,8 @@ describe("manual outbound send UX", () => {
     assert.match(composer, /composer\.noPermission/);
     assert.match(composer, /CUSTOMER_SERVICE_WINDOW_CLOSED/);
     assert.match(composer, /composer\.reason\.\$\{eligibility\.reason\}/);
-    assert.match(composer, /idempotencyKey\.current/);
+    assert.match(composer, /claimComposerDraftKey\(sentTo/);
+    assert.match(composer, /settleComposerDraft\(sentTo, outcome\)/);
     assert.match(composer, /crypto\.randomUUID/);
     assert.match(composer, /disabled=\{file \? !canSendMedia : !canSubmitText\}/);
     assert.match(composer, /disabled=\{!enabled \|\| \(!inbox\.canSend && !file\)\}/);
@@ -596,7 +606,14 @@ describe("manual outbound send UX", () => {
     assert.doesNotMatch(composer, /SENT/);
     assert.match(hook, /isFreeTextSendAllowed/);
     assert.match(hook, /reconcileSelectedConversation/);
-    assert.match(store, /if \(get\(\)\.sending\) return false/);
+    assert.match(store, /if \(get\(\)\.sendingByConversation\[conversationId\]\) return "BUSY"/);
+    assert.doesNotMatch(store, /messagesRequestId/);
+    const chatPaneSource = readFileSync(join(moduleDir, "components/chat-pane/chat-pane.tsx"), "utf8");
+    assert.match(chatPaneSource, /key=\{conversation\.id\}/);
+    assert.match(composer, /stream\.getTracks\(\)\.forEach\(\(track\) => track\.stop\(\)\)/);
+    assert.match(composer, /if \(!mounted\.current\) \{\s*stream\.getTracks/);
+    assert.match(composer, /URL\.revokeObjectURL\(voiceUrlRef\.current\)/);
+    assert.match(composer, /mediaUploadMaxBytes/);
     assert.match(store, /reconcileSelectedConversation/);
     assert.match(store, /mergeAndSortWhatsAppMessages/);
     assert.match(store, /queueConversationReconcile/);
