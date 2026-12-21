@@ -121,9 +121,12 @@ describe("shared media store", () => {
     const root = await mkdtemp(path.join(tmpdir(), "diamond-wa-dup-"));
     const messageId = "11111111-1111-4111-8111-111111111111";
     let payload: unknown = null;
+    const createdAt = new Date("2026-10-01T00:00:00.000Z");
     const prisma = {
+      $executeRawUnsafe: async () => 1,
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
       whatsAppMessage: {
-        findUnique: async () => ({ displayPayload: payload }),
+        findUnique: async () => ({ displayPayload: payload, createdAt }),
         update: async ({ data }: { data: { displayPayload: unknown } }) => {
           payload = data.displayPayload;
           return { id: messageId };
@@ -148,6 +151,82 @@ describe("shared media store", () => {
         root,
       );
       assert.equal(blocked, false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("anchors expiry on message creation, so a late archive never extends retention", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "diamond-wa-late-"));
+    const messageId = "33333333-3333-4333-8333-333333333333";
+    const createdAt = new Date("2026-10-01T00:00:00.000Z");
+    let payload: unknown = null;
+    const prisma = {
+      $executeRawUnsafe: async () => 1,
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+      whatsAppMessage: {
+        findUnique: async () => ({ displayPayload: payload, createdAt }),
+        update: async ({ data }: { data: { displayPayload: unknown } }) => {
+          payload = data.displayPayload;
+          return { id: messageId };
+        },
+      },
+    };
+    try {
+      const late = new Date(createdAt.getTime() + 5 * 24 * 60 * 60 * 1000);
+      assert.equal(await archiveWhatsAppMediaBytes(prisma as never, messageId, PNG, false, late, root), true);
+      const store = readMediaStore(payload);
+      assert.equal(store?.ingestedAt, late.toISOString());
+      assert.equal(Date.parse(store?.expiresAt ?? ""), createdAt.getTime() + WHATSAPP_MEDIA_RETENTION_MS);
+
+      payload = null;
+      const tooLate = new Date(createdAt.getTime() + WHATSAPP_MEDIA_RETENTION_MS);
+      assert.equal(await archiveWhatsAppMediaBytes(prisma as never, messageId, PNG, false, tooLate, root), false);
+      assert.equal(payload, null);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discards its own file when a concurrent archive already stored one", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "diamond-wa-cas-"));
+    const messageId = "44444444-4444-4444-8444-444444444444";
+    const createdAt = new Date("2026-10-01T00:00:00.000Z");
+    const now = new Date("2026-10-01T01:00:00.000Z");
+    try {
+      const winner = await writeStoredMedia(root, PNG);
+      const winnerPayload = {
+        mediaStore: buildMediaStoreRecord({
+          key: winner.key,
+          sha256: winner.sha256,
+          bytes: PNG.length,
+          ingestedAt: now,
+          voice: false,
+        }),
+      };
+      let reads = 0;
+      let updates = 0;
+      const prisma = {
+        $executeRawUnsafe: async () => 1,
+        $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+        whatsAppMessage: {
+          // First read (before writing) sees no file; the locked re-read sees the winner.
+          findUnique: async () => (reads++ === 0 ? { displayPayload: null, createdAt } : { displayPayload: winnerPayload, createdAt }),
+          update: async () => {
+            updates += 1;
+            return { id: messageId };
+          },
+        },
+      };
+      assert.equal(await archiveWhatsAppMediaBytes(prisma as never, messageId, PNG, false, now, root), true);
+      assert.equal(updates, 0);
+      const files: string[] = [];
+      for (const a of await readdir(root)) {
+        for (const b of await readdir(path.join(root, a))) {
+          files.push(...(await readdir(path.join(root, a, b))));
+        }
+      }
+      assert.deepEqual(files, [winner.key.split("/")[2]]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
