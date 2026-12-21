@@ -443,6 +443,48 @@ if (!RUN) {
       assert.equal(fakeWa.mediaSendCount - beforeCount, 1);
     });
 
+    test("a delivery left SENDING by an interrupted request is settled from its WhatsApp send", async () => {
+      const { invoiceId } = await issueInvoice("+971500667788");
+      const key = `strand-${run}-${randomUUID()}`;
+      const first = await sendWhatsApp(invoiceId, key);
+      assert.equal(first.statusCode, 200, first.body);
+      assert.equal(first.json().data.status, "SENT");
+      const stranded = await prisma.invoiceDelivery.update({
+        where: { id: first.json().data.id },
+        data: { status: "SENDING", sentAt: null, providerMessageId: null },
+      });
+      const sendsBefore = fakeWa.mediaSendCount;
+      const next = await sendWhatsApp(invoiceId, `strand-next-${run}-${randomUUID()}`);
+      assert.equal(next.statusCode, 200, next.body);
+      const settled = await prisma.invoiceDelivery.findUniqueOrThrow({ where: { id: stranded.id } });
+      assert.equal(settled.status, "SENT");
+      assert.ok(settled.providerMessageId);
+      assert.equal(fakeWa.mediaSendCount - sendsBefore, 1);
+    });
+
+    test("a delivery stranded before WhatsApp was contacted no longer blocks new sends", async () => {
+      const { invoiceId } = await issueInvoice("+971500778899");
+      const old = new Date(Date.now() - 10 * 60_000);
+      const stranded = await prisma.invoiceDelivery.create({
+        data: {
+          invoiceId,
+          channel: "WHATSAPP",
+          status: "PENDING",
+          recipientPhoneSnapshot: "+971500778899",
+          messageSnapshot: "stranded",
+          requestedByUserId: senderUserId,
+          idempotencyKey: `stranded-${run}-${randomUUID()}`,
+          createdAt: old,
+        },
+      });
+      const res = await sendWhatsApp(invoiceId, `after-strand-${run}-${randomUUID()}`);
+      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.json().data.status, "SENT");
+      const released = await prisma.invoiceDelivery.findUniqueOrThrow({ where: { id: stranded.id } });
+      assert.equal(released.status, "FAILED");
+      assert.equal(released.failureCode, "DELIVERY_INTERRUPTED");
+    });
+
     test("idempotency key cannot bind two invoices", async () => {
       const a = await issueInvoice("+971500223344");
       const b = await issueInvoice("+971500334455");
