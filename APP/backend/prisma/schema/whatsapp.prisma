@@ -143,6 +143,15 @@ model WhatsAppConnection {
 
   webhookStatus WhatsAppConnectionWebhookStatus @default(NOT_CONFIGURED)
   lastWebhookAt DateTime?
+  /// Last time the exact Diamond webhook (URL, mode, events, secret header) was read back from the provider.
+  webhookVerifiedAt DateTime?
+
+  /// Local administrative suspension. Independent of providerSessionStatus: a provider
+  /// health refresh never clears it. Only a verified replacement or an explicit,
+  /// authorized, verified resume does.
+  suspendedAt       DateTime?
+  suspendedReason   String?
+  suspendedByUserId Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
