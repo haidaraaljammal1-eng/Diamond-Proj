@@ -123,7 +123,7 @@ before(async () => {
                   performedByUserId: staff.id,
                   occurredAt: at,
                   mileageOut: 0,
-                  fuelOut: "E",
+                  fuelOut: "1/2",
                 },
               },
             }

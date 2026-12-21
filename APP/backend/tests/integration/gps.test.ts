@@ -39,6 +39,8 @@ if (!RUN) {
   let strangerToken = "";
   let namedVehicleId = 0;
   let platedVehicleId = 0;
+  let unboundVehicleId = 0;
+  let gpsAccountId = "";
 
   const ADMIN_PERMS = [
     "gps.read",
@@ -97,8 +99,9 @@ if (!RUN) {
   const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
   function assertProviderNeutral(body: string) {
+    // Public GpsBindingProjectionSchema exposes the Diamond enum `binding.providerKey`
+    // (LIVE_GPS | SEVEN_STARS); vendor identifiers and credentials must never leak.
     for (const field of [
-      "providerKey",
       "providerAccountId",
       "externalDeviceId",
       "deviceid",
@@ -109,7 +112,18 @@ if (!RUN) {
     }
   }
 
-  async function createVehicle(payload: Record<string, unknown>) {
+  let bindSeq = 0;
+  async function bindVehicle(vehicleId: number) {
+    bindSeq += 1;
+    const { assignVehicleGpsBindingFixture } = await import("tests/helpers/gps-fixture");
+    await assignVehicleGpsBindingFixture(prisma, {
+      vehicleId,
+      providerAccountId: gpsAccountId,
+      externalDeviceId: `gps-dev-${run}-${bindSeq}`,
+    });
+  }
+
+  async function createVehicle(payload: Record<string, unknown>, opts: { bind?: boolean } = {}) {
     const res = await app.inject({
       method: "POST",
       url: "/vehicles",
@@ -117,7 +131,11 @@ if (!RUN) {
       payload: { companyId: await testCompanyId(prisma), ...payload },
     });
     assert.equal(res.statusCode, 201, res.body);
-    return res.json().data as { id: number };
+    const created = res.json().data as { id: number };
+    if (opts.bind !== false && gpsAccountId) {
+      await bindVehicle(created.id);
+    }
+    return created;
   }
 
   before(async () => {
@@ -135,6 +153,15 @@ if (!RUN) {
     readerToken = await login(reader);
     strangerToken = await login(stranger);
 
+    const { createGpsProviderAccountFixture } = await import("tests/helpers/gps-fixture");
+    const account = await createGpsProviderAccountFixture(prisma, {
+      providerKey: "LIVE_GPS",
+      accountKey: `gps-suite-${run}`,
+      displayName: "GPS Integration Account",
+      enabled: false,
+    });
+    gpsAccountId = account.id;
+
     namedVehicleId = (
       await createVehicle({
         vehicleName: `GPS Patrol ${run}`,
@@ -150,6 +177,17 @@ if (!RUN) {
         modelYear: 2023,
         color: "Black",
       })
+    ).id;
+    unboundVehicleId = (
+      await createVehicle(
+        {
+          vehicleName: `GPS Unbound ${run}`,
+          plateNumber: `G ${run} UB`,
+          modelYear: 2023,
+          color: "Gray",
+        },
+        { bind: false },
+      )
     ).id;
 
     const { setGpsProviderForTests } = await import("src/modules/gps/gps.provider");
@@ -259,12 +297,12 @@ if (!RUN) {
   test("vehicle detail projection and no provider secrets", async () => {
     const res = await app.inject({
       method: "GET",
-      url: `/gps/vehicles/${namedVehicleId}`,
+      url: `/gps/vehicles/${unboundVehicleId}`,
       headers: auth(readerToken),
     });
     assert.equal(res.statusCode, 200, res.body);
     const data = res.json().data;
-    assert.equal(data.vehicle.id, namedVehicleId);
+    assert.equal(data.vehicle.id, unboundVehicleId);
     assert.equal(data.gps.trackingStatus, "not_configured");
     assert.equal(data.binding.assigned, false);
     const raw = res.body;
@@ -276,14 +314,14 @@ if (!RUN) {
   test("history route is staff-only and resolves binding from vehicleId", async () => {
     const forbidden = await app.inject({
       method: "GET",
-      url: `/gps/vehicles/${namedVehicleId}/history`,
+      url: `/gps/vehicles/${unboundVehicleId}/history`,
       headers: auth(strangerToken),
     });
     assert.equal(forbidden.statusCode, 403, forbidden.body);
 
     const unbound = await app.inject({
       method: "GET",
-      url: `/gps/vehicles/${namedVehicleId}/history`,
+      url: `/gps/vehicles/${unboundVehicleId}/history`,
       headers: auth(readerToken),
     });
     assert.equal(unbound.statusCode, 409, unbound.body);
@@ -295,21 +333,6 @@ if (!RUN) {
     const { createGpsService } = await import("src/modules/gps/gps.service");
     const { setGpsProviderForTests } = await import("src/modules/gps/gps.provider");
     const gps = createGpsService(app);
-
-    const { createGpsProviderAccountFixture, assignVehicleGpsBindingFixture } = await import(
-      "tests/helpers/gps-fixture"
-    );
-    const account = await createGpsProviderAccountFixture(prisma, {
-      providerKey: "test",
-      accountKey: `ingest-${run}`,
-      displayName: "Ingest test",
-      enabled: true,
-    });
-    await assignVehicleGpsBindingFixture(prisma, {
-      vehicleId: namedVehicleId,
-      providerAccountId: account.id,
-      externalDeviceId: `dev-${run}`,
-    });
 
     const older = new Date("2026-09-10T08:00:00.000Z");
     const newer = new Date("2026-09-10T09:00:00.000Z");
@@ -389,9 +412,9 @@ if (!RUN) {
     assert.equal(detail.statusCode, 200, detail.body);
     assert.equal(detail.json().data.gps.latitude, 25.2);
     assert.equal(detail.json().data.binding.assigned, true);
-    assert.deepEqual(detail.json().data.binding, { assigned: true });
+    assert.deepEqual(detail.json().data.binding, { assigned: true, providerKey: "LIVE_GPS" });
     assertProviderNeutral(detail.body);
-    setGpsProviderForTests(undefined);
+    setGpsProviderForTests({ name: "integration-gps", configured: false });
   });
 
   test("currentRental is batched onto the GPS list without a per-row contract fetch", async () => {

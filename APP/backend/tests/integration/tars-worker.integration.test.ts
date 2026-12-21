@@ -25,6 +25,7 @@ if (!RUN) {
 } else {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
   process.env.SCHEDULER_ENABLED = "false";
+  process.env.TARS_LEGACY_FIXTURES = "true";
   process.env.TARS_EGRESS_EXPECT_COUNTRY = "AE";
   process.env.TARS_SECRET_KEY =
     process.env.TARS_SECRET_KEY?.trim() || "integration-test-tars-secret-key-32c";

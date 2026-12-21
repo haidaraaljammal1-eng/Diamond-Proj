@@ -4,16 +4,8 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { resetWhatsAppTables } from "../helpers/whatsapp-reset";
-import { encryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
-import {
-  setWhapiHistoryClientForTests,
-  createWhatsAppHistorySyncService,
-} from "src/modules/whatsapp/whatsapp.history-sync.service";
-import { reconcileWhatsAppHistorySyncOnBoot } from "src/modules/whatsapp/whatsapp.history-sync.lifecycle";
-import { whapiHistoryHttpError } from "src/modules/whatsapp/whatsapp.history-sync.provider-errors";
 import type { WhapiHistoryClient } from "src/modules/whatsapp/whapi.history.client";
 import { whapiHistoryNoGroups } from "../helpers/whapi-history-no-groups";
-import { materializeInboundMessage } from "src/modules/whatsapp/whatsapp.inbound.service";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -22,6 +14,7 @@ if (!RUN) {
   test("whatsapp history sync hardening skipped", { skip: true });
 } else {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+  process.env.WHATSAPP_PROVIDER = "WHAPI";
   process.env.WHATSAPP_HISTORY_SYNC_AUTO_EXECUTE = "false";
 
   describe("Whapi history sync hardening", { concurrency: false }, () => {
@@ -30,8 +23,26 @@ if (!RUN) {
     let connectionId = "";
     let adminToken = "";
     const chatId = "971500000088@s.whatsapp.net";
+    let setWhapiHistoryClientForTests!: typeof import("src/modules/whatsapp/whatsapp.history-sync.service").setWhapiHistoryClientForTests;
+    let createWhatsAppHistorySyncService!: typeof import("src/modules/whatsapp/whatsapp.history-sync.service").createWhatsAppHistorySyncService;
+    let reconcileWhatsAppHistorySyncOnBoot!: typeof import("src/modules/whatsapp/whatsapp.history-sync.lifecycle").reconcileWhatsAppHistorySyncOnBoot;
+    let materializeInboundMessage!: typeof import("src/modules/whatsapp/whatsapp.inbound.service").materializeInboundMessage;
+    let whapiHistoryHttpError!: typeof import("src/modules/whatsapp/whatsapp.history-sync.provider-errors").whapiHistoryHttpError;
 
     before(async () => {
+      const { encryptWhatsAppCredential } = await import("src/modules/whatsapp/whatsapp.credentials");
+      ({ setWhapiHistoryClientForTests, createWhatsAppHistorySyncService } = await import(
+        "src/modules/whatsapp/whatsapp.history-sync.service"
+      ));
+      ({ reconcileWhatsAppHistorySyncOnBoot } = await import(
+        "src/modules/whatsapp/whatsapp.history-sync.lifecycle"
+      ));
+      ({ materializeInboundMessage } = await import(
+        "src/modules/whatsapp/whatsapp.inbound.service"
+      ));
+      ({ whapiHistoryHttpError } = await import(
+        "src/modules/whatsapp/whatsapp.history-sync.provider-errors"
+      ));
       const { buildApp } = await import("src/app");
       app = await buildApp();
       prisma = app.prisma;

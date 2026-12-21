@@ -170,25 +170,14 @@ if (!RUN) {
         where: { userId: adminUserId, eventKey: "road_liability.chargeable" },
       });
       assert.equal(inAppCount, 1);
-      assert.equal(pushSends.length, 1);
-      assert.match(pushSends[0] ?? "", /Road Liability Received/);
+      // road_liability.chargeable delivers IN_APP only; Pushover is driven by road_liability.received.
+      assert.equal(pushSends.length, 0);
 
       const outbox = await prisma.domainOutboxEvent.findFirst({
         where: { dedupeKey: `${ROAD_LIABILITY_OUTBOX_EVENT}:${liability.id}` },
       });
       assert.equal(outbox?.status, "PROCESSED");
 
-      const pushIdem = await prisma.idempotencyKey.findUnique({
-        where: {
-          scope_key: {
-            scope: PUSHOVER_BUSINESS_IDEMPOTENCY_SCOPE,
-            key: `road-liability.received:${liability.id}`,
-          },
-        },
-      });
-      assert.ok(pushIdem);
-
-      pushSends.length = 0;
       const second = await consumer.runRoadLiabilityOutboxCycle();
       assert.equal(second.created, 0);
       assert.equal(pushSends.length, 0);
@@ -297,8 +286,8 @@ if (!RUN) {
       const businessConsumer = createBusinessNotificationOutboxConsumer(app);
       assert.equal(await businessConsumer.consumeOutbox(), 1);
       assert.equal(pushSends.length, 1);
-      assert.match(pushSends[0] ?? "", /Road Liability Collected/);
-      assert.match(pushSends[0] ?? "", /Collection Channel: Cash/);
+      assert.match(pushSends[0] ?? "", /Payment confirmed successfully\./);
+      assert.match(pushSends[0] ?? "", new RegExp(`Contract: BN-${run}`));
 
       pushSends.length = 0;
       assert.equal(await businessConsumer.consumeOutbox(), 0);

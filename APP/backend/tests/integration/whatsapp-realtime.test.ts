@@ -2,32 +2,16 @@ import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
-import { auth, login, seedPaymentUser } from "../helpers/payment-integration-helpers";
-import { encryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
-import { setWhatsAppWebhookSecretsForTests } from "src/modules/whatsapp/whatsapp.config";
-import {
-  setWhatsAppInboundCommitFailureForTests,
-  setWhatsAppInboundFailureForTests,
-} from "src/modules/whatsapp/whatsapp.inbound.service";
-import { signMetaHubPayload } from "src/modules/whatsapp/whatsapp.webhook-signature";
 import { PERMISSIONS } from "src/constants/permissions";
-import {
-  FIXTURE_DISPLAY_PHONE,
-  FIXTURE_PHONE_NUMBER_ID,
-  FIXTURE_TEXT,
-  FIXTURE_WA_ID,
-  FIXTURE_WABA_ID,
-  TEST_WEBHOOK_APP_SECRET,
-  TEST_WEBHOOK_VERIFY_TOKEN,
-  officialStatusPayload,
-  officialTextMessagePayload,
-} from "../helpers/whatsapp-webhook-fixtures";
 import { resetWhatsAppTables } from "../helpers/whatsapp-reset";
-import { getWhatsAppRealtimePublisher } from "src/modules/whatsapp/whatsapp.realtime-publisher";
 import type { WhatsAppRealtimeEvent } from "src/modules/whatsapp/whatsapp.realtime";
 
 const RUN =
   process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
+
+const TEST_WEBHOOK_VERIFY_TOKEN = "wa-test-verify-token";
+const TEST_WEBHOOK_APP_SECRET = "wa-test-app-secret";
+const FIXTURE_TEXT = "Hello Diamond test message";
 
 function assertSafePayload(value: unknown, label: string) {
   const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -47,6 +31,7 @@ if (!RUN) {
   });
 } else {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+  process.env.CORS_ORIGINS = "http://localhost:3100";
 
   describe("whatsapp realtime SSE", { concurrency: false }, () => {
     let app: FastifyInstance;
@@ -57,12 +42,43 @@ if (!RUN) {
     const stranger = { email: `wa-rt-no-${run}@example.test`, password: "wa-rt-stranger-pass-123" };
     let readerToken = "";
     let strangerToken = "";
+    let auth!: (token: string) => { authorization: string };
+    let encryptWhatsAppCredential!: typeof import("src/modules/whatsapp/whatsapp.credentials").encryptWhatsAppCredential;
+    let setWhatsAppWebhookSecretsForTests!: typeof import("src/modules/whatsapp/whatsapp.config").setWhatsAppWebhookSecretsForTests;
+    let setWhatsAppInboundCommitFailureForTests!: typeof import("src/modules/whatsapp/whatsapp.inbound.service").setWhatsAppInboundCommitFailureForTests;
+    let setWhatsAppInboundFailureForTests!: typeof import("src/modules/whatsapp/whatsapp.inbound.service").setWhatsAppInboundFailureForTests;
+    let getWhatsAppRealtimePublisher!: typeof import("src/modules/whatsapp/whatsapp.realtime-publisher").getWhatsAppRealtimePublisher;
+    let signMetaHubPayload!: typeof import("src/modules/whatsapp/whatsapp.webhook-signature").signMetaHubPayload;
+    let FIXTURE_DISPLAY_PHONE = "";
+    let FIXTURE_PHONE_NUMBER_ID = "";
+    let FIXTURE_WA_ID = "";
+    let FIXTURE_WABA_ID = "";
+    let officialStatusPayload!: typeof import("../helpers/whatsapp-webhook-fixtures").officialStatusPayload;
+    let officialTextMessagePayload!: typeof import("../helpers/whatsapp-webhook-fixtures").officialTextMessagePayload;
 
     before(async () => {
       const { env } = await import("src/config/env");
       if (!/haidara_test(?:\?|$)/.test(env.DATABASE_URL)) {
         throw new Error("whatsapp realtime tests require haidara_test");
       }
+      const payHelpers = await import("../helpers/payment-integration-helpers");
+      auth = payHelpers.auth;
+      const { login, seedPaymentUser } = payHelpers;
+      ({ encryptWhatsAppCredential } = await import("src/modules/whatsapp/whatsapp.credentials"));
+      ({ setWhatsAppWebhookSecretsForTests } = await import("src/modules/whatsapp/whatsapp.config"));
+      ({ setWhatsAppInboundCommitFailureForTests, setWhatsAppInboundFailureForTests } =
+        await import("src/modules/whatsapp/whatsapp.inbound.service"));
+      ({ getWhatsAppRealtimePublisher } = await import(
+        "src/modules/whatsapp/whatsapp.realtime-publisher"
+      ));
+      ({ signMetaHubPayload } = await import("src/modules/whatsapp/whatsapp.webhook-signature"));
+      const fixtures = await import("../helpers/whatsapp-webhook-fixtures");
+      FIXTURE_DISPLAY_PHONE = fixtures.FIXTURE_DISPLAY_PHONE;
+      FIXTURE_PHONE_NUMBER_ID = fixtures.FIXTURE_PHONE_NUMBER_ID;
+      FIXTURE_WA_ID = fixtures.FIXTURE_WA_ID;
+      FIXTURE_WABA_ID = fixtures.FIXTURE_WABA_ID;
+      officialStatusPayload = fixtures.officialStatusPayload;
+      officialTextMessagePayload = fixtures.officialTextMessagePayload;
       setWhatsAppWebhookSecretsForTests({
         appSecret: TEST_WEBHOOK_APP_SECRET,
         verifyToken: TEST_WEBHOOK_VERIFY_TOKEN,

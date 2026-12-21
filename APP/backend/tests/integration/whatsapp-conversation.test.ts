@@ -294,7 +294,11 @@ if (!RUN) {
       assert.equal(afterDup.unreadCount, 0);
 
       await postWebhook(
-        officialTextMessagePayload({ wamid: "wamid.test.synthetic.read2", text: "After read" }),
+        officialTextMessagePayload({
+          wamid: "wamid.test.synthetic.read2",
+          text: "After read",
+          timestamp: String(Math.floor(Date.now() / 1000) + 60),
+        }),
       );
       const afterNew = await prisma.whatsAppConversation.findUniqueOrThrow({ where: { id: convo.id } });
       assert.equal(afterNew.unreadCount, 1);

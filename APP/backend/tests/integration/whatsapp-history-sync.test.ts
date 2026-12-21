@@ -4,11 +4,6 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { resetWhatsAppTables } from "../helpers/whatsapp-reset";
-import { encryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
-import {
-  setWhapiHistoryClientForTests,
-  createWhatsAppHistorySyncService,
-} from "src/modules/whatsapp/whatsapp.history-sync.service";
 import type { WhapiHistoryClient } from "src/modules/whatsapp/whapi.history.client";
 import { whapiHistoryNoGroups } from "../helpers/whapi-history-no-groups";
 
@@ -19,6 +14,7 @@ if (!RUN) {
   test("whatsapp history sync skipped", { skip: true });
 } else {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
+  process.env.WHATSAPP_PROVIDER = "WHAPI";
   process.env.WHATSAPP_HISTORY_SYNC_AUTO_EXECUTE = "false";
 
   describe("Whapi history sync P3-A", { concurrency: false }, () => {
@@ -26,6 +22,8 @@ if (!RUN) {
     let prisma: PrismaClient;
     let connectionId = "";
     let adminToken = "";
+    let setWhapiHistoryClientForTests!: typeof import("src/modules/whatsapp/whatsapp.history-sync.service").setWhapiHistoryClientForTests;
+    let createWhatsAppHistorySyncService!: typeof import("src/modules/whatsapp/whatsapp.history-sync.service").createWhatsAppHistorySyncService;
     const chatId = "971500000099@s.whatsapp.net";
     const msgInbound = randomUUID();
     const msgOutbound = randomUUID();
@@ -79,6 +77,10 @@ if (!RUN) {
     };
 
     before(async () => {
+      const { encryptWhatsAppCredential } = await import("src/modules/whatsapp/whatsapp.credentials");
+      ({ setWhapiHistoryClientForTests, createWhatsAppHistorySyncService } = await import(
+        "src/modules/whatsapp/whatsapp.history-sync.service"
+      ));
       const { buildApp } = await import("src/app");
       app = await buildApp();
       prisma = app.prisma;

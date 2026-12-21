@@ -2,8 +2,6 @@ import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
-import { encryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
-import { whapiWebhookSecretHeaderName } from "src/modules/whatsapp/whapi.config";
 import { resetWhatsAppTables } from "../helpers/whatsapp-reset";
 
 const RUN =
@@ -12,6 +10,7 @@ const RUN =
 const CALLBACK = "test-whapi-callback-key-12345678";
 const SECRET = "test-whapi-webhook-secret-value";
 const CHANNEL = "chan-integration-1";
+let whapiWebhookSecretHeaderName!: typeof import("src/modules/whatsapp/whapi.config").whapiWebhookSecretHeaderName;
 
 function postWebhook(
   app: FastifyInstance,
@@ -51,6 +50,8 @@ if (!RUN) {
       if (!/haidara_test(?:\?|$)/.test(env.DATABASE_URL)) {
         throw new Error("whapi webhook tests require haidara_test");
       }
+      const { encryptWhatsAppCredential } = await import("src/modules/whatsapp/whatsapp.credentials");
+      ({ whapiWebhookSecretHeaderName } = await import("src/modules/whatsapp/whapi.config"));
       const { buildApp } = await import("src/app");
       app = await buildApp();
       prisma = app.prisma;

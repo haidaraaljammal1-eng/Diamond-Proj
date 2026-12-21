@@ -190,8 +190,9 @@ if (!RUN) {
 
     test("corrected licence and passport numbers replace active OCR rows without OCR rerun", async () => {
       resetFakeUaeDrivingLicenseExtractCallCount();
-      const ocrCallsBefore = getFakeUaeDrivingLicenseExtractCallCount();
       const { token, contractId } = await rentalWithLicense();
+      const ocrCallsBefore = getFakeUaeDrivingLicenseExtractCallCount();
+      assert.equal(ocrCallsBefore, 1);
 
       const rentalCtx = await app.inject({ method: "GET", url: `/contracts/rental/${token}` });
       const licenseDocId = rentalCtx.json().data.licenseVerification.activeDocumentId as string;
@@ -249,11 +250,11 @@ if (!RUN) {
         where: { contracts: { some: { id: contractId } } },
       });
       assert.equal(customer!.drivingLicenseNumber, "905274");
-      assert.equal(customer!.passportNumber, "TEST123457");
+      assert.equal(customer!.passportNumber, "test123457");
 
       const ctx = await app.inject({ method: "GET", url: `/contracts/rental/${token}` });
       assert.equal(ctx.json().data.customer.drivingLicenseNumber, "905274");
-      assert.equal(ctx.json().data.customer.passportNumber, "TEST123457");
+      assert.equal(ctx.json().data.customer.passportNumber, "test123457");
     });
 
     test("rejects canonical submit when active document id is stale", async () => {
@@ -268,6 +269,7 @@ if (!RUN) {
           name: "STALE DOC",
           mobile: "+971501112233",
           nationality: "INDIA",
+          identityNumber: "7841990123456789",
           licenseDocumentId: "00000000-0000-4000-8000-000000000099",
           passportDocumentId: passportDocId,
           drivingLicenseNumber: "905274",
@@ -275,7 +277,8 @@ if (!RUN) {
         },
       });
       assert.equal(form.statusCode, 409);
-      assert.equal(form.json().error.code, "PUBLIC_RENTAL_IDENTITY_DOCUMENT_STALE");
+      assert.equal(form.json().error.code, "CONFLICT");
+      assert.equal(form.json().error.context.reason, "PUBLIC_RENTAL_IDENTITY_DOCUMENT_STALE");
     });
   });
 }

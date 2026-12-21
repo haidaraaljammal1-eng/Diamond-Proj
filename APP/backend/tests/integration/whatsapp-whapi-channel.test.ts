@@ -3,13 +3,8 @@ import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { PERMISSIONS } from "src/constants/permissions";
-import { auth, login, seedPaymentUser } from "../helpers/payment-integration-helpers";
 import { resetWhatsAppTables } from "../helpers/whatsapp-reset";
-import { decryptWhatsAppCredential } from "src/modules/whatsapp/whatsapp.credentials";
-import { decodeWhapiWebhookMaterial } from "src/modules/whatsapp/whapi.webhook-material";
-import { whapiWebhookSecretHeaderName } from "src/modules/whatsapp/whapi.config";
 import { WHAPI_CAPABILITIES } from "src/modules/whatsapp/whatsapp.capabilities";
-import { setWhatsAppProviderForTests } from "src/modules/whatsapp/whatsapp.provider";
 import type { WhatsAppProvider, WhatsAppProviderResult } from "src/modules/whatsapp/whatsapp.types";
 
 const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.TEST_DATABASE_URL);
@@ -46,6 +41,11 @@ if (!RUN) {
     let failWebhook = false;
     let sendCalls = 0;
     const run = Date.now().toString(36);
+    let auth!: (token: string) => { authorization: string };
+    let decryptWhatsAppCredential!: typeof import("src/modules/whatsapp/whatsapp.credentials").decryptWhatsAppCredential;
+    let decodeWhapiWebhookMaterial!: typeof import("src/modules/whatsapp/whapi.webhook-material").decodeWhapiWebhookMaterial;
+    let whapiWebhookSecretHeaderName!: typeof import("src/modules/whatsapp/whapi.config").whapiWebhookSecretHeaderName;
+    let setWhatsAppProviderForTests!: typeof import("src/modules/whatsapp/whatsapp.provider").setWhatsAppProviderForTests;
 
     const provider = {
       name: "whapi",
@@ -94,6 +94,13 @@ if (!RUN) {
       if (!/haidara_test(?:\?|$)/.test(env.DATABASE_URL)) {
         throw new Error("whapi channel tests require haidara_test");
       }
+      const payHelpers = await import("../helpers/payment-integration-helpers");
+      auth = payHelpers.auth;
+      const { login, seedPaymentUser } = payHelpers;
+      ({ decryptWhatsAppCredential } = await import("src/modules/whatsapp/whatsapp.credentials"));
+      ({ decodeWhapiWebhookMaterial } = await import("src/modules/whatsapp/whapi.webhook-material"));
+      ({ whapiWebhookSecretHeaderName } = await import("src/modules/whatsapp/whapi.config"));
+      ({ setWhatsAppProviderForTests } = await import("src/modules/whatsapp/whatsapp.provider"));
       setWhatsAppProviderForTests(provider);
       const { buildApp } = await import("src/app");
       app = await buildApp();

@@ -82,6 +82,8 @@ if (!RUN) {
   });
 
   before(async () => {
+    // Exercise the real per-IP auth rate limit (5/min) — every test sends a unique x-forwarded-for.
+    process.env.RATE_LIMIT_AUTH_MAX = "5";
     const { buildApp } = await import("src/app");
     app = await buildApp();
     prisma = app.prisma;
