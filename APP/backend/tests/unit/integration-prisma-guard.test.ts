@@ -79,6 +79,9 @@ test("buildApp refuses haidara under RUN_INTEGRATION without bootstrap", () => {
         RUN_INTEGRATION: "true",
         DIAMOND_INTEGRATION_SUBPROCESS: "true",
         TEST_DATABASE_URL: "postgresql://localhost:5432/haidara_test?schema=public",
+        // Explicit operational target: the guard must refuse it before any connection,
+        // independent of a local .env or a DATABASE_URL inherited from the shell.
+        DATABASE_URL: "postgresql://localhost:5432/haidara?schema=public",
       },
       encoding: "utf8",
       timeout: 60_000,

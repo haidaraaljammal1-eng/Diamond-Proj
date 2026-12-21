@@ -155,10 +155,12 @@ test("drift policy accepts postgres index renames from identifier truncation", (
     'DROP INDEX "contract_payment_attempts_one_active_per_payment_idx";',
     'DROP INDEX "contract_payments_provider_reference_idx";',
     'DROP INDEX "road_charge_reference_registry_active_category_ref_key";',
-    roadRename,
-    whatsappRename,
+    `${roadRename};`,
+    `${whatsappRename};`,
   ].join("\n");
   assert.equal(lib.driftPreservesCustomSql(stagingDrift), true);
+  // Unterminated statements fuse into one chunk and must not be accepted as a rename.
+  assert.equal(lib.driftPreservesCustomSql(`${roadRename}\n${whatsappRename}`), false);
   assert.equal(
     lib.isSafePostgresIndexRename(
       'ALTER INDEX "contracts_status_idx" RENAME TO "vehicles_id_idx";',

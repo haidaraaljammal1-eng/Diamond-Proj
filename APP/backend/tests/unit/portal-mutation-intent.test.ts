@@ -23,7 +23,7 @@ test("submission intent makes a lost response UNKNOWN_OUTCOME and non-retryable"
   assert.equal(classifyPortalJobError("UNKNOWN_OUTCOME"), "terminal");
 });
 
-test("phase-scoped intent: a different phase arms, the same phase fails closed", async () => {
+test("one intent per job: any recorded intent fails closed, whatever the phase", async () => {
   const recorded: Array<{ jobId: string; phase: string }> = [];
   const ctx = {
     workerId: "worker-1",
@@ -41,16 +41,30 @@ test("phase-scoped intent: a different phase arms, the same phase fails closed",
   // Same phase must fail closed (lost submit response => no double submit).
   assert.equal(await armExternalMutation(ctx, job, "CREATE", "C-100"), "UNKNOWN_OUTCOME");
 
-  // A distinct phase of the same job still arms normally.
-  assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "ARMED");
-  assert.equal(readPortalSubmissionIntent(job as { payload: unknown })?.phase, "UPDATE");
+  // A portal job carries exactly one mutation (kind = <PHASE>_RENTAL). A second
+  // phase on an already-armed job needs reconciliation, never a fresh submit.
+  assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "UNKNOWN_OUTCOME");
+  assert.equal(readPortalSubmissionIntent(job as { payload: unknown })?.phase, "CREATE");
   assert.deepEqual(
     recorded.map((r) => r.phase),
-    ["CREATE", "UPDATE"],
+    ["CREATE"],
   );
+});
 
-  // And the new phase is itself protected against double-submit.
+test("a fresh job of another phase still arms exactly once", async () => {
+  const recorded: string[] = [];
+  const ctx = {
+    workerId: "worker-1",
+    transport: {
+      recordSubmissionIntent: async (_jobId: string, _workerId: string, input: { phase: string }) => {
+        recorded.push(input.phase);
+      },
+    },
+  };
+  const job = { id: "job-update", payload: {} } as never;
+  assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "ARMED");
   assert.equal(await armExternalMutation(ctx, job, "UPDATE", "C-100"), "UNKNOWN_OUTCOME");
+  assert.deepEqual(recorded, ["UPDATE"]);
 });
 
 test("historical and overlapping custody windows", () => {

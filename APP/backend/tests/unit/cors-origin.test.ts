@@ -1,15 +1,23 @@
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  corsHeadersForOrigin,
-  isCorsOriginAllowed,
-} from "src/lib/http/cors-origin";
+
+type CorsModule = typeof import("src/lib/http/cors-origin");
 
 describe("cors-origin", () => {
+  let cors!: CorsModule;
+
+  before(async () => {
+    // src/config/env parses once; pin the allow-list before it loads so local .env
+    // files and inherited shell variables cannot change the outcome.
+    process.env.NODE_ENV = "test";
+    process.env.CORS_ORIGINS = "http://localhost:3100";
+    cors = await import("src/lib/http/cors-origin");
+  });
+
   it("allows configured frontend origin and emits credentialed CORS headers", () => {
     const origin = "http://localhost:3100";
-    assert.equal(isCorsOriginAllowed(origin), true);
-    const headers = corsHeadersForOrigin(origin);
+    assert.equal(cors.isCorsOriginAllowed(origin), true);
+    const headers = cors.corsHeadersForOrigin(origin);
     assert.equal(headers["Access-Control-Allow-Origin"], origin);
     assert.equal(headers["Access-Control-Allow-Credentials"], "true");
     assert.equal(headers.Vary, "Origin");
@@ -17,11 +25,11 @@ describe("cors-origin", () => {
 
   it("does not emit permissive CORS for disallowed origins", () => {
     const origin = "http://evil.example.test";
-    assert.equal(isCorsOriginAllowed(origin), false);
-    assert.deepEqual(corsHeadersForOrigin(origin), {});
+    assert.equal(cors.isCorsOriginAllowed(origin), false);
+    assert.deepEqual(cors.corsHeadersForOrigin(origin), {});
   });
 
   it("omits CORS headers when Origin is absent", () => {
-    assert.deepEqual(corsHeadersForOrigin(undefined), {});
+    assert.deepEqual(cors.corsHeadersForOrigin(undefined), {});
   });
 });
