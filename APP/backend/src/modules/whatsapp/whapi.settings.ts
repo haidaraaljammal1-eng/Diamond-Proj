@@ -9,8 +9,10 @@ export const DIAMOND_WHAPI_EVENTS: ReadonlyArray<{ type: string; method: string 
 ];
 
 /**
- * Whapi `PATCH /settings` resets these to their defaults when they are omitted, so the
- * current value is always written back. Other settings stay unchanged when omitted.
+ * Whapi support (channel settings overview) says a PATCH that omits these returns them
+ * to their defaults (`pdo_sync` true, the others false). The OpenAPI update description
+ * says an omitted field is left unchanged. Write the current boolean back either way.
+ * Proxy, mobile proxy, and masked secrets are never written.
  */
 export const WHAPI_SETTINGS_RESET_WHEN_OMITTED = [
   "pdo_sync",
@@ -18,6 +20,14 @@ export const WHAPI_SETTINGS_RESET_WHEN_OMITTED = [
   "full_history",
   "auto_read_messages",
 ] as const;
+
+/**
+ * `callback_persist` has no documented default that we may assume. The update reference
+ * says omitted settings that have a default are reset, and the panel copy lists `true`
+ * beside this flag. Write the current boolean back, including false. Never invent true
+ * when the provider did not return the field.
+ */
+export const WHAPI_SETTINGS_PRESERVE_WHEN_PRESENT = ["callback_persist"] as const;
 
 const WEBHOOK_PATH_SEGMENT = "/whatsapp/webhooks/whapi/";
 
@@ -192,7 +202,7 @@ export function planDiamondWhapiSettings(
     events: DIAMOND_WHAPI_EVENTS.map((event) => ({ ...event })),
   };
   const body: Record<string, unknown> = { webhooks: [diamondHook, ...unrelated] };
-  for (const key of WHAPI_SETTINGS_RESET_WHEN_OMITTED) {
+  for (const key of [...WHAPI_SETTINGS_RESET_WHEN_OMITTED, ...WHAPI_SETTINGS_PRESERVE_WHEN_PRESENT]) {
     if (typeof root[key] === "boolean") body[key] = root[key];
   }
   if (!downloadsDisabled(root)) {

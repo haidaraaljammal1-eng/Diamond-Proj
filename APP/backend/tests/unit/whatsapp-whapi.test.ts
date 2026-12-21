@@ -200,12 +200,39 @@ describe("Whapi webhook settings", () => {
     assert.deepEqual(hooks[0]!.events, allEvents);
     assert.equal(patch.full_history, true);
     assert.equal(patch.auto_read_messages, false);
+    assert.equal("callback_persist" in patch, false);
     assert.equal("pdo_sync" in patch, false);
     assert.deepEqual(patch.media, { auto_download: [], init_avatars: true });
     assert.equal(applied.value.webhookUrl, webhookUrl);
     assert.equal(applied.value.webhookMessageRevisions, true);
     assert.equal(applied.value.webhookVerified, true);
     assert.equal(applied.value.webhookMessageDownloadMedia, false);
+  });
+
+  it("writes callback_persist back including false and does not invent it", async () => {
+    const keptFalse = statefulSettings({
+      callback_persist: false,
+      full_history: false,
+      offline_mode: true,
+      pdo_sync: false,
+      webhooks: [],
+      media: { auto_download: [] },
+    });
+    const applied = await apply(keptFalse.fetchImpl);
+    assert.equal(applied.ok, true);
+    const patch = keptFalse.patches[0]!;
+    assert.equal(patch.callback_persist, false);
+    assert.equal(patch.full_history, false);
+    assert.equal(patch.offline_mode, true);
+    assert.equal(patch.pdo_sync, false);
+    assert.equal("proxy" in patch, false);
+
+    const absent = statefulSettings({
+      webhooks: [],
+      media: { auto_download: [] },
+    });
+    await apply(absent.fetchImpl);
+    assert.equal("callback_persist" in absent.patches[0]!, false);
   });
 
   it("does not patch when the Diamond hook is already current", async () => {
