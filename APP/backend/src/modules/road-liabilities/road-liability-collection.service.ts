@@ -583,6 +583,27 @@ export function createRoadLiabilityCollectionService(fastify: FastifyInstance) {
     actorUserId: number,
     idempotencyKey?: string,
   ) {
+    // Validate non-collectible preconditions before reserving an idempotency key so
+    // a rejected request never replays as a false-positive 200 OK.
+    const precheck = await loadLiability(roadLiabilityId);
+    if (!precheck.attributedContractId || !precheck.attributedContract) {
+      throw roadLiabilityCollectionError.notCollectible();
+    }
+    const { capability: precheckCapability } = await resolveCollectionAuthorization(
+      prisma,
+      precheck.attributedContractId,
+      precheck.attributedContract.customerId ?? null,
+    );
+    if (!precheckCapability.cashCollectionRequired) {
+      throw roadLiabilityCollectionError.cashCollectionNotAllowed();
+    }
+    if (
+      precheck.authoritativeSourceKey === STAFF_MANUAL_SOURCE_KEY &&
+      !precheck.customerCharge
+    ) {
+      throw roadLiabilityCollectionError.notCollectible();
+    }
+
     const run = async () => {
       const liability = await loadLiability(roadLiabilityId);
       if (!liability.attributedContractId || !liability.attributedContract) {
