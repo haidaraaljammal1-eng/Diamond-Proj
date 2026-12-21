@@ -437,6 +437,96 @@ if (!RUN) {
       assert.equal(afterDelete.lastMessageId, before.lastMessageId);
     });
 
+    test("official revision events apply in order even when they arrive out of order", async () => {
+      const chat = "971500000017@s.whatsapp.net";
+      const patch = (text: string, editedAt: number, triggerId: string) => ({
+        channel_id: CHANNEL,
+        messages_updates: [
+          {
+            id: "m-ooo",
+            trigger: {
+              id: triggerId,
+              type: "action",
+              chat_id: chat,
+              timestamp: editedAt,
+              action: { type: "edit", target: "m-ooo" },
+            },
+            before_update: { id: "m-ooo", type: "text", chat_id: chat, timestamp: 1_790_001_000, text: { body: "x" } },
+            after_update: { id: "m-ooo", type: "text", chat_id: chat, timestamp: 1_790_001_000, text: { body: text } },
+            changes: ["text"],
+          },
+        ],
+        event: { type: "messages", event: "patch" },
+      });
+
+      const early = await postWebhook(app, patch("second edit", 1_790_001_200, "t-2"));
+      assert.equal(early.statusCode, 200);
+      assert.equal(await prisma.whatsAppMessage.count({ where: { providerMessageId: "m-ooo" } }), 0);
+
+      const original = await postWebhook(app, {
+        channel_id: CHANNEL,
+        messages: [
+          { id: "m-ooo", from_me: false, type: "text", chat_id: chat, timestamp: 1_790_001_000, text: { body: "original" } },
+        ],
+        event: { type: "messages", event: "post" },
+      });
+      assert.equal(original.statusCode, 200);
+      const row = await prisma.whatsAppMessage.findFirstOrThrow({ where: { providerMessageId: "m-ooo" } });
+      assert.equal(row.textBody, "second edit");
+
+      const stale = await postWebhook(app, patch("first edit", 1_790_001_100, "t-1"));
+      assert.equal(stale.statusCode, 200);
+      assert.equal(
+        (await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id: row.id } })).textBody,
+        "second edit",
+      );
+
+      const poll = await postWebhook(app, {
+        channel_id: CHANNEL,
+        messages_updates: [
+          {
+            id: "m-ooo",
+            after_update: { id: "m-ooo", type: "text", chat_id: chat, timestamp: 1_790_001_000, text: { body: "poll noise" } },
+            changes: ["poll"],
+          },
+        ],
+        event: { type: "messages", event: "patch" },
+      });
+      assert.equal(poll.statusCode, 200);
+      assert.equal(
+        (await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id: row.id } })).textBody,
+        "second edit",
+      );
+
+      const removed = await postWebhook(app, {
+        channel_id: CHANNEL,
+        messages_removed: ["m-ooo"],
+        event: { type: "messages", event: "delete" },
+      });
+      assert.equal(removed.statusCode, 200);
+      const afterDelete = await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id: row.id } });
+      assert.equal(afterDelete.textBody, null);
+
+      const late = await postWebhook(app, patch("resurrected", 1_790_001_900, "t-3"));
+      assert.equal(late.statusCode, 200);
+      assert.equal((await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id: row.id } })).textBody, null);
+
+      const messagesBefore = await prisma.whatsAppMessage.count();
+      const cleared = await postWebhook(app, {
+        channel_id: CHANNEL,
+        messages_removed_all: chat,
+        event: { type: "messages", event: "delete" },
+      });
+      assert.equal(cleared.statusCode, 200);
+      assert.equal(await prisma.whatsAppMessage.count(), messagesBefore);
+      assert.equal(
+        await prisma.whatsAppWebhookEvent.count({
+          where: { failureCode: "WHATSAPP_WEBHOOK_CHAT_CLEARED_RETAINED" },
+        }),
+        1,
+      );
+    });
+
     test("does not regress READ when an older delivered status arrives", async () => {
       const conversation = await prisma.whatsAppConversation.create({
         data: {
