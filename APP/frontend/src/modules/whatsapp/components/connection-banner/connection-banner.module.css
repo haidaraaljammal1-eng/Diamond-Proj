@@ -7,7 +7,8 @@
 }
 
 .banner[data-kind="error"],
-.banner[data-kind="reauth"] {
+.banner[data-kind="reauth"],
+.banner[data-kind="suspended"] {
   border-color: rgba(223, 91, 82, 0.35);
   background: rgba(223, 91, 82, 0.08);
 }

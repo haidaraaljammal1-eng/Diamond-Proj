@@ -517,7 +517,7 @@ export function WhatsAppConnectionSettings({
             ) : null}
             {linked && banner === "suspended" && inbox.hasManageConnectionPermission && !inbox.simulationActive ? (
               <>
-                <p>{t("manage.resumeSendingHint")}</p>
+                <p className={styles.actionHint}>{t("manage.resumeSendingHint")}</p>
                 <Button
                   type="button"
                   variant="primary"

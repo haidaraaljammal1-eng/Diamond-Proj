@@ -25,6 +25,11 @@
   color: #df5b52;
 }
 
+.actionHint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .historySync {
   display: flex;
   flex-direction: column;
