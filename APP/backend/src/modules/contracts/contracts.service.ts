@@ -16,6 +16,7 @@ import { generateStorageKey } from "src/lib/files/storage-key";
 import { env, legacyCardLinkEnabled } from "src/config/env";
 import { hashToken } from "src/lib/security/tokens";
 import { vehicleDisplayName } from "src/modules/vehicles/vehicles.mapper";
+import { contractListCompanyWhere } from "src/modules/contracts/contract-list-scope";
 import {
   CONTRACT_CURRENCY,
   CONTRACT_LICENSE_LOCK_NS,
@@ -420,7 +421,7 @@ export function createContractsService(fastify: FastifyInstance) {
       ...(query.status ? { status: query.status } : {}),
       // Contract.companyId, never vehicle.companyId: a transferred vehicle must
       // not move its old contracts into the other company's list.
-      ...(query.companyId ? { companyId: query.companyId } : {}),
+      ...contractListCompanyWhere(query.companyId),
       ...(query.vehicleId ? { vehicleId: query.vehicleId } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.from || query.to

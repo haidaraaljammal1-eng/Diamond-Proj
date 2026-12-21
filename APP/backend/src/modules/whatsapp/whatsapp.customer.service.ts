@@ -7,6 +7,7 @@ import { withTransaction } from "src/lib/db/transaction";
 import {
   assertCustomerVisible,
 } from "src/modules/customers/customer-scope";
+import { contractListCompanyWhere } from "src/modules/contracts/contract-list-scope";
 import { WHATSAPP_AUDIT } from "src/modules/whatsapp/whatsapp.constants";
 import {
   classifyExactPhoneMatches,
@@ -217,10 +218,11 @@ export function createWhatsAppCustomerService(fastify: FastifyInstance) {
         customer = null;
       }
     }
-    // Shared office inbox: contract summaries follow the same customer visibility
-    // gate as PII. contracts.read alone must not reveal rentals for a customer
-    // the viewer cannot see. ELITE and UNIQUE contracts stay visible together
-    // once that customer is in scope.
+    // Shared office inbox. Contract rows use the contracts list company predicate
+    // (`contractListCompanyWhere`): there is no extra company ACL, so an authorized
+    // reader still sees ELITE and UNIQUE together. Customer visibility stays in
+    // front of that so WhatsApp cannot reveal a customer the customers module hides.
+    // contracts.read alone therefore does not reveal rentals.
     const canReadContracts =
       customerVisible && hasPermission(auth, PERMISSIONS.CONTRACTS_READ);
     if (!canReadContracts) {
@@ -231,7 +233,7 @@ export function createWhatsAppCustomerService(fastify: FastifyInstance) {
       };
     }
     const contractRows = await prisma.contract.findMany({
-      where: { customerId: conversation.customerId },
+      where: { customerId: conversation.customerId, ...contractListCompanyWhere() },
       orderBy: { createdAt: "desc" },
       take: 25,
       select: {

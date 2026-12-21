@@ -163,6 +163,34 @@ if (!RUN) {
       await app.close();
     });
 
+    test("WhatsApp contract summaries stay inside the contracts list for the same customer", async () => {
+      const list = await app.inject({
+        method: "GET",
+        url: `/contracts?customerId=${customerId}&pageSize=50`,
+        headers: auth(linkerToken),
+      });
+      assert.equal(list.statusCode, 200, list.body);
+      const ids = (list.json().data as Array<{ id: string; company: { code: string } }>).map((row) => row.id);
+      assert.ok(ids.includes(eliteContractId));
+      assert.ok(ids.includes(uniqueContractId));
+
+      const context = await app.inject({
+        method: "GET",
+        url: `/whatsapp/conversations/${conversationId}/customer-context`,
+        headers: auth(linkerToken),
+      });
+      assert.equal(context.statusCode, 200, context.body);
+      const shown = context.json().data.contracts?.active?.id as string;
+      assert.ok(ids.includes(shown));
+
+      const hidden = await app.inject({
+        method: "GET",
+        url: `/contracts?customerId=${customerId}&pageSize=50`,
+        headers: auth(readerToken),
+      });
+      assert.equal(hidden.statusCode, 403);
+    });
+
     test("returns ACTIVE ELITE rental ahead of UNIQUE PAID and exposes company codes", async () => {
       const res = await app.inject({
         method: "GET",
