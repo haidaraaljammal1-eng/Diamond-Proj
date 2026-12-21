@@ -16,6 +16,7 @@ import { resolveWhatsAppErrorMessage } from "../../utils/resolve-whatsapp-error"
 import { WhatsAppTemplateDialog } from "../template-dialog/template-dialog";
 import {
   claimComposerDraftKey,
+  restoreComposerDraft,
   setComposerDraftText,
   settleComposerDraft,
   useComposerDraft,
@@ -272,6 +273,19 @@ export function WhatsAppComposer({
         <p className={styles.sendError} role="status" data-testid="whatsapp-send-outcome">
           {outcomeNotice}
         </p>
+      ) : null}
+      {draft.recoverableText ? (
+        <div className={styles.file} data-testid="whatsapp-send-recovery">
+          <span dir="auto">{draft.recoverableText}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => restoreComposerDraft(conversationId)}
+          >
+            {t("composer.outcome.restore")}
+          </Button>
+        </div>
       ) : null}
       {recordError || mediaError ? (
         <p className={styles.sendError} role="alert" data-testid="whatsapp-media-error">

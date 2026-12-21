@@ -3426,7 +3426,8 @@
       "noPermission": "You do not have permission to send WhatsApp messages.",
       "outcome": {
         "failed": "The message was not sent. You can edit it and send again.",
-        "unknown": "WhatsApp has not confirmed this message yet. Check the chat before sending it again."
+        "unknown": "WhatsApp has not confirmed this message. It was not sent again. Review the saved text, then restore it only if you decide to send it.",
+        "restore": "Restore message"
       },
       "reason": {
         "READY": "Manual text messages only. Recipient is set by the conversation.",

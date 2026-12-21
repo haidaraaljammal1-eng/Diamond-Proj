@@ -361,6 +361,11 @@ test.describe("WhatsApp mocked inbox", () => {
     await expect(page.getByRole("button", { name: /^Send$/ })).toBeEnabled({ timeout: 15_000 });
     await page.getByRole("button", { name: /^Send$/ }).click();
     await expect(page.getByTestId("whatsapp-send-outcome")).toBeVisible({ timeout: 15_000 });
+    await expect(composerInput(page)).toHaveValue("");
+    await expect(page.getByTestId("whatsapp-send-recovery")).toContainText("Keep this draft");
+    await page.getByRole("button", { name: "Restore message" }).click();
+    await expect(composerInput(page)).toHaveValue("Keep this draft");
+    await expect(page.getByTestId("whatsapp-send-recovery")).toHaveCount(0);
   });
 
   test("shows the suspended banner and disables sending", async ({ page }) => {

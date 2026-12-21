@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, it } from "node:test";
 import {
   claimComposerDraftKey,
+  peekComposerDraft,
   resetComposerDraftsForTests,
+  restoreComposerDraft,
   setComposerDraftText,
   settleComposerDraft,
 } from "./composer-drafts.ts";
@@ -54,6 +56,16 @@ describe("WhatsApp composer drafts", () => {
     setComposerDraftText("a", "maybe sent");
     const unknownKey = claimComposerDraftKey("a", '["maybe sent",null]');
     settleComposerDraft("a", "UNKNOWN");
+    const held = peekComposerDraft("a");
+    assert.equal(held.text, "");
+    assert.equal(held.recoverableText, "maybe sent");
+    assert.equal(held.notice, "unknown");
+    assert.notEqual(held.idempotencyKey, unknownKey);
+    restoreComposerDraft("a");
+    const restored = peekComposerDraft("a");
+    assert.equal(restored.text, "maybe sent");
+    assert.equal(restored.recoverableText, null);
+    assert.notEqual(restored.idempotencyKey, unknownKey);
     assert.notEqual(claimComposerDraftKey("a", '["maybe sent",null]'), unknownKey);
 
     resetComposerDraftsForTests();
