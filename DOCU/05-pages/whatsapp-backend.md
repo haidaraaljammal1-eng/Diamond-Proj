@@ -1,17 +1,17 @@
-# WhatsApp Backend — Final (Phases 1–10) + UltraMsg provider
+# WhatsApp Backend — Final (Phases 1–10) + provider adapters
 
-Diamond WhatsApp is **manual staff communication only**. No AI, chatbot, auto-reply, campaigns, bulk/broadcast, scheduled send, automatic Customer create/update, or fake Meta/UltraMsg success.
+Diamond WhatsApp is **manual staff communication only**. No AI, chatbot, auto-reply, campaigns, bulk/broadcast, scheduled send, automatic Customer create/update, or fake Meta/UltraMsg/Whapi success.
 
 ## Active provider (this deployment)
 
-- **Current operational provider:** UltraMsg
-- **Instance id:** provided via `ULTRAMSG_INSTANCE_ID` env (no sample instance committed)
-- **API base URL:** `ULTRAMSG_API_URL` set from the provider panel (no sample instance committed)
-- Token: server-only `ULTRAMSG_TOKEN`. Never in frontend, OpenAPI, docs, logs, AuditLog, or DTOs. There is no `NEXT_PUBLIC_ULTRAMSG_TOKEN`.
+- **Shared-office production path:** `WHATSAPP_PROVIDER=WHAPI` for the single ELITE/UNIQUE office number.
+- UltraMsg remains a supported adapter: `ULTRAMSG_INSTANCE_ID`, `ULTRAMSG_API_URL`, server-only `ULTRAMSG_TOKEN`.
+- Whapi token: server-only `WHAPI_TOKEN`. Never in frontend, OpenAPI, docs, logs, AuditLog, or DTOs.
+- Tokens never appear in frontend, OpenAPI, docs, logs, AuditLog, or DTOs. There is no `NEXT_PUBLIC_ULTRAMSG_TOKEN` or `NEXT_PUBLIC_WHAPI_TOKEN`.
 
-The Inbox, conversations, messages, unread, SSE/outbox, customer link, and permissions are **unchanged**. This migration replaces the **provider-specific** connection, send, webhook, and composer-eligibility layer.
+The Inbox, conversations, messages, unread, SSE/outbox, customer link, and permissions stay provider-agnostic. Provider adapters own connection, send, webhook, and composer-eligibility.
 
-Meta Cloud API code remains in-tree (`MetaCloudWhatsAppProvider`) for future reuse. It is not the active runtime when `WHATSAPP_PROVIDER=ULTRAMSG`.
+Meta Cloud API code remains in-tree (`MetaCloudWhatsAppProvider`) for future reuse. It is not the active runtime when `WHATSAPP_PROVIDER` is `WHAPI` or `ULTRAMSG`.
 
 ### Provider capabilities (UltraMsg V1)
 
@@ -51,9 +51,9 @@ Optional `/chats` history import is **not** implemented (schema not live-verifie
 
 ### Whapi provider (WHAPI-1 / WHAPI-2)
 
-Third provider enum value: `WHAPI`. Select with `WHATSAPP_PROVIDER=WHAPI` and server-only `WHAPI_TOKEN` (Bearer to `https://gate.whapi.cloud`). Optional `WHAPI_CHANNEL_ID`, `WHAPI_WEBHOOK_SECRET`, `WHAPI_WEBHOOK_CALLBACK_KEY`. Webhook: `POST /whatsapp/webhooks/whapi/:callbackKey` with header `X-Diamond-Whapi-Secret`. Events: `messages` (inbound + `from_me` echo / mobile outbound) and `statuses` (monotonic SENT/DELIVERED/READ). Outbound PDF uses `POST /messages/document` with base64 data URI. Invoice routing uses capability `supportsDirectOutboundMedia` (not QR auth). Outbound recipient addressing uses `recipientAddressing` (`WA_ID` vs `PROVIDER_CHAT_ID`) via `resolveProviderRecipient()` — independent of media transport. Connection readiness uses `isWhatsAppConnectionOperational()` — Whapi requires `providerInstanceId` + `AUTHENTICATED`, not Meta `phoneNumberId`. Staff mark-read calls best-effort `markProviderMessageRead` only when `supportsProviderReadReceipt` (Whapi only; UltraMsg advertises false). Remote webhook PATCH (`messages` + `statuses`, `auto_download: false`) only when `WHAPI_CONFIGURE_WEBHOOK=true` and public `PUBLIC_BACKEND_URL`. Meta and UltraMsg remain unchanged.
+Third provider enum value: `WHAPI`. Select with `WHATSAPP_PROVIDER=WHAPI` and server-only `WHAPI_TOKEN` (Bearer to `https://gate.whapi.cloud`). Optional `WHAPI_CHANNEL_ID`, `WHAPI_WEBHOOK_SECRET`, `WHAPI_WEBHOOK_CALLBACK_KEY`. Webhook: `POST /whatsapp/webhooks/whapi/:callbackKey` with header `X-Diamond-Whapi-Secret`. Subscription covers `messages.post`, `messages.patch`, `messages.delete`, and `statuses.post`. Official payloads `messages_updates`, `messages_removed`, and `messages_removed_all` are parsed. Outbound PDF uses `POST /messages/document` with base64 data URI. Invoice routing uses capability `supportsDirectOutboundMedia` (not QR auth). Outbound recipient addressing uses `recipientAddressing` (`WA_ID` vs `PROVIDER_CHAT_ID`) via `resolveProviderRecipient()` — independent of media transport. Connection readiness uses `isWhatsAppConnectionOperational()` plus durable `suspendedAt`. Staff mark-read calls best-effort `markProviderMessageRead` only when `supportsProviderReadReceipt` (Whapi only; UltraMsg advertises false). Settings writes read current provider settings first and preserve unrelated webhook registrations. Meta and UltraMsg remain unchanged.
 
-Historical Meta phases remain documented below. UltraMsg is the active operational provider unless `WHATSAPP_PROVIDER=WHAPI`.
+Historical Meta phases remain documented below. The active adapter is selected by `WHATSAPP_PROVIDER`.
 
 - **Phase 1:** secure office connection (credentials / WABA / phone).
 - **Phase 2:** secure Meta webhook ingress (verify, signature, route, idempotent store).
