@@ -17,6 +17,10 @@ import {
   shouldResyncWhatsAppRealtime,
 } from "src/modules/whatsapp/whatsapp.realtime-outbox";
 import { getWhatsAppRealtimePublisher } from "src/modules/whatsapp/whatsapp.realtime-publisher";
+import {
+  isWhatsAppRealtimeAccessLive,
+  WHATSAPP_REALTIME_ACCESS_RECHECK_MS,
+} from "src/modules/whatsapp/whatsapp.realtime-access";
 import { corsHeadersForOrigin, isCorsOriginAllowed } from "src/lib/http/cors-origin";
 
 const T = ["WhatsApp"];
@@ -141,10 +145,28 @@ export default async function whatsappRealtimeRoutes(fastify: FastifyInstance) {
       heartbeat.unref?.();
 
       let cleaned = false;
+      let checkingAccess = false;
+      const accessCheck = setInterval(() => {
+        if (checkingAccess || cleaned) return;
+        checkingAccess = true;
+        void isWhatsAppRealtimeAccessLive(fastify.prisma, identity)
+          .catch(() => false)
+          .then((live) => {
+            if (live || cleaned) return;
+            fastify.log.info({ userId: identity.id }, "whatsapp sse subscriber access ended");
+            cleanup();
+          })
+          .finally(() => {
+            checkingAccess = false;
+          });
+      }, WHATSAPP_REALTIME_ACCESS_RECHECK_MS);
+      accessCheck.unref?.();
+
       const cleanup = () => {
         if (cleaned) return;
         cleaned = true;
         clearInterval(heartbeat);
+        clearInterval(accessCheck);
         unsubscribe();
         fastify.log.info(
           { userId: identity.id, subscribers: hub.subscriberCount },
