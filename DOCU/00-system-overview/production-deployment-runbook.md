@@ -106,7 +106,7 @@ See `DOCU/04-api-contracts/salik-read.md`.
 1. Core ERP (auth, fleet, contracts, finance) — integrations off.
 2. Stripe (`PAYMENT_PROVIDER=stripe`) after webhook endpoint and secrets verified.
 3. GPS provider credentials (`GPS_ENABLED=true`) when vendor contract exists.
-4. WhatsApp provider (UltraMsg or Meta) — `WHATSAPP_PROVIDER` + tokens.
+4. WhatsApp provider (`WHATSAPP_PROVIDER=WHAPI` for the shared ELITE/UNIQUE office inbox, or UltraMsg / Meta) — tokens stay server-only. Apply migration `20261221090000_whatsapp_connection_suspension` before enabling send.
 5. Pushover (`PUSHOVER_ENABLED=true`) after staff keys stored server-side.
 6. OCR sidecars (public rental license/passport).
 7. UAE worker + TARS portal (dry-run → live).
@@ -132,3 +132,14 @@ curl -fsS https://<host>/backend-api/health/ready
 
 Run smoke: staff login, vehicle list, contract read-only path, finance KPI load (no demo data).  
 Re-run targeted test packs from the release verification log stored with the RC build.
+
+### WhatsApp live validation (after deploy, not part of local RC)
+
+Local mocks do not prove live delivery. After a supervised deploy:
+
+1. Confirm `PUBLIC_BACKEND_URL` is public HTTPS and the Diamond Whapi callback is the only hook Diamond manages.
+2. Save the office channel, then read settings back. Distinguish configured, verified, first authenticated webhook, operational, and suspended.
+3. Send one staff text, one image, and one voice note to a controlled test recipient. Confirm provider id, SENT/DELIVERED, and no duplicate on retry.
+4. Suspend by a failed replacement in staging only; confirm health refresh does not resume sending. Resume explicitly.
+5. Confirm seven-day media expiry still deletes local bytes and leaves the message row.
+6. Confirm a staff user without customer visibility cannot see WhatsApp customer-context contracts.

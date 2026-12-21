@@ -384,3 +384,23 @@ On API listen, `whatsapp-history-sync` plugin reconciles runs: inactive connecti
 **P3-D groups:** `WhatsAppConversation.kind` is `DIRECT` (default) or `GROUP`. Group identity uses the full Whapi `@g.us` id as `customerWaId` / `providerChatId` (never normalized to a phone). History sync adds a `GROUPS` phase (`GET /groups` → queue → `GET /messages/list/{groupId}`) with the same checkpoints, locks, dedupe, and SSE historical suppression as P3-A/B. Live Whapi webhooks ingest group messages with participant attribution in `displayPayload.group`. `GET /whatsapp/conversations/:id/group` returns sanitized participant display names only. Customer match/link/context and template send are blocked for `GROUP`. Outbound text/media uses provider chat id; optional `replyToMessageId` maps to Whapi `quoted`. Group icons are lazy via existing avatar route when `whatsapp_group_profiles.hasIcon` is true.
 
 Each staff browser can opt in to save new inbound files into a folder chosen on that device. The folder handle stays in IndexedDB and is never sent to the API. iPhone and browsers without directory access keep the manual Download action. Saving runs only while the WhatsApp page is open. The 15-minute unread exclusion from P0 is unchanged.
+
+## Shared office inbox and historical channels
+
+ELITE and UNIQUE share one WhatsApp number, one office connection, and one inbox. Conversation list, messages, media, and SSE stay office-wide for staff with `whatsapp.read`. Customer PII still uses `customers.read` plus branch visibility. Customer-context contract summaries require that same visible customer; `contracts.read` alone does not reveal rentals for a hidden customer. Once the customer is visible, both companies' bounded rental summaries may appear.
+
+The conversation list shows only current connection statuses. A staff member with `whatsapp.read` may still open a historical conversation by UUID after a channel replacement. Message history and protected media stay readable. Avatar fetch stays blocked for `DISCONNECTED` connections because replacement wipes the previous credential. Sending is allowed only on the current LINKED, unsuspended, operational connection.
+
+Functional RBAC V2 maps the WhatsApp page to `diamond.fn.whatsapp.full`, which grants the four legacy WhatsApp keys together. Legacy roles keep the granular keys. `GET /whatsapp/connection` remains readable with `whatsapp.read` or `whatsapp.manage_connection` in the legacy schema.
+
+## Durable suspension, webhooks, send recovery, media
+
+Local administrative suspension is stored on `whatsapp_connections.suspendedAt` and is independent of provider health. Health refresh cannot clear it. Failed replacement leaves the previous channel suspended and unable to send. Resume is explicit: `POST /whatsapp/connection/whapi/resume` (`whatsapp.manage_connection`) re-verifies provider identity, channel identity, and webhook configuration.
+
+Whapi settings writes read current settings first, keep unrelated webhook registrations, and verify only the exact Diamond callback. Subscription includes `messages.post`, `messages.patch`, `messages.delete`, and `statuses.post`. Official `messages_updates` / `messages_removed` payloads are parsed. `messages_removed_all` is recorded as `WHATSAPP_WEBHOOK_CHAT_CLEARED_RETAINED` and never deletes Diamond archives, customers, invoices, or documents.
+
+Outbound success requires a provider message id and `sent !== false`. HTTP 200 alone is not SENT. Stale PENDING attempts are recovered without blind resend. UNKNOWN stays visible and is not retried automatically. Text idempotency fingerprints include `replyToMessageId`.
+
+Effective upload limits are the minimum of application, provider, encoding, and request caps. Downloads are bounded before full buffering. Local WhatsApp media retention remains seven days from a successful archive write. Interrupted archives recover in bounded cycles and do not extend or restore expired media.
+
+Migration `20261221090000_whatsapp_connection_suspension` adds `webhookVerifiedAt`, `suspendedAt`, `suspendedReason`, and `suspendedByUserId`.

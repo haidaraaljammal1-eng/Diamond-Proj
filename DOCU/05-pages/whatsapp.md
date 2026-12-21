@@ -35,7 +35,7 @@ This is **not** an Inbox rebuild. The list, search, All/Unread, bubbles, media c
 - `POST /whatsapp/conversations/:id/media-messages` — image/document/audio/video (`whatsapp.send`, open 24h window)
 - `POST /whatsapp/connection/webhook/activate` — subscribe WABA (`whatsapp.manage_connection`)
 - `GET /whatsapp/conversations/:id/customer-match` — safe phone suggestion (`whatsapp.read`). The Inbox loads this once for an open, unlinked conversation. Realtime preview updates do not call it again. A 429 is not retried until Refresh, unlink, or another conversation. Refresh clears that cache.
-- `GET /whatsapp/conversations/:id/customer-context` — linked customer + bounded rental summary (`whatsapp.read`, plus `customers.read` / `contracts.read` for fields). Loaded on demand when the header panel opens; not refetched on every SSE message.
+- `GET /whatsapp/conversations/:id/customer-context` — linked customer + bounded rental summary (`whatsapp.read`, plus `customers.read` / `contracts.read` for fields). Contract summaries are returned only when the linked customer is visible to the viewer. ELITE and UNIQUE rentals for that visible customer stay together because both companies share this inbox. Loaded on demand when the header panel opens; not refetched on every SSE message.
 - `POST` / `DELETE /whatsapp/conversations/:id/customer-link` — explicit link (`whatsapp.link_customer`)
 
 `GET /whatsapp/connection` accepts `whatsapp.read` **or** `whatsapp.manage_connection` so Inbox readers can see connection/webhook banners. Mutations stay `whatsapp.manage_connection`. Send stays `whatsapp.send`. No credentials are returned. The client never sends a recipient, `wa_id`, or `phoneNumberId`.
@@ -89,7 +89,9 @@ Reconnect uses bounded exponential backoff and pauses while the browser is offli
 
 Office-level unread: when another tab/user marks a conversation read, `whatsapp.conversation.read` clears the badge here. Opening a chat still uses `POST /read`; an inbound SSE event does **not** mark the chat read by itself.
 
-Live / Reconnecting in the WhatsApp header is transport state only. It is not Account Linked, Webhook Active, or send eligibility.
+Live / Reconnecting / Offline in the WhatsApp header (`whatsapp-realtime-status`) is transport state only. It is not Account Linked, Webhook Active, or send eligibility.
+
+Composer text drafts stay in application memory per conversation. Attachments, voice recordings, captions, reply references, and idempotency keys belong to the open chat and are discarded when that chat unmounts. A send that finishes after the user switched chats settles only the conversation it was sent to.
 
 ## Simulation
 
