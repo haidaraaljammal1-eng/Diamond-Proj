@@ -21,4 +21,11 @@ if (process.env.RUN_INTEGRATION === "true") {
   process.env.TARS_PORTAL_ENABLED = process.env.TARS_PORTAL_ENABLED ?? "true";
   process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE =
     process.env.TARS_PORTAL_ALLOW_TEST_BASE_URL_OVERRIDE ?? "true";
+  process.env.PAYMENT_PROVIDER = process.env.PAYMENT_PROVIDER?.trim() || "stripe";
+  process.env.STRIPE_SECRET_KEY =
+    process.env.STRIPE_SECRET_KEY?.trim() || "sk_test_integration_fake";
+  process.env.STRIPE_WEBHOOK_SECRET =
+    process.env.STRIPE_WEBHOOK_SECRET?.trim() || "whsec_test";
+  process.env.LEGACY_CARD_LINK_ENABLED =
+    process.env.LEGACY_CARD_LINK_ENABLED?.trim() || "true";
 }

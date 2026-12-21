@@ -37,7 +37,17 @@ Do **not** run `npm run dev:bootstrap` or `npm run db:seed:demo` on production.
 ### First administrator
 
 Production seed does **not** create a login user when `SEED_DEV_ADMIN=false`.  
-Create the first `system_admin` user through the approved staff onboarding procedure (hashed password, assign `system_admin` role in DB or future invite flow).  
+When `users.count === 0` after production seed, run once on the API host:
+
+```bash
+NODE_ENV=production SEED_DEV_ADMIN=false \
+INITIAL_ADMIN_EMAIL=ops@your-domain.example \
+INITIAL_ADMIN_PASSWORD='<min-12-chars>' \
+INITIAL_ADMIN_NAME='Operations Lead' \
+npx tsx scripts/create-initial-system-admin.ts
+```
+
+The script refuses if any user exists, if `SEED_DEV_ADMIN=true`, or if `NODE_ENV` is not `production`.  
 For staging-only smoke tests, `SEED_DEV_ADMIN=true` with strong one-time passwords is allowed in `staging.env` — not on production.
 
 ## 3. Application stack (Compose)
