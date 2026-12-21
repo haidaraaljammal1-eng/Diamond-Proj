@@ -98,7 +98,7 @@ Compose limits: PostgreSQL 1.5 GB, backend 1.5 GB, frontend 1 GB. That leaves ro
 
 ## OCR
 
-Document Engine recognition is unchanged and is not started by Compose. Linux wheel availability is not the same as a successful OCR run. Phase 3 has to install the pinned stacks on Ubuntu 24.04 and run the existing verification scripts before anyone calls OCR Linux-ready.
+Document Engine recognition is unchanged and is not started by default Compose. Optional sidecars: `deploy/docker-compose.document-engines.yml` + `DOCUMENT-ENGINE/*/Dockerfile`. Production cutover: `DOCU/00-system-overview/production-deployment-runbook.md`.
 
 ## Data safety
 
