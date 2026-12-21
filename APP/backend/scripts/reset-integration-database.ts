@@ -2,8 +2,7 @@
  * Clears all rows from the disposable integration database, then re-runs the base seed.
  * Refuses to run unless TEST_DATABASE_URL targets haidara_test exactly.
  */
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
 import { assertTestDatabaseUrl } from "../tests/helpers/integration-harness";
 
 const url = process.env.TEST_DATABASE_URL ?? "";
@@ -14,36 +13,28 @@ if (!url) {
 assertTestDatabaseUrl(url);
 process.env.DATABASE_URL = url;
 
-/** Serialize integration resets so parallel prepares cannot truncate mid-seed. */
+// Disposable haidara_test integration suites expect the seeded dev admin account.
+// Never affects production seed (assertTestDatabaseUrl above refuses non-test DBs).
+process.env.SEED_DEV_ADMIN = "true";
+process.env.DEV_ADMIN_EMAIL = process.env.DEV_ADMIN_EMAIL?.trim() || "admin@diamond.test";
+process.env.DEV_ADMIN_PASSWORD = process.env.DEV_ADMIN_PASSWORD?.trim() || "Diamond123!";
+
+/** Serialize integration resets on one dedicated PG session so parallel prepares cannot collide. */
 const INTEGRATION_RESET_LOCK_KEY = 0x48414944; // "HAID"
 
-async function withIntegrationResetLock<T>(
-  prisma: PrismaClient,
-  fn: () => Promise<T>,
-): Promise<T> {
-  await prisma.$executeRawUnsafe(`SELECT pg_advisory_lock(${INTEGRATION_RESET_LOCK_KEY})`);
-  try {
-    return await fn();
-  } finally {
-    await prisma.$executeRawUnsafe(`SELECT pg_advisory_unlock(${INTEGRATION_RESET_LOCK_KEY})`);
-  }
-}
-
-async function truncateIntegrationDatabase(prisma: PrismaClient): Promise<void> {
-  await prisma.$executeRawUnsafe(`
-    DO $$
-    DECLARE r RECORD;
-    BEGIN
-      FOR r IN (
-        SELECT tablename
-        FROM pg_tables
-        WHERE schemaname = 'public'
-          AND tablename <> '_prisma_migrations'
-      ) LOOP
-        EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
-      END LOOP;
-    END $$;
+async function truncateIntegrationDatabase(client: pg.Client): Promise<void> {
+  const tables = await client.query<{ tablename: string }>(`
+    SELECT tablename
+    FROM pg_tables
+    WHERE schemaname = 'public'
+      AND tablename <> '_prisma_migrations'
+    ORDER BY tablename
   `);
+  if (tables.rows.length === 0) return;
+  const quoted = tables.rows
+    .map((row) => `"${row.tablename.replace(/"/g, '""')}"`)
+    .join(", ");
+  await client.query(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`);
 }
 
 function isRetryableSeedError(error: unknown): boolean {
@@ -76,16 +67,19 @@ async function seedWithRetry(maxAttempts = 3): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const adapter = new PrismaPg({ connectionString: url });
-  const prisma = new PrismaClient({ adapter });
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
   try {
-    await withIntegrationResetLock(prisma, async () => {
-      await truncateIntegrationDatabase(prisma);
+    await client.query(`SELECT pg_advisory_lock($1)`, [INTEGRATION_RESET_LOCK_KEY]);
+    try {
+      await truncateIntegrationDatabase(client);
       await seedWithRetry();
-    });
+    } finally {
+      await client.query(`SELECT pg_advisory_unlock($1)`, [INTEGRATION_RESET_LOCK_KEY]);
+    }
     console.log("Integration database reset complete (haidara_test).");
   } finally {
-    await prisma.$disconnect();
+    await client.end();
   }
 }
 

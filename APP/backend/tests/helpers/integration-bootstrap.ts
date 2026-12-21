@@ -28,4 +28,7 @@ if (process.env.RUN_INTEGRATION === "true") {
     process.env.STRIPE_WEBHOOK_SECRET?.trim() || "whsec_test";
   process.env.LEGACY_CARD_LINK_ENABLED =
     process.env.LEGACY_CARD_LINK_ENABLED?.trim() || "true";
+  process.env.SEED_DEV_ADMIN = "true";
+  process.env.DEV_ADMIN_EMAIL = process.env.DEV_ADMIN_EMAIL?.trim() || "admin@diamond.test";
+  process.env.DEV_ADMIN_PASSWORD = process.env.DEV_ADMIN_PASSWORD?.trim() || "Diamond123!";
 }

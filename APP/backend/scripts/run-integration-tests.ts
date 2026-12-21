@@ -9,9 +9,23 @@ import { buildIntegrationProcessEnv } from "../tests/helpers/integration-harness
 
 const backendRoot = process.cwd();
 const integrationDir = path.join(backendRoot, "tests", "integration");
-const files = readdirSync(integrationDir)
+const allFiles = readdirSync(integrationDir)
   .filter((name) => name.endsWith(".test.ts"))
   .sort();
+const requestedArgs = process.argv
+  .slice(2)
+  .map((arg) => path.basename(arg.trim()))
+  .filter(Boolean);
+const files =
+  requestedArgs.length > 0
+    ? requestedArgs.map((name) => {
+        if (!allFiles.includes(name)) {
+          console.error(`Unknown integration test file: ${name}`);
+          process.exit(1);
+        }
+        return name;
+      })
+    : allFiles;
 
 interface FileRunResult {
   file: string;
@@ -19,26 +33,33 @@ interface FileRunResult {
   tests: number;
   pass: number;
   fail: number;
-  skip: number;
+  cancelled: number;
+  skipped: number;
+  todo: number;
 }
 
-function parseNodeTestSummary(output: string): Pick<FileRunResult, "tests" | "pass" | "fail" | "skip"> {
-  const read = (label: string): number => {
-    const match = output.match(new RegExp(`ℹ ${label}\\s+(\\d+)`, "m"));
-    return match ? Number.parseInt(match[1]!, 10) : 0;
+function parseNodeTestSummary(
+  output: string,
+): Pick<FileRunResult, "tests" | "pass" | "fail" | "cancelled" | "skipped" | "todo"> {
+  const readLast = (label: string): number => {
+    const matches = [...output.matchAll(new RegExp(`ℹ ${label}\\s+(\\d+)`, "gm"))];
+    const last = matches[matches.length - 1];
+    return last ? Number.parseInt(last[1]!, 10) : 0;
   };
   return {
-    tests: read("tests"),
-    pass: read("pass"),
-    fail: read("fail"),
-    skip: read("skip"),
+    tests: readLast("tests"),
+    pass: readLast("pass"),
+    fail: readLast("fail"),
+    cancelled: readLast("cancelled"),
+    skipped: readLast("skipped"),
+    todo: readLast("todo"),
   };
 }
 
 async function runPrepare(env: NodeJS.ProcessEnv, maxAttempts = 3): Promise<{ ok: boolean; output: string }> {
   let combined = "";
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const prepare = spawnSync("npm", ["run", "test:integration:prepare"], {
+    const prepare = spawnSync("npx", ["tsx", "scripts/reset-integration-database.ts"], {
       cwd: backendRoot,
       stdio: "pipe",
       shell: true,
@@ -53,16 +74,19 @@ async function runPrepare(env: NodeJS.ProcessEnv, maxAttempts = 3): Promise<{ ok
       }
       return { ok: true, output: combined };
     }
+    const diag = `status=${String(prepare.status)} signal=${String(prepare.signal)} error=${prepare.error?.message ?? "none"}`;
     const retryable =
-      /deadlock|could not obtain lock|connection terminated|foreign key constraint|P2003|user_roles_roleId_fkey|role_permissions_roleId_fkey|vehicles_companyId_fkey/i.test(
+      chunk.trim().length === 0 ||
+      Boolean(prepare.error) ||
+      /deadlock|could not obtain lock|connection terminated|foreign key constraint|P2003|user_roles_roleId_fkey|role_permissions_roleId_fkey|vehicles_companyId_fkey|ECONNRESET|ETIMEDOUT/i.test(
         chunk,
       );
     if (retryable && attempt < maxAttempts) {
-      process.stdout.write(`prepare attempt ${attempt} failed (retryable); retrying...\n`);
-      await new Promise((resolve) => setTimeout(resolve, attempt * 750));
+      process.stdout.write(`prepare attempt ${attempt} failed (${diag}); retrying...\n`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
       continue;
     }
-    process.stdout.write(chunk);
+    process.stdout.write(`${chunk}\n[prepare failed: ${diag}]\n`);
     return { ok: false, output: combined };
   }
   return { ok: false, output: combined };
@@ -89,7 +113,9 @@ async function main(): Promise<void> {
         tests: 0,
         pass: 0,
         fail: 0,
-        skip: 0,
+        cancelled: 0,
+        skipped: 0,
+        todo: 0,
       });
       continue;
     }
@@ -108,9 +134,10 @@ async function main(): Promise<void> {
     const output = `${test.stdout ?? ""}${test.stderr ?? ""}`;
     process.stdout.write(output);
     const summary = parseNodeTestSummary(output);
+    const fileFailed = test.status !== 0 || summary.fail > 0 || summary.cancelled > 0;
     results.push({
       file,
-      status: test.status === 0 ? "pass" : "fail",
+      status: fileFailed ? "fail" : "pass",
       ...summary,
     });
   }
@@ -119,32 +146,42 @@ async function main(): Promise<void> {
   const executedFiles = results.filter((row) => row.status !== "prepare_failed").length;
   const prepareFailedFiles = results.filter((row) => row.status === "prepare_failed").length;
   const failedFiles = results.filter((row) => row.status === "fail").length;
+  const passedFiles = results.filter((row) => row.status === "pass").length;
   const totalTests = results.reduce((sum, row) => sum + row.tests, 0);
   const totalPass = results.reduce((sum, row) => sum + row.pass, 0);
   const totalFail = results.reduce((sum, row) => sum + row.fail, 0);
-  const totalSkip = results.reduce((sum, row) => sum + row.skip, 0);
+  const totalCancelled = results.reduce((sum, row) => sum + row.cancelled, 0);
+  const totalSkipped = results.reduce((sum, row) => sum + row.skipped, 0);
+  const totalTodo = results.reduce((sum, row) => sum + row.todo, 0);
+  const unaccounted = totalTests - (totalPass + totalFail + totalCancelled + totalSkipped + totalTodo);
 
   console.log("\n=== Integration sweep summary ===");
   console.log(`discovered files: ${discoveredFiles}`);
   console.log(`executed files:   ${executedFiles}`);
+  console.log(`passed files:     ${passedFiles}`);
+  console.log(`failed files:     ${failedFiles}`);
   console.log(`prepare failed:   ${prepareFailedFiles}`);
-  console.log(`test failures:    ${failedFiles}`);
   console.log(`tests total:      ${totalTests}`);
   console.log(`pass:             ${totalPass}`);
   console.log(`fail:             ${totalFail}`);
-  console.log(`skip:             ${totalSkip}`);
+  console.log(`cancelled:        ${totalCancelled}`);
+  console.log(`skipped:          ${totalSkipped}`);
+  console.log(`todo:             ${totalTodo}`);
+  console.log(`unaccounted:      ${unaccounted}`);
   console.log("\nPer file:");
   for (const row of results) {
     const status =
       row.status === "prepare_failed"
         ? "PREPARE_FAIL"
-        : row.fail > 0
-          ? "FAIL"
-          : row.skip > 0
+        : row.status === "fail"
+          ? row.fail === 0 && row.cancelled > 0
+            ? "CANCELLED"
+            : "FAIL"
+          : row.skipped > 0
             ? "PASS*"
             : "PASS";
     console.log(
-      `  ${row.file.padEnd(48)} ${status.padEnd(12)} tests=${String(row.tests).padStart(3)} pass=${String(row.pass).padStart(3)} fail=${String(row.fail).padStart(2)} skip=${String(row.skip).padStart(2)}`,
+      `  ${row.file.padEnd(48)} ${status.padEnd(12)} tests=${String(row.tests).padStart(3)} pass=${String(row.pass).padStart(3)} fail=${String(row.fail).padStart(2)} cancel=${String(row.cancelled).padStart(2)} skip=${String(row.skipped).padStart(2)}`,
     );
   }
 
