@@ -106,7 +106,7 @@ See `DOCU/04-api-contracts/salik-read.md`.
 1. Core ERP (auth, fleet, contracts, finance) — integrations off.
 2. Stripe (`PAYMENT_PROVIDER=stripe`) after webhook endpoint and secrets verified.
 3. GPS provider credentials (`GPS_ENABLED=true`) when vendor contract exists.
-4. WhatsApp provider (`WHATSAPP_PROVIDER=WHAPI` for the shared ELITE/UNIQUE office inbox, or UltraMsg / Meta) — tokens stay server-only. Apply migration `20261221090000_whatsapp_connection_suspension` before enabling send.
+4. WhatsApp provider (`WHATSAPP_PROVIDER=WHAPI` for the shared ELITE/UNIQUE office inbox, or UltraMsg / Meta) — tokens stay server-only. Apply migration `20261221090000_whatsapp_connection_suspension` before enabling send. The API image includes `ffmpeg` for voice-note conversion (`WHATSAPP_FFMPEG_PATH` overrides the binary). On Linux, `ffmpeg -version` must succeed inside the API container before voice notes are enabled.
 5. Pushover (`PUSHOVER_ENABLED=true`) after staff keys stored server-side.
 6. OCR sidecars (public rental license/passport).
 7. UAE worker + TARS portal (dry-run → live).
@@ -141,5 +141,6 @@ Local mocks do not prove live delivery. After a supervised deploy:
 2. Save the office channel, then read settings back. Distinguish configured, verified, first authenticated webhook, operational, and suspended.
 3. Send one staff text, one image, and one voice note to a controlled test recipient. Confirm provider id, SENT/DELIVERED, and no duplicate on retry.
 4. Suspend by a failed replacement in staging only; confirm health refresh does not resume sending. Resume explicitly.
-5. Confirm seven-day media expiry still deletes local bytes and leaves the message row.
-6. Confirm a staff user without customer visibility cannot see WhatsApp customer-context contracts.
+5. Confirm media older than seven days from the message `createdAt` loses its local file and keeps the message row. A retry must not extend that deadline.
+6. Bootstrap (`POST /whatsapp/connection/bootstrap`) must fail closed when webhook verification fails and must leave the previous channel suspended. Do not treat HTTP success from Whapi settings as delivery.
+7. Confirm a staff user without customer visibility cannot see WhatsApp customer-context contracts, and that a visible customer does not show contracts absent from `GET /contracts` for that user.
