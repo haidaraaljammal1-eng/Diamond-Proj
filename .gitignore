@@ -67,3 +67,6 @@ DOCUMENT-ENGINE/**/captures/
 DOCUMENT-ENGINE/**/real_data/
 DOCUMENT-ENGINE/**/diagnostics/output/
 var/whatsapp-media/
+
+# Disposable release-verification cluster, logs, and local test credentials
+APP/backend/.release-verify/

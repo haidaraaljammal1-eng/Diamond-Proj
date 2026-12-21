@@ -11,5 +11,6 @@ src/schemas/zod
 prisma/generated
 coverage
 .local/
+.release-verify/
 .DS_Store
 db-backups/

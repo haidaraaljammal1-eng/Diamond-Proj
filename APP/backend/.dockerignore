@@ -12,5 +12,6 @@ tmp
 *.out
 db-backups
 .local
+.release-verify
 src/schemas/zod
 prisma/generated

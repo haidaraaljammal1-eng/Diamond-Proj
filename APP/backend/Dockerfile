@@ -26,7 +26,7 @@ CMD ["node", "scripts/fresh-database-baseline.mjs"]
 FROM node:22.21.0-bookworm-slim AS runner
 WORKDIR /app
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends gosu openssl ca-certificates libssl3 python3-xlrd \
+  && apt-get install -y --no-install-recommends ffmpeg gosu openssl ca-certificates libssl3 python3-xlrd \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/uploads \
   && chown node:node /app/uploads
