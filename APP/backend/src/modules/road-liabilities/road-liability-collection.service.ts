@@ -667,10 +667,21 @@ export function createRoadLiabilityCollectionService(fastify: FastifyInstance) {
     };
 
     if (!idempotencyKey) return run();
+    const scope = `road-liability:cash:${roadLiabilityId}`;
     const outcome = await runIdempotent(
       prisma,
-      { scope: `road-liability:cash:${roadLiabilityId}`, key: idempotencyKey, fingerprint: "{}" },
-      run,
+      { scope, key: idempotencyKey, fingerprint: "{}" },
+      async () => {
+        try {
+          return await run();
+        } catch (err) {
+          // Cash confirm makes no provider call and commits atomically behind the
+          // existingConfirmed guard, so a rejected run left nothing to protect. A kept
+          // key would replay the rejection as 200 OK on retry.
+          await prisma.idempotencyKey.deleteMany({ where: { scope, key: idempotencyKey } });
+          throw err;
+        }
+      },
     );
     if (outcome.deduped) {
       return buildCollectionView(roadLiabilityId);

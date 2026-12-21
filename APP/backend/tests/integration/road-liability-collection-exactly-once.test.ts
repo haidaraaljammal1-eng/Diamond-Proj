@@ -355,6 +355,35 @@ if (!RUN) {
         settlementChannel: "CASH",
         paymentMethod: "CASH",
       });
+
+      const winnerKey = first.statusCode === 200 ? `eo-cash-a-${run}` : `eo-cash-b-${run}`;
+      const loserKey = first.statusCode === 200 ? `eo-cash-b-${run}` : `eo-cash-a-${run}`;
+      const winnerRetry = await app.inject({
+        method: "POST",
+        url: `/road-liabilities/${liabilityId}/collection/cash/confirm`,
+        headers: { ...auth(adminToken), "idempotency-key": winnerKey },
+        payload: {},
+      });
+      assert.equal(winnerRetry.statusCode, 200, winnerRetry.body);
+      // The losing request was rejected inside the locked transaction; its retry must
+      // be rejected again rather than replay as a false 200.
+      const loserRetry = await app.inject({
+        method: "POST",
+        url: `/road-liabilities/${liabilityId}/collection/cash/confirm`,
+        headers: { ...auth(adminToken), "idempotency-key": loserKey },
+        payload: {},
+      });
+      assert.equal(loserRetry.statusCode, 409, loserRetry.body);
+      assert.equal(
+        await prisma.contractPayment.count({
+          where: { contractId: contract.id, purpose: "ROAD_LIABILITY", status: "CONFIRMED" },
+        }),
+        1,
+      );
+      await assertFinancialSnapshot(liabilityId, contract.id, {
+        settlementChannel: "CASH",
+        paymentMethod: "CASH",
+      });
     });
 
     test("2. concurrent cash confirm blocks off-session provider I/O", async () => {
