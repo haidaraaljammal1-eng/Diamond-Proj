@@ -42,6 +42,18 @@ function json(route: Route, data: unknown, meta?: unknown) {
   });
 }
 
+function composerInput(page: Page) {
+  return page.getByRole("textbox", { name: /^(Message|رسالة)$/ });
+}
+
+function isWhatsAppApiUrl(url: URL): boolean {
+  if (url.pathname.startsWith("/backend-api/whatsapp")) return true;
+  return (
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+    url.pathname.startsWith("/whatsapp")
+  );
+}
+
 function conversation(id: string, title: string, preview: string) {
   return {
     id,
@@ -107,32 +119,71 @@ function message(
 }
 
 async function login(page: Page, locale: "ar" | "en") {
-  await page.goto(`/${locale}/login`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.goto(`/${locale}/login`, { waitUntil: "load", timeout: 90_000 });
   if (!page.url().includes("/login")) return;
-  await page.getByLabel(/البريد|email/i).fill("admin@diamond.test");
-  await page.getByLabel(/كلمة المرور|password/i).fill("Diamond123!");
+  await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });
+  const email = process.env.PLAYWRIGHT_LOGIN_EMAIL?.trim();
+  const password = process.env.PLAYWRIGHT_LOGIN_PASSWORD?.trim();
+  if (!email || !password) {
+    throw new Error("PLAYWRIGHT_LOGIN_EMAIL and PLAYWRIGHT_LOGIN_PASSWORD are required");
+  }
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /دخول|login|sign in/i }).click();
   await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 90_000 });
 }
 
-async function mockWhatsApp(page: Page, options: { suspended?: boolean; sendMode?: SendMode } = {}) {
+async function mockWhatsApp(
+  page: Page,
+  options: { suspended?: boolean; sendMode?: SendMode; realtimeInbound?: boolean } = {},
+) {
   const suspended = options.suspended === true;
-  const sendMode = options.sendMode ?? "accepted";
-  await page.route(/\/whatsapp(\/|$)/, async (route) => {
+  const realtimeDelivered = options.realtimeInbound === true;
+  await page.addInitScript((inbound: boolean) => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes("/whatsapp/realtime")) {
+        return originalFetch(input, init);
+      }
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(": connected\n\n"));
+          if (inbound) {
+            const payload = JSON.stringify({
+              eventId: "evt-live-1",
+              type: "whatsapp.message.received",
+              conversationId: "11111111-1111-4111-8111-111111111111",
+              messageId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+              occurredAt: "2026-12-21T12:05:00.000Z",
+            });
+            controller.enqueue(
+              encoder.encode(
+                `id: evt-live-1\nevent: whatsapp.message.received\ndata: ${payload}\n\n`,
+              ),
+            );
+          }
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+        },
+      });
+    };
+  }, realtimeDelivered);
+  await page.route(isWhatsAppApiUrl, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.replace(/^.*\/whatsapp/, "/whatsapp");
     const method = request.method();
 
     if (path === "/whatsapp/realtime") {
-      return route.fulfill({
-        status: 200,
-        headers: {
-          "content-type": "text/event-stream",
-          "cache-control": "no-cache",
-        },
-        body: ": connected\n\n",
-      });
+      return route.continue();
     }
 
     if (path === "/whatsapp/connection" && method === "GET") {
@@ -195,6 +246,9 @@ async function mockWhatsApp(page: Page, options: { suspended?: boolean; sendMode
               message(MSG_REVOKED, "gone", { revoked: true, textBody: null }),
               message(MSG_EDIT, "Edited hello", { edited: true }),
               message(MSG_A, "Hello from Alpha"),
+              ...(realtimeDelivered
+                ? [message("ffffffff-ffff-4fff-8fff-ffffffffffff", "Live inbound update")]
+                : []),
             ];
       return json(route, rows, { page: 1, pageSize: 20, total: rows.length, totalPages: 1 });
     }
@@ -202,7 +256,7 @@ async function mockWhatsApp(page: Page, options: { suspended?: boolean; sendMode
     if (messagesMatch && method === "POST") {
       const id = messagesMatch[1]!;
       const payload = request.postDataJSON() as { text?: string };
-      if (sendMode === "failed") {
+      if ((options.sendMode ?? "accepted") === "failed") {
         return route.fulfill({
           status: 422,
           contentType: "application/json",
@@ -211,7 +265,7 @@ async function mockWhatsApp(page: Page, options: { suspended?: boolean; sendMode
           }),
         });
       }
-      const sendState = sendMode === "unknown" ? "UNKNOWN" : "ACCEPTED";
+      const sendState = (options.sendMode ?? "accepted") === "unknown" ? "UNKNOWN" : "ACCEPTED";
       const outbound = message("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", payload.text ?? "", {
         direction: "OUTBOUND",
         sendState,
@@ -247,49 +301,66 @@ async function mockWhatsApp(page: Page, options: { suspended?: boolean; sendMode
       return json(route, []);
     }
 
-    return json(route, null);
+    return route.continue();
   });
 }
 
+test.use({
+  launchOptions: {
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  },
+});
+
 test.describe("WhatsApp mocked inbox", () => {
-  test.use({
-    launchOptions: {
-      args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
-    },
-  });
 
   test("shows live realtime, drafts, edits, and conversation isolation", async ({ page }) => {
     await mockWhatsApp(page);
     await login(page, "ar");
     await page.goto("/ar/whatsapp", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("whatsapp-screen")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("whatsapp-realtime-status")).toHaveAttribute("data-status", "live");
+    await expect(page.getByTestId("whatsapp-realtime-status")).toHaveAttribute("data-status", "live", {
+      timeout: 30_000,
+    });
     await expect(page.getByTestId("whatsapp-realtime-status")).toContainText("مباشر");
 
+    await expect(page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" })).toBeVisible({
+      timeout: 30_000,
+    });
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
     await expect(page.getByTestId("whatsapp-message-revoked")).toBeVisible();
     await expect(page.getByText("Edited hello")).toBeVisible();
-    await page.getByLabel(/رسالة|message/i).fill("مسودة ألفا");
+    await composerInput(page).fill("مسودة ألفا");
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Beta Customer" }).click();
-    await expect(page.getByLabel(/رسالة|message/i)).toHaveValue("");
-    await page.getByLabel(/رسالة|message/i).fill("Beta draft");
+    await expect(composerInput(page)).toHaveValue("");
+    await composerInput(page).fill("Beta draft");
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
-    await expect(page.getByLabel(/رسالة|message/i)).toHaveValue("مسودة ألفا");
+    await expect(composerInput(page)).toHaveValue("مسودة ألفا");
   });
 
-  test("keeps the draft after a confirmed failure and warns on unknown send", async ({ page }) => {
-    await mockWhatsApp(page, { sendMode: "failed" });
+  test("applies a mocked realtime inbound update", async ({ page }) => {
+    await mockWhatsApp(page, { realtimeInbound: true });
     await login(page, "en");
     await page.goto("/en/whatsapp", { waitUntil: "domcontentloaded" });
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
-    await page.getByLabel(/message/i).fill("Keep this draft");
-    await page.getByRole("button", { name: /send/i }).click();
-    await expect(page.getByLabel(/message/i)).toHaveValue("Keep this draft");
+    await expect(page.getByText("Live inbound update")).toBeVisible({ timeout: 15_000 });
+  });
 
-    await page.unroute(/\/whatsapp(\/|$)/);
-    await mockWhatsApp(page, { sendMode: "unknown" });
-    await page.getByRole("button", { name: /send/i }).click();
-    await expect(page.getByTestId("whatsapp-send-outcome")).toBeVisible();
+  test("keeps the draft after a confirmed failure and warns on unknown send", async ({ page }) => {
+    const sendOptions = { sendMode: "failed" as SendMode };
+    await mockWhatsApp(page, sendOptions);
+    await login(page, "en");
+    await page.goto("/en/whatsapp", { waitUntil: "domcontentloaded" });
+    await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
+    await expect(composerInput(page)).toBeEnabled({ timeout: 15_000 });
+    await composerInput(page).fill("Keep this draft");
+    await page.getByRole("button", { name: /^Send$/ }).click();
+    await expect(page.getByRole("button", { name: /^Send$/ })).toBeEnabled({ timeout: 15_000 });
+    await expect(composerInput(page)).toHaveValue("Keep this draft");
+
+    sendOptions.sendMode = "unknown";
+    await expect(page.getByRole("button", { name: /^Send$/ })).toBeEnabled({ timeout: 15_000 });
+    await page.getByRole("button", { name: /^Send$/ }).click();
+    await expect(page.getByTestId("whatsapp-send-outcome")).toBeVisible({ timeout: 15_000 });
   });
 
   test("shows the suspended banner and disables sending", async ({ page }) => {
@@ -298,7 +369,7 @@ test.describe("WhatsApp mocked inbox", () => {
     await page.goto("/en/whatsapp", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("whatsapp-connection-banner")).toHaveAttribute("data-kind", "suspended");
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
-    await expect(page.getByLabel(/message/i)).toBeDisabled();
+    await expect(composerInput(page)).toBeDisabled();
   });
 
   test("isolates attachments and cancels a mocked voice recording", async ({ page, context }) => {
@@ -307,6 +378,7 @@ test.describe("WhatsApp mocked inbox", () => {
     await login(page, "en");
     await page.goto("/en/whatsapp", { waitUntil: "domcontentloaded" });
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
+    await expect(page.getByTestId("whatsapp-attach")).toBeEnabled({ timeout: 15_000 });
     await page.getByTestId("whatsapp-attach").click();
     const fileChooserPromise = page.waitForEvent("filechooser");
     await page.getByTestId("whatsapp-attach-menu").getByRole("button").first().click();
@@ -321,8 +393,9 @@ test.describe("WhatsApp mocked inbox", () => {
     await expect(page.getByTestId("whatsapp-selected-file")).toHaveCount(0);
 
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Alpha Customer" }).click();
+    await expect(page.getByTestId("whatsapp-record")).toBeEnabled({ timeout: 15_000 });
     await page.getByTestId("whatsapp-record").click();
-    await expect(page.getByTestId("whatsapp-recording")).toBeVisible();
+    await expect(page.getByTestId("whatsapp-recording")).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: /cancel/i }).click();
     await expect(page.getByTestId("whatsapp-recording")).toHaveCount(0);
     await page.getByTestId("whatsapp-conversation-row").filter({ hasText: "Beta Customer" }).click();
