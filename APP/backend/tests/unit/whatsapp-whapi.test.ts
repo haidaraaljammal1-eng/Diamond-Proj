@@ -25,7 +25,8 @@ import {
 import { parseWhapiWebhook } from "src/modules/whatsapp/whapi.webhook-parse";
 import { WhapiClient } from "src/modules/whatsapp/providers/whapi.client";
 import { createWhatsAppProvider, setWhatsAppProviderForTests } from "src/modules/whatsapp/whatsapp.provider";
-import { WhapiWhatsAppProvider } from "src/modules/whatsapp/providers/whapi.provider";
+import { WhapiWhatsAppProvider, parseWhapiSendResponse } from "src/modules/whatsapp/providers/whapi.provider";
+import { planDiamondWhapiSettings, verifyDiamondWhapiHook } from "src/modules/whatsapp/whapi.settings";
 import { nextProviderStatus } from "src/modules/whatsapp/whatsapp.status";
 import { WhatsAppErrorReason } from "src/modules/whatsapp/whatsapp.errors";
 import { timingSafeCallbackKey } from "src/modules/whatsapp/ultramsg.webhook-parse";
@@ -39,6 +40,7 @@ describe("Whapi messaging eligibility", () => {
     webhookStatus: "ACTIVE" as const,
     hasCredential: true,
     providerSessionStatus: "AUTHENTICATED" as const,
+    suspendedAt: null as Date | null,
   };
 
   it("allows free text without Meta 24h window semantics", () => {
@@ -56,6 +58,21 @@ describe("Whapi messaging eligibility", () => {
     assert.equal(ready.canSendTemplate, false);
     assert.equal(ready.windowExpiresAt, null);
     assert.equal(WHAPI_CAPABILITIES.requiresCustomerServiceWindow, false);
+  });
+
+  it("blocks every outbound kind while the connection is suspended, even when the session is healthy", () => {
+    const suspended = evaluateMessagingEligibility({
+      conversationConnectionId: "conn-w",
+      lastInboundAt: null,
+      currentConnection: { ...linked, suspendedAt: new Date() },
+      providerConfigured: true,
+      capabilities: WHAPI_CAPABILITIES,
+      now: new Date(),
+    });
+    assert.equal(suspended.reason, "CONNECTION_SUSPENDED");
+    assert.equal(suspended.canSendText, false);
+    assert.equal(suspended.canSendMedia, false);
+    assert.equal(suspended.canSendTemplate, false);
   });
 });
 
@@ -105,68 +122,172 @@ describe("Whapi client safety", () => {
 });
 
 describe("Whapi webhook settings", () => {
-  it("PATCHes webhooks array and reads messages/statuses events", async () => {
-    let stored: Record<string, unknown> | null = null;
-    const webhookUrl = "https://office.example/whatsapp/webhooks/whapi/callback-key-12345678";
+  const webhookUrl = "https://office.example/whatsapp/webhooks/whapi/callback-key-12345678";
+  const secretHeader = "X-Diamond-Whapi-Secret";
+  const allEvents = [
+    { type: "messages", method: "post" },
+    { type: "messages", method: "patch" },
+    { type: "messages", method: "delete" },
+    { type: "statuses", method: "post" },
+  ];
+  const unrelatedHook = {
+    url: "https://crm.example/hook",
+    mode: "method",
+    headers: { Authorization: "Bearer crm-token" },
+    events: [{ type: "chats", method: "post" }],
+  };
+
+  function statefulSettings(initial: Record<string, unknown>) {
+    let current = initial;
+    const patches: Record<string, unknown>[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/settings") && init?.method === "PATCH") {
-        stored = JSON.parse(String(init.body)) as Record<string, unknown>;
-        return new Response(JSON.stringify(stored), { status: 200 });
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patches.push(body);
+        current = { ...current, ...body };
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
       }
-      if (url.endsWith("/settings") && init?.method === "GET") {
-        return new Response(
-          JSON.stringify({
-            webhooks: [
-              {
-                url: webhookUrl,
-                mode: "body",
-                headers: { "X-Diamond-Whapi-Secret": "secret" },
-                events: [
-                  { type: "messages", method: "post" },
-                  { type: "statuses", method: "post" },
-                ],
-              },
-            ],
-            media: { auto_download: [] },
-          }),
-          { status: 200 },
-        );
-      }
+      if (url.endsWith("/settings")) return new Response(JSON.stringify(current), { status: 200 });
       return new Response("{}", { status: 404 });
     };
-    const prior = process.env.WHAPI_CONFIGURE_WEBHOOK;
-    const priorSecret = process.env.WHAPI_WEBHOOK_SECRET;
-    process.env.WHAPI_CONFIGURE_WEBHOOK = "true";
-    process.env.WHAPI_WEBHOOK_SECRET = "secret";
+    return { fetchImpl, patches, read: () => current };
+  }
+
+  async function apply(fetchImpl: typeof fetch) {
     const provider = new WhapiWhatsAppProvider("https://gate.whapi.cloud", fetchImpl);
-    const applied = await provider.applyWebhookSettings("token", {
-      sendDelay: 0,
-      sendDelayMax: 0,
-      webhookUrl,
-      webhookMessageReceived: true,
-      webhookMessageCreate: true,
-      webhookMessageAck: true,
-      webhookMessageDownloadMedia: false,
+    return await provider.applyWebhookSettings(
+      "token",
+      {
+        sendDelay: 0,
+        sendDelayMax: 0,
+        webhookUrl,
+        webhookMessageReceived: true,
+        webhookMessageCreate: true,
+        webhookMessageAck: true,
+        webhookMessageDownloadMedia: false,
+      },
+      { force: true, webhookSecret: "secret" },
+    );
+  }
+
+  it("keeps unrelated hooks and reset-on-omit settings, subscribes revisions, verifies by read-back", async () => {
+    const state = statefulSettings({
+      webhooks: [
+        unrelatedHook,
+        {
+          url: webhookUrl,
+          mode: "body",
+          headers: { [secretHeader]: "secret" },
+          events: [
+            { type: "messages", method: "post" },
+            { type: "statuses", method: "post" },
+          ],
+        },
+      ],
+      full_history: true,
+      auto_read_messages: false,
+      media: { auto_download: ["image"], init_avatars: true },
     });
-    process.env.WHAPI_CONFIGURE_WEBHOOK = prior;
-    process.env.WHAPI_WEBHOOK_SECRET = priorSecret;
+    const applied = await apply(state.fetchImpl);
     assert.equal(applied.ok, true);
     if (!applied.ok) return;
+    assert.equal(state.patches.length, 1);
+    const patch = state.patches[0]!;
+    const hooks = patch.webhooks as Record<string, unknown>[];
+    assert.equal(hooks.length, 2);
+    assert.deepEqual(hooks[1], unrelatedHook);
+    assert.deepEqual(hooks[0]!.events, allEvents);
+    assert.equal(patch.full_history, true);
+    assert.equal(patch.auto_read_messages, false);
+    assert.equal("pdo_sync" in patch, false);
+    assert.deepEqual(patch.media, { auto_download: [], init_avatars: true });
     assert.equal(applied.value.webhookUrl, webhookUrl);
-    assert.equal(applied.value.webhookMessageReceived, true);
-    assert.equal(applied.value.webhookMessageAck, true);
+    assert.equal(applied.value.webhookMessageRevisions, true);
+    assert.equal(applied.value.webhookVerified, true);
     assert.equal(applied.value.webhookMessageDownloadMedia, false);
-    assert.ok(stored);
-    const hooks = (stored as Record<string, unknown>).webhooks as unknown[];
-    assert.ok(Array.isArray(hooks) && hooks.length === 1);
-    const hook = hooks[0] as Record<string, unknown>;
-    assert.equal(hook.mode, "body");
-    const events = hook.events as { type: string; method: string }[];
-    assert.deepEqual(events, [
-      { type: "messages", method: "post" },
-      { type: "statuses", method: "post" },
-    ]);
+  });
+
+  it("does not patch when the Diamond hook is already current", async () => {
+    const state = statefulSettings({
+      webhooks: [{ url: webhookUrl, mode: "body", headers: { [secretHeader]: "secret" }, events: allEvents }],
+      media: { auto_download: [] },
+    });
+    const applied = await apply(state.fetchImpl);
+    assert.equal(applied.ok, true);
+    assert.equal(state.patches.length, 0);
+    if (applied.ok) assert.equal(applied.value.webhookVerified, true);
+  });
+
+  it("refuses to rewrite settings when an unrelated hook secret is masked", async () => {
+    const state = statefulSettings({
+      webhooks: [{ ...unrelatedHook, headers: { Authorization: "********" } }],
+    });
+    const applied = await apply(state.fetchImpl);
+    assert.equal(applied.ok, false);
+    assert.equal(state.patches.length, 0);
+  });
+
+  it("removes an older Diamond callback on the same backend only", () => {
+    const plan = planDiamondWhapiSettings(
+      {
+        webhooks: [
+          { url: "https://office.example/whatsapp/webhooks/whapi/old-key-0000", mode: "body", events: [] },
+          { url: "https://other.example/whatsapp/webhooks/whapi/foreign", mode: "body", events: [] },
+        ],
+      },
+      { webhookUrl, secret: "secret" },
+    );
+    assert.equal(plan.kind, "patch");
+    if (plan.kind !== "patch") return;
+    const urls = (plan.body.webhooks as { url: string }[]).map((hook) => hook.url);
+    assert.deepEqual(urls, [webhookUrl, "https://other.example/whatsapp/webhooks/whapi/foreign"]);
+  });
+
+  it("verifies only the exact Diamond hook, never events spread across hooks", () => {
+    const check = verifyDiamondWhapiHook(
+      {
+        webhooks: [
+          {
+            url: webhookUrl,
+            mode: "body",
+            headers: { [secretHeader]: "secret" },
+            events: [{ type: "messages", method: "post" }],
+          },
+          { url: "https://crm.example/hook", mode: "body", events: allEvents },
+        ],
+        media: { auto_download: [] },
+      },
+      { webhookUrl, secret: "secret" },
+    );
+    assert.equal(check.ok, false);
+    assert.deepEqual(check.missingEvents, ["messages.patch", "messages.delete", "statuses.post"]);
+    const wrongSecret = verifyDiamondWhapiHook(
+      {
+        webhooks: [{ url: webhookUrl, mode: "body", headers: { [secretHeader]: "other" }, events: allEvents }],
+        media: { auto_download: [] },
+      },
+      { webhookUrl, secret: "secret" },
+    );
+    assert.equal(wrongSecret.ok, false);
+  });
+});
+
+describe("Whapi send response", () => {
+  it("accepts a message id, rejects sent=false, and never guesses without an id", () => {
+    assert.deepEqual(parseWhapiSendResponse({ sent: true, message: { id: "m1" } }), {
+      ok: true,
+      value: { providerMessageId: "m1" },
+    });
+    const rejected = parseWhapiSendResponse({ sent: false, message: { id: "m2" } });
+    assert.equal(rejected.ok, false);
+    if (!rejected.ok) assert.equal(rejected.code, "SEND_REJECTED");
+    const noId = parseWhapiSendResponse({ sent: true });
+    assert.equal(noId.ok, false);
+    if (!noId.ok) assert.equal(noId.code, "SEND_UNKNOWN");
+    const garbage = parseWhapiSendResponse("not json");
+    assert.equal(garbage.ok, false);
+    if (!garbage.ok) assert.equal(garbage.code, "SEND_UNKNOWN");
   });
 });
 

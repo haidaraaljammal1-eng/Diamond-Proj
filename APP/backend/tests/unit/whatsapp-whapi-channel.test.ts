@@ -91,8 +91,13 @@ test("outbound gate refuses a suspended or replaced credential", () => {
     status: "LINKED",
     providerSessionStatus: "AUTHENTICATED",
     credentialCiphertext: "enc-current",
+    suspendedAt: null as Date | null,
   };
   assert.equal(outboundCredentialStillCurrent(linked, "enc-current"), true);
+  assert.equal(
+    outboundCredentialStillCurrent({ ...linked, suspendedAt: new Date() }, "enc-current"),
+    false,
+  );
   assert.equal(
     outboundCredentialStillCurrent({ ...linked, providerSessionStatus: "STANDBY" }, "enc-current"),
     false,
@@ -153,6 +158,8 @@ test("forced webhook setup uses the supplied secret and keeps an unrelated hook"
   assert.equal(headers["X-Diamond-Whapi-Secret"], "generated-webhook-secret");
   assert.deepEqual(hooks[0]?.events, [
     { type: "messages", method: "post" },
+    { type: "messages", method: "patch" },
+    { type: "messages", method: "delete" },
     { type: "statuses", method: "post" },
   ]);
   assert.equal(hooks[1]?.url, "https://other.example/hook");
@@ -174,6 +181,8 @@ test("forced webhook setup does not patch when the Diamond hook is already curre
               headers: { "X-Diamond-Whapi-Secret": "generated-webhook-secret" },
               events: [
                 { type: "messages", method: "post" },
+                { type: "messages", method: "patch" },
+                { type: "messages", method: "delete" },
                 { type: "statuses", method: "post" },
               ],
             },
@@ -239,5 +248,9 @@ test("health channel_id is the channel and user.id stays the WhatsApp account", 
 test("channel comparison falls back to chat id only when health has no channel_id", () => {
   assert.equal(whapiReportedChannelMatches("CHAN-A", { chatId: "CHAN-A" }), true);
   assert.equal(whapiReportedChannelMatches("CHAN-B", { chatId: "CHAN-A" }), false);
-  assert.equal(whapiReportedChannelMatches("CHAN-A", {}), true);
+});
+
+test("a health response that names no channel cannot verify one", () => {
+  assert.equal(whapiReportedChannelMatches("CHAN-A", {}), false);
+  assert.equal(whapiReportedChannelMatches("CHAN-A", { channelId: " ", chatId: null }), false);
 });

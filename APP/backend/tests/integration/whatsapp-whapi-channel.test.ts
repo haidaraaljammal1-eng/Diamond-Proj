@@ -80,6 +80,8 @@ if (!RUN) {
             webhookMessageCreate: true,
             webhookMessageAck: true,
             webhookMessageDownloadMedia: false,
+            webhookMessageRevisions: true,
+            webhookVerified: true,
           },
         };
       },
@@ -329,7 +331,8 @@ if (!RUN) {
         where: { providerInstanceId: CHANNEL_B },
       });
       assert.equal(suspended.status, "LINKED");
-      assert.equal(suspended.providerSessionStatus, "STANDBY");
+      assert.ok(suspended.suspendedAt);
+      assert.equal(suspended.suspendedReason, "REPLACEMENT_FAILED");
       assert.ok(suspended.credentialCiphertext);
       const conversation = await prisma.whatsAppConversation.findFirstOrThrow({
         where: { connectionId: suspended.id },
@@ -341,7 +344,79 @@ if (!RUN) {
         payload: { text: "must not leave" },
       });
       assert.notEqual(send.statusCode, 200);
+      assert.equal(reason(send.body), "WHATSAPP_CONNECTION_SUSPENDED");
       assert.equal(sendCalls, sendsBefore);
+
+      const refreshed = await app.inject({
+        method: "GET",
+        url: "/whatsapp/connection",
+        headers: auth(managerToken),
+      });
+      assert.equal(refreshed.statusCode, 200, refreshed.body);
+      assert.equal((refreshed.json() as { data: { suspended: boolean } }).data.suspended, true);
+      const afterRefresh = await prisma.whatsAppConnection.findUniqueOrThrow({ where: { id: suspended.id } });
+      assert.ok(afterRefresh.suspendedAt, "a health refresh must never lift a suspension");
+
+      const resumeUrl = "/whatsapp/connection/whapi/resume";
+      const forbidden = await app.inject({ method: "POST", url: resumeUrl, headers: auth(senderToken) });
+      assert.equal(forbidden.statusCode, 403);
+      const wrongIdentity = await app.inject({ method: "POST", url: resumeUrl, headers: auth(managerToken) });
+      assert.equal(reason(wrongIdentity.body), "WHATSAPP_RESUME_VERIFICATION_FAILED");
+      identityChannel = CHANNEL_B;
+      const webhookStillBroken = await app.inject({ method: "POST", url: resumeUrl, headers: auth(managerToken) });
+      assert.equal(reason(webhookStillBroken.body), "WHATSAPP_RESUME_VERIFICATION_FAILED");
+      assert.ok((await prisma.whatsAppConnection.findUniqueOrThrow({ where: { id: suspended.id } })).suspendedAt);
+      assert.equal(sendCalls, sendsBefore);
+
+      failWebhook = false;
+      const resumed = await app.inject({ method: "POST", url: resumeUrl, headers: auth(managerToken) });
+      assert.equal(resumed.statusCode, 200, resumed.body);
+      const resumedBody = resumed.json() as { data: { suspended: boolean; webhookDelivery: string } };
+      assert.equal(resumedBody.data.suspended, false);
+      assert.equal(resumedBody.data.webhookDelivery, "VERIFIED_AWAITING_FIRST_EVENT");
+      const again = await app.inject({ method: "POST", url: resumeUrl, headers: auth(managerToken) });
+      assert.equal(reason(again.body), "WHATSAPP_CONNECTION_NOT_SUSPENDED");
+      assert.equal(
+        await prisma.auditLog.count({ where: { action: "WHATSAPP_CONNECTION_RESUME_REJECTED" } }) >= 2,
+        true,
+      );
+    });
+
+    test("a second connection change waits for the first instead of interleaving", async () => {
+      const { advisoryLockKey } = await import("src/lib/db/advisory-lock");
+      const [a, b] = advisoryLockKey("whatsapp_whapi_connection_lease", "office");
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let locked!: () => void;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${a}::integer, ${b}::integer)`;
+          locked();
+          await held;
+        },
+        { timeout: 30_000 },
+      );
+      await isLocked;
+      try {
+        identityChannel = CHANNEL_C;
+        const sendsBefore = sendCalls;
+        const blocked = await configure(TOKEN_C, CHANNEL_C);
+        assert.equal(reason(blocked.body), "WHATSAPP_CONNECTION_CHANGE_IN_PROGRESS");
+        const row = await prisma.whatsAppConnection.findFirstOrThrow({ where: { status: "LINKED" } });
+        assert.equal(row.providerInstanceId, CHANNEL_B);
+        assert.equal(row.suspendedAt, null);
+        assert.equal(sendCalls, sendsBefore);
+      } finally {
+        release();
+        await holder;
+      }
+    });
+
+    test("a successful replacement retires the previous channel", async () => {
+      const suspended = await prisma.whatsAppConnection.findFirstOrThrow({
+        where: { providerInstanceId: CHANNEL_B, status: "LINKED" },
+      });
       failWebhook = false;
       identityChannel = CHANNEL_C;
       const recovered = await configure(TOKEN_C, CHANNEL_C);
