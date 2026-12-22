@@ -431,6 +431,11 @@ const EnvSchema = z
     }
   });
 
+/** Parse env for deployment-template validation (does not exit the process). */
+export function safeParseApplicationEnv(source: NodeJS.ProcessEnv = process.env) {
+  return EnvSchema.safeParse(source);
+}
+
 const parsed = EnvSchema.safeParse(process.env);
 
 if (!parsed.success) {
