@@ -8,6 +8,7 @@ import {
   confirmRentalPaymentViaStatusToken,
   createFakePaymentProvider,
 } from "./fake-payment-provider";
+import { createContractPaymentService } from "src/modules/contracts/payment/contract-payment.service";
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
 
 export const RENEWAL_GUARD_PERMS = [
@@ -92,6 +93,7 @@ export async function createActiveRentalContract(
   run: string,
   seq: number,
   sharedPayments?: ReturnType<typeof createFakePaymentProvider>,
+  collectionMode: "ELECTRONIC" | "CASH" = "ELECTRONIC",
 ) {
   let localSeq = seq;
   const nextAttachment = async () => {
@@ -131,7 +133,7 @@ export async function createActiveRentalContract(
       priceType: "DAILY",
       rentalDays: 3,
       agreedAmount: 1500,
-      collectionMode: "ELECTRONIC",
+      collectionMode,
     },
   });
   assert.equal(offer.statusCode, 201, offer.body);
@@ -167,20 +169,36 @@ export async function createActiveRentalContract(
   });
   assert.equal(accept.statusCode, 200, accept.body);
 
-  const payments = sharedPayments ?? createFakePaymentProvider(`${run}-rental-${seq}`);
-  if (!sharedPayments) {
-    const { setPaymentProviderForTests } = await import(
-      "src/modules/contracts/payment/payment-provider.factory"
+  let payments: ReturnType<typeof createFakePaymentProvider> | undefined;
+  if (collectionMode === "ELECTRONIC") {
+    payments = sharedPayments ?? createFakePaymentProvider(`${run}-rental-${seq}`);
+    if (!sharedPayments) {
+      const { setPaymentProviderForTests } = await import(
+        "src/modules/contracts/payment/payment-provider.factory"
+      );
+      setPaymentProviderForTests(payments.provider);
+    }
+    await confirmRentalPaymentViaStatusToken(
+      app,
+      payments,
+      rentalToken,
+      `rg-pay-${contractId}`,
+      contractId,
     );
-    setPaymentProviderForTests(payments.provider);
+  } else {
+  await createContractPaymentService(prisma).settleCashRental(contractId, null);
+    const paid = await app.inject({
+      method: "GET",
+      url: `/contracts/${contractId}`,
+      headers: authHeaders(),
+    });
+    assert.equal(paid.statusCode, 200, paid.body);
+    assert.equal(paid.json().data.status, "PAID");
+    const cashCount = await prisma.contractPayment.count({
+      where: { contractId, purpose: "RENTAL", method: "CASH", status: "CONFIRMED" },
+    });
+    assert.equal(cashCount, 1);
   }
-  await confirmRentalPaymentViaStatusToken(
-    app,
-    payments,
-    rentalToken,
-    `rg-pay-${contractId}`,
-    contractId,
-  );
 
   const carOutDraft = await app.inject({
     method: "PATCH",
@@ -228,7 +246,7 @@ export async function createActiveRentalContract(
     endAt: before.json().data.endAt as string,
     rentalDays: before.json().data.rentalDays as number,
     agreedAmount: before.json().data.agreedAmount as number,
-    payments,
+    payments: payments ?? sharedPayments,
   };
 }
 
