@@ -12,14 +12,19 @@ This guide covers a **fresh** installation on a disposable or new production hos
 
 ## 2. Fresh database initialization
 
-Use a **new** database name (for example `diamond_production`).  
-**Never** run the baseline script against `haidara`, `haidara_test`, or `diamond_fresh_trial`.
+Use a **new** database on an empty PostgreSQL instance.  
+`fresh-database-baseline.mjs` allowlists only `diamond_staging` or `diamond_fresh_<suffix>` and refuses `haidara`, `haidara_test`, `postgres`, and `template*`.  
+**Never** point baseline or seed at development or operational databases.
+
+**Staging Compose** (`deploy/docker-compose.staging.yml`) creates `diamond_staging` in Postgres and sets `DIAMOND_FRESH_DATABASE_CONFIRM=diamond_staging` on the migrate profile — that matches the guard.
+
+**Production fresh install** uses the same baseline script with a production-specific allowlisted name, for example `diamond_fresh_production`. After cutover, backups and `pg_dump` may label that database `diamond_production` in runbooks; the **first** initialization must still satisfy the guard name.
 
 From `APP/backend` on the release commit:
 
 ```bash
-export DATABASE_URL=postgresql://diamond:<password>@127.0.0.1:5432/diamond_production
-export DIAMOND_FRESH_DATABASE_CONFIRM=diamond_production
+export DATABASE_URL=postgresql://diamond:<password>@127.0.0.1:5432/diamond_fresh_production
+export DIAMOND_FRESH_DATABASE_CONFIRM=diamond_fresh_production
 node scripts/fresh-database-baseline.mjs
 npx prisma migrate deploy
 SEED_DEV_ADMIN=false NODE_ENV=production npm run db:seed
@@ -52,12 +57,16 @@ For staging-only smoke tests, `SEED_DEV_ADMIN=true` with strong one-time passwor
 
 ## 3. Application stack (Compose)
 
+**Build memory (Linux validated):** official `APP/backend/Dockerfile` and `APP/frontend/Dockerfile` set `NODE_OPTIONS=--max-old-space-size=4096` only on **build** stages. Runtime images do not raise the Node heap. Hosts below ~6 GB RAM should still provide swap during `docker compose build`. Rebuild on the target VPS after pulling this release if local RC images were built with server-only Dockerfiles.
+
 From `deploy/`:
 
 ```bash
 cp .env.example .env
 cp production.env.example production.env
-# Edit secrets, STAGING_PUBLIC_ORIGIN / NEXT_PUBLIC_API_URL for your host.
+# Edit secrets. Omit WHATSAPP_PROVIDER when WhatsApp is disabled — do not set WHATSAPP_PROVIDER= (empty fails Zod).
+# Valid values when enabled: WHAPI | ULTRAMSG | META_CLOUD_API (schema default when omitted: META_CLOUD_API).
+# STAGING_PUBLIC_ORIGIN / NEXT_PUBLIC_API_URL for your host.
 
 docker compose -f docker-compose.staging.yml build
 docker compose -f docker-compose.staging.yml --profile migrate run --rm migrate
@@ -77,9 +86,20 @@ Document engines are **not** part of the default staging compose.
 docker compose -f docker-compose.staging.yml -f docker-compose.document-engines.yml --profile ocr up -d passport-ocr license-ocr
 ```
 
-Set `PASSPORT_NUMBER_API_URL` and `UAE_DRIVING_LICENSE_API_URL` to the internal service URLs. Keep orchestrate flags `false` in the backend container.
+Set `PASSPORT_NUMBER_API_URL` and `UAE_DRIVING_LICENSE_API_URL` to the internal service URLs. `PASSPORT_NUMBER_API_ORCHESTRATE` / `UAE_DRIVING_LICENSE_API_ORCHESTRATE` are dev-script flags only (see `APP/backend/.env.example`), not production API env.
 
 Images: `DOCUMENT-ENGINE/PASSPORT/Dockerfile`, `DOCUMENT-ENGINE/LICENSE/Dockerfile`.
+
+**OCR acceptance vs readiness**
+
+| Check | Meaning |
+|-------|---------|
+| Sidecars healthy, URLs wired | OCR **ready** to receive uploads |
+| Integration tests with fake passport/license adapters | **Mocked** public rental identity path (CI / `haidara_test`) |
+| Approved physical license + passport samples on staging | **Real extraction** still required before customer-facing go-live |
+| Public rental blocked when engines unset | Fail-closed (no runtime OCR bypass) |
+
+Linux Phase 3 blocked on missing approved document fixtures; mocked lifecycle coverage does not replace real document QA.
 
 ## 5. UAE worker (TARS + Salik)
 
@@ -101,7 +121,13 @@ Order of activation (supervised):
 
 See `DOCU/04-api-contracts/salik-read.md`.
 
-## 7. External service activation order
+## 7. HTTPS cookies and public origin
+
+Production browsers require `COOKIE_SECURE=true`, `CORS_ORIGINS` and `FRONTEND_URL` on the **public HTTPS** origin, and frontend built with same-origin proxy (`NEXT_PUBLIC_API_PROXY=true`, `NEXT_PUBLIC_API_URL` pointing at the internal backend host). Loopback staging may use `COOKIE_SECURE=false` only on isolated hosts.
+
+`AUTH_SECRET` (frontend) and backend cookie/JWT secrets must be strong random values — never the `replace-with-*` placeholders from examples.
+
+## 8. External service activation order
 
 1. Core ERP (auth, fleet, contracts, finance) — integrations off.
 2. Stripe (`PAYMENT_PROVIDER=stripe`) after webhook endpoint and secrets verified.
@@ -112,19 +138,19 @@ See `DOCU/04-api-contracts/salik-read.md`.
 7. UAE worker + TARS portal (dry-run → live).
 8. Salik read pilot (ELITE grants last).
 
-## 8. Backup and restore
+## 9. Backup and restore
 
-- **PostgreSQL:** nightly `pg_dump -Fc` of `diamond_production`; store off-host; test restore on a throwaway instance quarterly.
+- **PostgreSQL:** nightly `pg_dump -Fc` of the live production database (e.g. `diamond_fresh_production` or renamed `diamond_production` after cutover); store off-host; test restore on a throwaway instance quarterly.
 - **Uploads volume:** `/app/uploads` (vehicles, WhatsApp media, TARS evidence) — filesystem snapshot or rsync with DB backup timestamp.
 - **Secrets:** recover from vault; rotate JWT/cookie secrets invalidates sessions.
 
-## 9. Rollback
+## 10. Rollback
 
 - Keep previous backend/frontend images tagged (`diamond-backend:previous`, `diamond-frontend:previous`).
 - Roll back containers first; **only** roll back database if migrations are backward-compatible (prefer forward-fix).
 - Disable external integrations immediately (`SALIK_READ_ENABLED`, `TARS_PORTAL_ENABLED`, Stripe webhook) before schema rollback attempts.
 
-## 10. Post-deploy verification
+## 11. Post-deploy verification
 
 ```bash
 curl -fsS https://<host>/backend-api/health/ready

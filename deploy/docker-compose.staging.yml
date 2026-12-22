@@ -1,4 +1,5 @@
 # Isolated staging on one Ubuntu host.
+# Postgres database name diamond_staging matches fresh-database-baseline allowlist + DIAMOND_FRESH_DATABASE_CONFIRM on migrate.
 # Assumptions: 4 shared vCPU, 8 GB RAM, 100 GB SSD.
 # PostgreSQL is not published. API is not published when using same-origin /backend-api proxy.
 # One backend process owns the scheduler. Do not scale backend past 1
