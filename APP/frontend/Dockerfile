@@ -1,11 +1,13 @@
 # glibc image. sharp's Linux binary is glibc, not musl.
 FROM node:22.21.0-bookworm-slim AS deps
 WORKDIR /app
+ENV NODE_OPTIONS=--max-old-space-size=4096
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund --maxsockets=3 --fetch-retries=5 --fetch-timeout=600000
 
 FROM node:22.21.0-bookworm-slim AS build
 WORKDIR /app
+ENV NODE_OPTIONS=--max-old-space-size=4096
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1

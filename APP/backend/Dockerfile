@@ -1,6 +1,7 @@
 # glibc image. Alpine is not used: Prisma, argon2, and sharp need glibc.
 FROM node:22.21.0-bookworm-slim AS build
 WORKDIR /app
+ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates libssl3 \
   && rm -rf /var/lib/apt/lists/*
