@@ -66,6 +66,12 @@ UNIQUE even hours, ELITE odd; one company per hour via `slot()` + grant code; `b
 - Parking/toll volume at full fleet scale.
 - Real Pushover delivery and deadline timing against live portal clock skew.
 
+## Per-feed diagnostics (Phase 9)
+
+Workers may send optional `diagnostics[]` on `POST /salik/finish` (allowlisted `feed`, `stage`, `errorCode`, counts, export flags only). The API merges sanitized rows into `snapshot.meta.diagnostics`, returns `feedAvailability` on `GET /integrations/tars/salik`, and records the same payload on `salik.read.finish` audit metadata (including dry runs). Older workers without `diagnostics` remain compatible.
+
+Pending portal totals use labeled Arabic text (for example `إجمالي المبلغ المستحق: 63.00`) via `parseLabeledOutstandingTotal` — plain `money()` on the whole node caused `BAD_MONEY` and dropped the entire pending feed.
+
 ## Apply and verify offline
 
 From `APP/backend`:

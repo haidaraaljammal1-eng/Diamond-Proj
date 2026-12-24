@@ -37,6 +37,7 @@ export const report = z
       "1.0.0-rc.6",
       "1.0.0-rc.6.1",
       "1.0.0-rc.6.1.2",
+      "1.0.0-rc.6.1.3",
     ]),
     browser: z.enum(["OK", "FAILED"]),
     ok: z.number().int().nonnegative(),
