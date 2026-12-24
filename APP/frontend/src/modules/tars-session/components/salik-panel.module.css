@@ -314,16 +314,30 @@
   color: var(--diamond-muted);
 }
 
-.pageSize input[type="range"] {
-  width: 132px;
+.pageSizeTrack {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 148px);
+  gap: 2px 0;
+}
+
+.pageSizeRange {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
   accent-color: var(--diamond-gold);
 }
 
 .pageSizeStops {
-  display: inline-flex;
-  gap: 10px;
+  display: contents;
+}
+
+.pageSizeStop {
+  justify-self: center;
+  min-width: 1.5rem;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+  text-align: center;
   color: var(--diamond-dim);
 }
 

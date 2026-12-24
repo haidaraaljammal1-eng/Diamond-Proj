@@ -1,8 +1,14 @@
 .workspace {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .alerts {
+    gap: 8px;
+  }
 }
 
 .toolbar {

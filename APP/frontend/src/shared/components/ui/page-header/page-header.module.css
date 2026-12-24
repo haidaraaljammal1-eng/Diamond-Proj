@@ -61,3 +61,21 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
+.compact {
+  margin-bottom: 10px;
+}
+
+@media (max-width: 720px) {
+  .compact {
+    margin-bottom: 6px;
+  }
+
+  .compact .subtitle {
+    display: none;
+  }
+
+  .compact .thread {
+    margin-top: 6px;
+  }
+}

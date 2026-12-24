@@ -10,6 +10,9 @@ export interface PageHeaderProps {
   subtitle?: string;
   /** Page-level controls rendered at the end of the header row. */
   actions?: ReactNode;
+  className?: string;
+  /** Tighter integrations-style header; subtitle hides on narrow viewports. */
+  density?: "default" | "compact";
 }
 
 /**
@@ -21,9 +24,16 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  className,
+  density = "default",
 }: PageHeaderProps) {
   return (
-    <header className={styles.header}>
+    <header
+      className={[styles.header, density === "compact" ? styles.compact : "", className]
+        .filter(Boolean)
+        .join(" ")}
+      data-density={density === "compact" ? "compact" : undefined}
+    >
       <div>
         {crumbs ? <p className={styles.crumbs}>{crumbs}</p> : null}
         <h1 className={styles.title}>{title}</h1>

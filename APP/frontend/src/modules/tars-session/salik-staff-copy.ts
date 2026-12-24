@@ -90,3 +90,27 @@ export function staffSyncStatus(summary: SalikSummary): SalikSummary["status"] {
   }
   return summary.status;
 }
+
+/** i18n key for partial-sync banner — never implies retained rows when snapshot has none. */
+export function partialBannerMessageKey(
+  summary: SalikSummary,
+): "partialBalanceOnly" | "partialRetained" | "partialSomeOnly" {
+  const evidence = partialSyncEvidence(summary);
+  const hasVisibleRows = FEEDS.some((feed) => (summary.snapshot.feeds[feed]?.rows?.length ?? 0) > 0);
+  if (
+    evidence.balanceUpdated &&
+    evidence.missingFeeds.length > 0 &&
+    !hasVisibleRows
+  ) {
+    return "partialBalanceOnly";
+  }
+  if (
+    hasVisibleRows &&
+    (evidence.missingFeeds.length > 0 ||
+      evidence.unverifiedFeeds.length > 0 ||
+      evidence.warningFeeds.length > 0)
+  ) {
+    return "partialRetained";
+  }
+  return "partialSomeOnly";
+}

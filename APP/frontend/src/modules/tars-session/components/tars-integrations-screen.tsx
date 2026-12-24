@@ -64,6 +64,7 @@ export function TarsIntegrationsScreen() {
   return (
     <div className={styles.workspace} data-testid="integrations-workspace">
       <PageHeader
+        density="compact"
         crumbs={t("workspace.crumbs")}
         title={t("workspace.title")}
         subtitle={t("workspace.subtitleCompact")}

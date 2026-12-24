@@ -16,6 +16,7 @@ import type { TarsSessionRow } from "../types/tars-session.types";
 import {
   diagnosticStaffKey,
   feedAvailabilityOf,
+  partialBannerMessageKey,
   partialSyncEvidence,
   staffSyncStatus,
   visibleDiagnostics,
@@ -447,11 +448,7 @@ export function SalikPanel({
       </div>
       {status === "PARTIAL" || status === "DRY_PARTIAL" ? (
         <div className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-partial" role="status">
-          <p className={styles.bannerText}>
-            {evidence.balanceUpdated && evidence.missingFeeds.length
-              ? t("partialBalanceOnly")
-              : t("partialKeep")}
-          </p>
+          <p className={styles.bannerText}>{t(partialBannerMessageKey(current))}</p>
           <p className={styles.metricNote}>
             {feeds
               .map((name) => `${t(name)}: ${t(`feedState.${feedAvailabilityOf(current, name)}`)}`)
@@ -663,49 +660,52 @@ export function SalikPanel({
                   </label>
                   <label className={styles.pageSize}>
                     <span>{t("rowsPerPage")}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={PAGE_SIZES.length - 1}
-                      step={1}
-                      list="salik-page-size-stops"
-                      value={PAGE_SIZES.indexOf(prefs.pageSize)}
-                      data-testid="salik-page-size"
-                      aria-label={t("rowsPerPage")}
-                      aria-valuemin={PAGE_SIZES[0]}
-                      aria-valuemax={PAGE_SIZES[PAGE_SIZES.length - 1]}
-                      aria-valuenow={prefs.pageSize}
-                      aria-valuetext={String(prefs.pageSize)}
-                      onChange={(event) => {
-                        const pageSize = PAGE_SIZES[Number(event.target.value)] as PageSize;
-                        persist({ ...prefs, pageSize });
-                        resetBrowse();
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                        event.preventDefault();
-                        const idx = PAGE_SIZES.indexOf(prefs.pageSize);
-                        const next =
-                          event.key === "ArrowRight"
-                            ? Math.min(idx + 1, PAGE_SIZES.length - 1)
-                            : Math.max(idx - 1, 0);
-                        const pageSize = PAGE_SIZES[next] as PageSize;
-                        persist({ ...prefs, pageSize });
-                        resetBrowse();
-                      }}
-                    />
-                    <datalist id="salik-page-size-stops">
-                      {PAGE_SIZES.map((size, index) => (
-                        <option key={size} value={index} label={String(size)} />
-                      ))}
-                    </datalist>
-                    <span className={styles.pageSizeStops} aria-hidden>
-                      {PAGE_SIZES.map((size) => (
-                        <bdi key={size} className={size === prefs.pageSize ? styles.pageSizeActive : undefined}>
-                          {size}
-                        </bdi>
-                      ))}
-                    </span>
+                    <div className={styles.pageSizeTrack}>
+                      <input
+                        type="range"
+                        className={styles.pageSizeRange}
+                        min={0}
+                        max={PAGE_SIZES.length - 1}
+                        step={1}
+                        value={PAGE_SIZES.indexOf(prefs.pageSize)}
+                        data-testid="salik-page-size"
+                        aria-label={t("rowsPerPage")}
+                        aria-valuemin={PAGE_SIZES[0]}
+                        aria-valuemax={PAGE_SIZES[PAGE_SIZES.length - 1]}
+                        aria-valuenow={prefs.pageSize}
+                        aria-valuetext={String(prefs.pageSize)}
+                        onChange={(event) => {
+                          const pageSize = PAGE_SIZES[Number(event.target.value)] as PageSize;
+                          persist({ ...prefs, pageSize });
+                          resetBrowse();
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                          event.preventDefault();
+                          const idx = PAGE_SIZES.indexOf(prefs.pageSize);
+                          const next =
+                            event.key === "ArrowRight"
+                              ? Math.min(idx + 1, PAGE_SIZES.length - 1)
+                              : Math.max(idx - 1, 0);
+                          const pageSize = PAGE_SIZES[next] as PageSize;
+                          persist({ ...prefs, pageSize });
+                          resetBrowse();
+                        }}
+                      />
+                      <div className={styles.pageSizeStops} aria-hidden>
+                        {PAGE_SIZES.map((size, index) => (
+                          <bdi
+                            key={size}
+                            className={`${styles.pageSizeStop} ${
+                              size === prefs.pageSize ? styles.pageSizeActive : ""
+                            }`}
+                            data-stop={index}
+                          >
+                            {size}
+                          </bdi>
+                        ))}
+                      </div>
+                    </div>
                   </label>
                   <div className={styles.columns} ref={columnsRef}>
                     <Button

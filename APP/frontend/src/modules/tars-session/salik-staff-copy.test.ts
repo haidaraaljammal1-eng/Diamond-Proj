@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   diagnosticStaffKey,
   feedAvailabilityOf,
+  partialBannerMessageKey,
   partialSyncEvidence,
   staffSyncStatus,
 } from "./salik-staff-copy.ts";
@@ -48,6 +49,11 @@ test("verified empty feeds stay available rather than missing", () => {
   };
   assert.equal(feedAvailabilityOf(summary, "pending"), "available");
   assert.equal(partialSyncEvidence(summary).missingFeeds.includes("pending"), false);
+});
+
+test("partial banner key does not imply retained rows when snapshot is empty", () => {
+  assert.equal(partialBannerMessageKey(partial), "partialBalanceOnly");
+  assert.equal(partialBannerMessageKey(salikPanelFixture[0]!), "partialRetained");
 });
 
 test("staffSyncStatus downgrades OK when feed evidence is incomplete", () => {

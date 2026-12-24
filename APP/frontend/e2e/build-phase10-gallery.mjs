@@ -4,7 +4,7 @@ import path from "node:path";
 const root = process.cwd();
 const afterDir = path.join(root, "e2e/.phase10-gallery-out");
 const beforeDir = path.join(root, "e2e/salik-monitor.visual.spec.ts-snapshots");
-const outFile = path.join(root, "..", "..", "diamond-integrations-phase10-1-gallery.html");
+const outFile = path.join(root, "..", "..", "diamond-integrations-phase10-2-gallery.html");
 
 async function embed(file) {
   const buf = await readFile(file);
@@ -102,7 +102,7 @@ const html = `<!DOCTYPE html>
 </head>
 <body>
   <header>
-    <h1>Salik &amp; TARS integrations · Phase 10.1</h1>
+    <h1>Salik &amp; TARS integrations · Phase 10.2</h1>
     <p class="note">Synthetic ERP snapshots only. Primary shells use sessions without OTP. Separate shots cover OTP, partial sync, stale data, TARS failures, and account settings.</p>
     <p class="note" dir="rtl">لقطات تركيبية من النظام فقط. الواجهة الأساسية بلا OTP. سيناريوهات منفصلة للمزامنة الجزئية، البيانات القديمة، تارس، وإعدادات الحساب.</p>
   </header>
