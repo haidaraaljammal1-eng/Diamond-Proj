@@ -126,9 +126,9 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       response:{200:dataResponse(z.object({status:z.string()})),...commonErrorResponses}}
   },async req=>{
     requireIdempotencyKey(req);
-    const status=await salik.finish(fastify,req,req.body);
-    req.setAudit({action:"salik.read.finish",entityType:"device",metadata:{status}});
-    return {data:{status}};
+    const result=await salik.finish(fastify,req,req.body);
+    req.setAudit({action:"salik.read.finish",entityType:"device",metadata:result});
+    return {data:{status:result.status}};
   });
 
   app.post(

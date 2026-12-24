@@ -60,9 +60,12 @@ export function createTarsPortalAdminService(app: FastifyInstance) {
           const operate = hasPermission(user, PERMISSIONS.TARS_OPERATE);
           const challenge = operate ? await currentChallenge(prisma, row.companyId, row.portal) : null;
           const company = companyById.get(row.companyId);
-          const egressBlocked = portalEgressSessionFailure(
-            egressByKey.get(`${row.companyId}:${row.portal}`),
-          );
+          const egressBlocked =
+            row.portal === "TARS"
+              ? portalEgressSessionFailure(
+                  egressByKey.get(`${row.companyId}:${row.portal}`),
+                )
+              : null;
           return {
             companyId: row.companyId,
             companyCode: company?.code ?? "",

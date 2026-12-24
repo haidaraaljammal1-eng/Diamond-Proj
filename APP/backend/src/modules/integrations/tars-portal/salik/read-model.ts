@@ -13,7 +13,22 @@ export type Snapshot = {
   balance?: number; balanceAt?: string;
   feeds: Partial<Record<Source, Feed>>;
   /** Dubai calendar day (YYYY-MM-DD) when a 30-day trip reconciliation last succeeded. */
-  meta?: { tripsReconcileDay?: string };
+  meta?: {
+    tripsReconcileDay?: string;
+    /** Sanitized per-feed diagnostics from the latest worker read (no PII). */
+    diagnostics?: Array<{
+      feed: string;
+      stage: string;
+      errorCode: string;
+      durationMs?: number;
+      matchedRowCount?: number;
+      extractedRowCount?: number;
+      paginationCount?: number;
+      exportReceived?: boolean;
+      exportDecoded?: boolean;
+      validationResult?: string;
+    }>;
+  };
 };
 export function dubaiDayKey(now = Date.now()) {
   return new Date(now + 14_400_000).toISOString().slice(0, 10);

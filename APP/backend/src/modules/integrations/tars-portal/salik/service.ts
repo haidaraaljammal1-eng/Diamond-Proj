@@ -29,6 +29,7 @@ import {
   type Snapshot,
   type Source,
 } from "./read-model";
+import { mapSalikErrorCode, salikFeedDiagnostic, sanitizeDiagnostics } from "./diagnostics";
 
 const short=z.string().trim().min(1).max(180);
 const money=z.number().int().nonnegative().max(10000000000);
@@ -40,12 +41,19 @@ const row=z.object({
   service:short.optional(), entryAt:short.optional(), exitAt:short.optional(), cardNumber:short.optional(),
 }).strict();
 const feed=z.object({rows:z.array(row),checked:short,warning:short.optional()});
+const feedAvailability = z.record(z.enum(["available", "missing", "unverified", "warning", "failed"]));
 export const dashboard=z.object({
   companyId:z.number(), code:short, status:short, attempted:z.string().nullable(),
+  lastSuccessAt:z.string().nullable().optional(),
   snapshot:z.object({
     balance:money.optional(),balanceAt:short.optional(),
     feeds:z.object({trips:feed.optional(),pending:feed.optional(),parking:feed.optional(),violations:feed.optional()}),
+    meta:z.object({
+      tripsReconcileDay:short.optional(),
+      diagnostics:z.array(salikFeedDiagnostic).max(24).optional(),
+    }).optional(),
   }),
+  feedAvailability:feedAvailability.optional(),
 });
 export const owner=z.object({workerId:short}).strict();
 export const permit=z.object({id:z.string().uuid(), account:short, companyId:z.number().int(),
@@ -56,7 +64,8 @@ export const result=owner.extend({id:z.string().uuid(),account:z.string().regex(
   failed:z.boolean().optional(),balance:money.optional(),file:z.string().max(6990510).optional(),
   count:z.number().int().nonnegative().optional(),tripRangeDays:z.union([z.literal(7),z.literal(30)]).optional(),
   pending:batch.optional(), parking:batch.optional(),violations:batch.optional(),
-  violationsUnverified:z.literal(true).optional()}).strict();
+  violationsUnverified:z.literal(true).optional(),
+  diagnostics:z.array(salikFeedDiagnostic).max(24).optional()}).strict();
 
 const grants=z.array(z.object({
   device:z.string().uuid(), prefix:short, companyId:z.number().int().positive(),
@@ -131,12 +140,22 @@ function deadlineAlertParts(notices: ReturnType<typeof collectDeadlineNotices>) 
 }
 
 type Result=z.infer<typeof result>;
-async function prepare(body:Result,now:Date) {
+type Diag = z.infer<typeof salikFeedDiagnostic>;
+type PrepareOutcome={snapshot:Snapshot; diagnostics:Diag[]};
+
+
+function pushDiag(out: PrepareOutcome, row: Diag) {
+  out.diagnostics.push(row);
+}
+
+async function prepare(body:Result,now:Date): Promise<PrepareOutcome> {
   const checked=now.toISOString();
   const fresh:Snapshot={feeds:{}};
-  if(body.failed) return fresh;
+  const outcome: PrepareOutcome = { snapshot: fresh, diagnostics: sanitizeDiagnostics(body.diagnostics) };
+  if(body.failed) return outcome;
   if(body.balance!==undefined) {fresh.balance=body.balance; fresh.balanceAt=checked;}
   if(body.file && body.count!==undefined) {
+    const decodeStart = Date.now();
     try {
       const report=await decodeTrips(Buffer.from(body.file,"base64"),body.account);
       const day=dubaiDayKey(+now);
@@ -148,24 +167,83 @@ async function prepare(body:Result,now:Date) {
       fresh.feeds.trips={rows:report.rows,checked,
         ...(mismatch ? {warning:"COUNT_MISMATCH"} : {})};
       if (rangeDays===30 && !mismatch) {
-        fresh.meta={tripsReconcileDay:day};
+        fresh.meta={...(fresh.meta ?? {}), tripsReconcileDay:day};
       }
+      pushDiag(outcome, {
+        feed: "trips",
+        stage: "decode",
+        errorCode: mismatch ? "COUNT_MISMATCH" : "OK",
+        durationMs: Date.now() - decodeStart,
+        matchedRowCount: body.count,
+        extractedRowCount: report.rows.length,
+        exportReceived: true,
+        exportDecoded: true,
+        validationResult: mismatch ? "mismatch" : "ok",
+      });
     } catch (error) {
       if (error instanceof Error && error.message==="WRONG_COMPANY") throw error;
-      // The export is untrusted. Keep the last trip cache and accept independent feeds.
+      pushDiag(outcome, {
+        feed: "trips",
+        stage: "decode",
+        errorCode: mapSalikErrorCode(error),
+        durationMs: Date.now() - decodeStart,
+        matchedRowCount: body.count,
+        exportReceived: true,
+        exportDecoded: false,
+        validationResult: "rejected",
+      });
     }
+  } else if (body.count !== undefined || body.file) {
+    pushDiag(outcome, {
+      feed: "trips",
+      stage: "validate",
+      errorCode: "EXTRACTION_FAILED",
+      exportReceived: Boolean(body.file),
+      exportDecoded: false,
+      validationResult: "rejected",
+    });
   }
   if(body.violationsUnverified) fresh.feeds.violations={rows:[],checked,warning:"UNVERIFIED"};
   for(const name of ["pending","parking","violations"] as const) {
     const rows=body[name];
     if(!rows) continue;
     if(name==="violations" && body.violationsUnverified) continue;
-    try { validateRows(rows); } catch { continue; }
-    if(name==="parking" && rows.some(r=>r.due===undefined || (r.paid!==undefined && r.paid+r.due!==r.amount))) continue;
-    if(name==="pending" && rows.some(r=>r.due!==r.amount || !r.expires)) continue;
+    try { validateRows(rows); } catch {
+      pushDiag(outcome, { feed: name, stage: "validate", errorCode: "VALIDATION_REJECTED", validationResult: "rejected" });
+      continue;
+    }
+    if(name==="parking" && rows.some(r=>r.due===undefined || (r.paid!==undefined && r.paid+r.due!==r.amount))) {
+      pushDiag(outcome, { feed: "parking", stage: "validate", errorCode: "VALIDATION_REJECTED", validationResult: "rejected" });
+      continue;
+    }
+    if(name==="pending" && rows.some(r=>r.due!==r.amount || !r.expires)) {
+      pushDiag(outcome, { feed: "pending", stage: "validate", errorCode: "VALIDATION_REJECTED", validationResult: "rejected" });
+      continue;
+    }
     fresh.feeds[name]={rows,checked};
+    pushDiag(outcome, { feed: name, stage: "validate", errorCode: "OK", extractedRowCount: rows.length, validationResult: "ok" });
   }
-  return fresh;
+  const mergedDiag = sanitizeDiagnostics([...outcome.diagnostics]);
+  if (mergedDiag.length) {
+    fresh.meta = { ...(fresh.meta ?? {}), diagnostics: mergedDiag };
+  }
+  return outcome;
+}
+
+function feedAvailabilityFrom(snapshot: Snapshot, status: string) {
+  const out: Record<string, "available" | "missing" | "unverified" | "warning" | "failed"> = {};
+  for (const name of sources) {
+    const feed = snapshot.feeds[name];
+    if (!feed) {
+      out[name] = status.includes("FAILED") ? "failed" : "missing";
+      continue;
+    }
+    if (feed.warning === "UNVERIFIED") out[name] = "unverified";
+    else if (feed.warning === "COUNT_MISMATCH") out[name] = "warning";
+    else if (!feed.rows.length) out[name] = "missing";
+    else out[name] = "available";
+  }
+  return out;
 }
 
 export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result) {
@@ -175,9 +253,10 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
   if(g.account!==body.account || !await app.prisma.salikAccountRead.findFirst({
     where:{...scope,expiresAt:{gt:new Date()}},select:{accountId:true}
   })) throw AppError.forbidden();
-  let fresh:Snapshot;
-  try { fresh=await prepare(body,new Date()); }
-  catch { fresh={feeds:{}}; }
+  let prepared: PrepareOutcome;
+  try { prepared=await prepare(body,new Date()); }
+  catch { prepared={ snapshot:{feeds:{}}, diagnostics: [] }; }
+  const fresh = prepared.snapshot;
   const summary=await withTransaction(app.prisma,async tx=>{
     await acquireAdvisoryLock(tx,"salik.read","office");
     const now=new Date();
@@ -214,7 +293,7 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
         if (count) deadlineMessage=deadlineAlertParts(deadlineNotices);
       }
     }
-    return {status,counts,deadlineMessage};
+    return {status,counts,deadlineMessage,diagnostics: prepared.diagnostics};
   });
   const labels={pending:"رحلات غير مدفوعة",violations:"مخالفات",parking:"مواقف مستحقة"};
   const parts=(Object.keys(labels) as Array<keyof typeof labels>)
@@ -226,7 +305,7 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
     title:"سالك "+g.code,message:summary.deadlineMessage,
     inAppDedupeKey:"salik-deadline:"+body.id,
   });
-  return summary.status;
+  return { status: summary.status, diagnostics: sanitizeDiagnostics(summary.diagnostics) };
 }
 export async function list(app:FastifyInstance,req:FastifyRequest) {
   const companies=await app.prisma.operatingCompany.findMany({
@@ -237,10 +316,16 @@ export async function list(app:FastifyInstance,req:FastifyRequest) {
     include:{account:{select:{companyId:true}}}});
   return companies.filter(c=>permitted.includes(c.id)).map(c=>{
     const row=reads.find(r=>r.account.companyId===c.id);
-    return dashboard.parse({companyId:c.id,code:c.code,attempted:row?.updatedAt.toISOString()??null,
-      status:!row?"NEVER":
+    const status=!row?"NEVER":
         row.status==="READING" && row.expiresAt<=new Date()?"FAILED":
-        row.updatedAt.getTime()<Date.now()-3*3600000?"STALE":row.status,
-      snapshot:row?.snapshot??{feeds:{}}});
+        row.updatedAt.getTime()<Date.now()-3*3600000?"STALE":row.status;
+    const snapshot=(row?.snapshot??{feeds:{}}) as Snapshot;
+    const hasFeeds=Object.keys(snapshot.feeds??{}).length>0 || snapshot.balance!==undefined;
+    return dashboard.parse({companyId:c.id,code:c.code,
+      attempted:row?.updatedAt.toISOString()??null,
+      lastSuccessAt:hasFeeds && row && !String(row.status).startsWith("DRY_") ? row.updatedAt.toISOString() : null,
+      status,
+      snapshot,
+      feedAvailability:feedAvailabilityFrom(snapshot,status)});
   });
 }
