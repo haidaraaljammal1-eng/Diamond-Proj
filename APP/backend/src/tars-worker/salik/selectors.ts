@@ -63,6 +63,6 @@ export const SALIK_DOM = {
     showPaid: "#ShowPaid",
     submit: 'button[type="submit"]',
     results: "#accountViolations",
-    loader: "#accountViolations img.db-loader",
+    loader: "#accountViolations ~ img.db-loader, #accountViolations + img.db-loader",
   },
 } as const;

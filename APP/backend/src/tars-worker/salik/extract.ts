@@ -1,16 +1,18 @@
-import type { Page, Download } from "playwright";
+import type { Page, Download, Locator } from "playwright";
 import { SALIK_DOM as dom } from "./selectors";
 import {
   approved,
   correctAccount,
   money,
   normalize,
+  parseLabeledOutstandingTotal,
   parseTotalCount,
   pending,
   portal,
   login,
   tableRow,
 } from "./parse";
+import { ensureChecked, waitForParkingResults, waitForTripFilter } from "./controls";
 import type { RecordRow } from "../../modules/integrations/tars-portal/salik/read-model";
 
 const MAX_LOAD_MORE = 24;
@@ -59,6 +61,10 @@ async function readDownload(download: Download): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+function parkingTable(container: Locator): Locator {
+  return container.locator("table").first();
+}
+
 export async function extractTollTrips(
   page: Page,
   account: string,
@@ -67,13 +73,14 @@ export async function extractTollTrips(
   await page.goto(portal + dom.paths.tripsList, { waitUntil: "domcontentloaded", timeout: 18_000 });
   await readAccountIdentity(page, account);
   const form = page.locator(dom.trips.form);
-  await form.locator(rangeDays === 7 ? dom.trips.range7d : dom.trips.range30d).check();
+  await form.waitFor({ state: "visible" });
+  await ensureChecked(form.locator(rangeDays === 7 ? dom.trips.range7d : dom.trips.range30d));
   await form.locator(dom.trips.tripType).selectOption("1");
-  await form.locator(dom.trips.allVehicles).check();
+  await ensureChecked(form.locator(dom.trips.allVehicles));
   await form.locator(dom.trips.submit).click();
-  await page.locator(dom.trips.totalCount).waitFor({ state: "visible" });
-  await page.locator(dom.trips.container).locator(dom.trips.table).waitFor({ state: "visible" });
+  await waitForTripFilter(page, form);
   const count = parseTotalCount(await page.locator(dom.trips.totalCount).innerText());
+  await page.locator(dom.trips.container).locator(dom.trips.table).waitFor({ state: "visible" });
   const excel = page
     .locator(dom.trips.excelExport)
     .filter({ hasText: "Excel", visible: true });
@@ -95,11 +102,13 @@ export async function extractPendingTolls(page: Page, account: string): Promise<
   const container = page.locator(dom.pending.container);
   await container.waitFor({ state: "visible" });
 
+  let paginationCount = 0;
   for (let i = 0; i < MAX_LOAD_MORE; i++) {
     const more = page.locator(dom.pending.loadMore);
     if (!(await more.isVisible().catch(() => false))) break;
     const before = await container.locator("tr.open").count();
     await more.click();
+    paginationCount++;
     await container
       .locator("tr.open")
       .nth(before)
@@ -110,6 +119,7 @@ export async function extractPendingTolls(page: Page, account: string): Promise<
   }
 
   const table = container.locator(dom.pending.table);
+  if (!(await table.count())) throw Error("TABLE_MISSING");
   const openRows = table.locator("tbody tr.open:not(.international-plates)");
   const total = await openRows.count();
   if (total > MAX_PENDING) throw Error("INCOMPLETE");
@@ -125,14 +135,17 @@ export async function extractPendingTolls(page: Page, account: string): Promise<
 
   const totalNode = container.locator(dom.pending.totalOutstanding).first();
   if (await totalNode.count()) {
-    const expectedTotal = money(await totalNode.innerText());
+    const expectedTotal = parseLabeledOutstandingTotal(await totalNode.innerText());
     const sum = items.reduce((acc, r) => acc + (r.due ?? r.amount), 0);
-    if (sum !== expectedTotal) throw Error("OUTSTANDING_MISMATCH");
+    if (items.length && sum !== expectedTotal) throw Error("OUTSTANDING_MISMATCH");
   }
+  void paginationCount;
   return items;
 }
 
-async function expandParkingRow(row: ReturnType<Page["locator"]>) {
+async function expandParkingRowIfNeeded(row: Locator, drop: Locator) {
+  const detailText = normalize((await drop.innerText().catch(() => "")) || "");
+  if (detailText.includes("رقم العملية")) return;
   const toggle = row.locator("button.opena");
   if (await toggle.count()) await toggle.click();
 }
@@ -145,45 +158,55 @@ export async function extractParking(
   await page.goto(portal + dom.paths.tripsParking, { waitUntil: "domcontentloaded", timeout: 18_000 });
   await readAccountIdentity(page, account);
   const form = page.locator(dom.parking.form);
-  await form.locator(rangeDays === 7 ? dom.parking.range7d : dom.parking.range30d).check();
+  await form.waitFor({ state: "visible" });
+  const container = page.locator(dom.parking.container);
+  const fingerprint = await container.locator("tbody").first().innerText().catch(() => "");
+  await ensureChecked(form.locator(rangeDays === 7 ? dom.parking.range7d : dom.parking.range30d));
   await form.locator(dom.parking.tripType).selectOption("");
-  await form.locator(dom.parking.allVehicles).check();
+  await ensureChecked(form.locator(dom.parking.allVehicles));
   await form
     .getByRole("button", { name: "تصنيف", exact: true })
+    .or(form.locator('button[type="submit"]'))
+    .first()
     .click();
-  const container = page.locator(dom.parking.container);
-  await container.locator(dom.parking.table).waitFor({ state: "visible" });
+  const table = await waitForParkingResults(container, fingerprint);
 
+  let paginationCount = 0;
   for (let i = 0; i < MAX_LOAD_MORE; i++) {
     const more = page.locator(dom.parking.loadMore);
     if (!(await more.isVisible().catch(() => false))) break;
-    const before = await container.locator("tr.open").count();
+    const before = await table.locator("tbody tr.open").count();
     await more.click();
-    await container
-      .locator("tr.open")
+    paginationCount++;
+    await table
+      .locator("tbody tr.open")
       .nth(before)
       .waitFor({ state: "attached", timeout: 8_000 })
       .catch(() => {});
-    const after = await container.locator("tr.open").count();
+    const after = await table.locator("tbody tr.open").count();
     if (after <= before) break;
   }
 
-  const table = container.locator(dom.parking.table);
   const opens = table.locator("tbody tr.open");
   const total = await opens.count();
   if (total > MAX_PARKING) throw Error("CHECK_TABLE");
+  if (!total) {
+    const bodyText = normalize(await container.innerText());
+    if (/لا توجد|لا يوجد/.test(bodyText)) return [];
+    throw Error("TABLE_UNVERIFIED");
+  }
   const headers = await table.locator("thead th").allInnerTexts();
   const items: RecordRow[] = [];
 
   for (let i = 0; i < total; i++) {
     const row = opens.nth(i);
-    await expandParkingRow(row);
     const drop = row.locator("+ tr.trips-table-drop");
-  const date = normalize(await row.locator("th span").innerText().catch(() => ""));
+    await expandParkingRowIfNeeded(row, drop);
+    const date = normalize(await row.locator("th span").innerText().catch(() => ""));
     const duration = normalize(await row.locator("td").nth(0).innerText().catch(() => ""));
     const plate = normalize(await row.locator("span.number").innerText().catch(() => ""));
     const provider = normalize(await row.locator("td").nth(2).innerText().catch(() => ""));
-    const location = normalize(await row.locator("span.word-wrap").innerText().catch(() => ""));
+    const area = normalize(await row.locator("td").nth(3).innerText().catch(() => ""));
     const amountText = normalize(
       await row.locator(".amount-row .BoldText").innerText().catch(() => ""),
     );
@@ -191,14 +214,15 @@ export async function extractParking(
       await row.locator('[id="outstandingAmount"]').innerText().catch(() => ""),
     );
     const detail = (await drop.innerText().catch(() => "")) || "";
-    const values = [date, duration, plate, location, provider, amountText, outstanding];
+    const values = [date, duration, plate, provider, area, amountText, outstanding];
     items.push(tableRow(headers, values, detail, true));
   }
+  void paginationCount;
   return items;
 }
 
 export type ViolationsOutcome =
-  | { status: "unverified"; rows: RecordRow[] }
+  | { status: "unverified"; rows: RecordRow[]; reason?: string }
   | { status: "empty"; rows: RecordRow[] }
   | { status: "rows"; rows: RecordRow[] };
 
@@ -210,18 +234,25 @@ export async function extractViolations(page: Page, account: string): Promise<Vi
   await form.locator(dom.violations.submit).click();
   const results = page.locator(dom.violations.results);
   await results.waitFor({ state: "visible" });
-  await results.locator(dom.violations.loader).waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {});
+  const loader = page.locator(dom.violations.loader);
+  if (await loader.count()) {
+    await loader.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {
+      throw Error("LOADER_TIMEOUT");
+    });
+  }
 
   const table = results.locator("table:visible");
   if (!(await table.count())) {
-    return { status: "unverified", rows: [] };
+    const text = normalize(await results.innerText());
+    if (/لا توجد مخالفات|لا يوجد مخالفات/.test(text)) return { status: "empty", rows: [] };
+    return { status: "unverified", rows: [], reason: "UNVERIFIED_LAYOUT" };
   }
   const bodyRows = table.locator("tbody tr").filter({ has: table.locator("td:nth-child(3)") });
   const total = await bodyRows.count();
   if (!total) {
     const text = normalize(await results.innerText());
     if (/لا توجد مخالفات|لا يوجد مخالفات/.test(text)) return { status: "empty", rows: [] };
-    return { status: "unverified", rows: [] };
+    return { status: "unverified", rows: [], reason: "UNVERIFIED_LAYOUT" };
   }
   if (
     await results

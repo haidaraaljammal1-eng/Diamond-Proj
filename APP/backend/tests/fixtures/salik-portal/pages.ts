@@ -20,7 +20,7 @@ export function pendingHtml(account: string) {
   return `<!DOCTYPE html><html lang="ar"><body dir="rtl">
 ${topBar(account)}
 <div id="pendingtrips-container">
-  <div class="total-amount">12.60 درهم</div>
+  <div class="total-amount">إجمالي المبلغ المستحق: 12.60</div>
   <table class="trips-table-static"><tbody>
   ${card("111", "6.30")}
   ${card("222", "6.30")}
@@ -60,7 +60,7 @@ ${topBar(account)}
   <input type="radio" id="ParkingRange_7days" checked>
   <select id="ParkingTripeType"><option value="">الكل</option><option value="121001">مدفوع</option></select>
   <input type="checkbox" id="ParkingByAll" checked>
-  <button type="button">تصنيف</button>
+  <button type="submit">تصنيف</button>
 </form>
 <div id="Parkingtrips-container">
 <table id="parkingTripsTable"><thead><tr>

@@ -11,6 +11,8 @@ import {
 } from "./extract";
 import { SALIK_DOM as dom } from "./selectors";
 import type { RecordRow } from "../../modules/integrations/tars-portal/salik/read-model";
+import type { SalikFeedDiagnostic } from "../../modules/integrations/tars-portal/salik/diagnostics";
+import { mapSalikErrorCode } from "../../modules/integrations/tars-portal/salik/diagnostics";
 
 export type ReadPermit = {
   id: string;
@@ -29,6 +31,7 @@ export type Observation = {
   parking?: RecordRow[];
   violations?: RecordRow[];
   violationsUnverified?: true;
+  diagnostics?: SalikFeedDiagnostic[];
 };
 
 const contexts = new Map<number, { account: string; ctx: BrowserContext }>();
@@ -122,50 +125,150 @@ async function authenticate(page: Page, p: ReadPermit) {
   throw Error("AUTH_FAILED");
 }
 
+function diag(
+  partial: Omit<SalikFeedDiagnostic, "errorCode"> & { errorCode?: string },
+  err?: unknown,
+): SalikFeedDiagnostic {
+  return {
+    feed: partial.feed,
+    stage: partial.stage,
+    errorCode: partial.errorCode ?? mapSalikErrorCode(err),
+    ...(partial.durationMs !== undefined ? { durationMs: partial.durationMs } : {}),
+    ...(partial.matchedRowCount !== undefined ? { matchedRowCount: partial.matchedRowCount } : {}),
+    ...(partial.extractedRowCount !== undefined ? { extractedRowCount: partial.extractedRowCount } : {}),
+    ...(partial.paginationCount !== undefined ? { paginationCount: partial.paginationCount } : {}),
+    ...(partial.exportReceived !== undefined ? { exportReceived: partial.exportReceived } : {}),
+    ...(partial.exportDecoded !== undefined ? { exportDecoded: partial.exportDecoded } : {}),
+    ...(partial.validationResult !== undefined ? { validationResult: partial.validationResult } : {}),
+  };
+}
+
 export async function readSalik(p: ReadPermit, signal: AbortSignal): Promise<Observation> {
   const ctx = await isolated(p);
   const page = await ctx.newPage();
   const stop = () => void ctx.close().catch(() => {});
   const timer = setTimeout(stop, 165_000);
   signal.addEventListener("abort", stop, { once: true });
+  const diagnostics: SalikFeedDiagnostic[] = [];
   try {
     if (signal.aborted) throw Error("ABORTED");
     await authenticate(page, p);
-    const result: Observation = { tripRangeDays: p.tripRangeDays };
-    result.balance = await readBalanceFils(page);
+    const result: Observation = { tripRangeDays: p.tripRangeDays, diagnostics };
     const range = p.tripRangeDays;
 
-    for (const job of [
+    const balanceStart = Date.now();
+    try {
+      result.balance = await readBalanceFils(page);
+      diagnostics.push(
+        diag({
+          feed: "balance",
+          stage: "extract",
+          errorCode: "OK",
+          durationMs: Date.now() - balanceStart,
+        }),
+      );
+    } catch (err) {
+      diagnostics.push(
+        diag({ feed: "balance", stage: "extract", durationMs: Date.now() - balanceStart }, err),
+      );
+    }
+
+    const jobs = [
       { key: "trips" as const, run: () => extractTollTrips(page, p.account, range) },
       { key: "pending" as const, run: () => extractPendingTolls(page, p.account) },
       { key: "parking" as const, run: () => extractParking(page, p.account, range) },
       { key: "violations" as const, run: () => extractViolations(page, p.account) },
-    ]) {
+    ];
+
+    for (const job of jobs) {
       if (signal.aborted || page.isClosed()) throw Error("ABORTED");
+      const started = Date.now();
       try {
         const payload = await job.run();
         if (job.key === "trips") {
           const trips = payload as { count: number; file: string };
           result.count = trips.count;
           result.file = trips.file;
+          diagnostics.push(
+            diag({
+              feed: "trips",
+              stage: "extract",
+              errorCode: "OK",
+              durationMs: Date.now() - started,
+              matchedRowCount: trips.count,
+              exportReceived: true,
+            }),
+          );
         } else if (job.key === "violations") {
           const v = payload as Awaited<ReturnType<typeof extractViolations>>;
-          if (v.status === "unverified") result.violationsUnverified = true;
-          else result.violations = v.rows;
+          if (v.status === "unverified") {
+            result.violationsUnverified = true;
+            diagnostics.push(
+              diag({
+                feed: "violations",
+                stage: "extract",
+                errorCode: v.reason ?? "UNVERIFIED_LAYOUT",
+                durationMs: Date.now() - started,
+                extractedRowCount: 0,
+                validationResult: "skipped",
+              }),
+            );
+          } else if (v.status === "empty") {
+            result.violations = [];
+            diagnostics.push(
+              diag({
+                feed: "violations",
+                stage: "extract",
+                errorCode: "EMPTY_VERIFIED",
+                durationMs: Date.now() - started,
+                extractedRowCount: 0,
+                validationResult: "ok",
+              }),
+            );
+          } else {
+            result.violations = v.rows;
+            diagnostics.push(
+              diag({
+                feed: "violations",
+                stage: "extract",
+                errorCode: "OK",
+                durationMs: Date.now() - started,
+                extractedRowCount: v.rows.length,
+                validationResult: "ok",
+              }),
+            );
+          }
         } else {
-          result[job.key] = payload as RecordRow[];
+          const rows = payload as RecordRow[];
+          result[job.key] = rows;
+          diagnostics.push(
+            diag({
+              feed: job.key,
+              stage: "extract",
+              errorCode: "OK",
+              durationMs: Date.now() - started,
+              extractedRowCount: rows.length,
+              validationResult: "ok",
+            }),
+          );
         }
         await readAccountIdentity(page, p.account);
-      } catch {
+      } catch (err) {
+        diagnostics.push(
+          diag({ feed: job.key, stage: "extract", durationMs: Date.now() - started }, err),
+        );
         await readAccountIdentity(page, p.account).catch(() => {
           throw Error("BATCH_INVALIDATED");
         });
         if (job.key === "trips") {
           delete result.file;
           delete result.count;
-        } else if (job.key === "violations") delete result.violationsUnverified;
-        else delete result[job.key];
-        if (job.key === "violations") result.violationsUnverified = true;
+        } else if (job.key === "violations") {
+          delete result.violations;
+          result.violationsUnverified = true;
+        } else {
+          delete result[job.key];
+        }
       }
     }
     return result;

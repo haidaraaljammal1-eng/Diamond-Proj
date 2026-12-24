@@ -18,6 +18,32 @@ export function money(text:string) {
   if(!Number.isSafeInteger(result)) throw Error("BAD_MONEY");
   return result;
 }
+
+const OUTSTANDING_LABELS = [
+  /إجمالي المبلغ المستحق\s*[:：]?\s*([\d٠-٩.,٫٬]+)/,
+  /المبلغ المستحق(?:\s*\(درهم\))?\s*[:：]?\s*([\d٠-٩.,٫٬]+)/,
+  /إجمالي\s*[:：]?\s*([\d٠-٩.,٫٬]+)/,
+] as const;
+
+/** Parse portal totals that wrap the amount in Arabic labels (strict fils). */
+export function parseLabeledOutstandingTotal(text: string): number {
+  const s = normalize(text);
+  for (const re of OUTSTANDING_LABELS) {
+    const match = s.match(re);
+    if (match?.[1]) {
+      try {
+        return money(match[1]);
+      } catch {
+        throw Error("BAD_MONEY");
+      }
+    }
+  }
+  try {
+    return money(s);
+  } catch {
+    throw Error("LABELED_TOTAL_UNPARSED");
+  }
+}
 export function correctAccount(text:string, expected:string) {
   const ids = [...normalize(text).matchAll(/رقم الحساب\s*[:：]?\s*(\d+)/g)].map(m=>m[1]);
   return ids.length > 0 && ids.every(id=>id===expected);
