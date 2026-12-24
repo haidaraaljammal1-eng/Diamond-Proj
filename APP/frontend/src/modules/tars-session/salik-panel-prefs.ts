@@ -10,10 +10,13 @@ import {
 
 const KEY = "diamond.salik.presentation.v1";
 
+export type SalikDensity = "compact" | "comfortable";
+
 export type SalikPresentationPrefs = {
   pageSize: PageSize;
   sortKey: SortKey;
   sortDir: SortDir;
+  density: SalikDensity;
   columns: Record<FeedName, ColumnKey[]>;
 };
 
@@ -21,6 +24,7 @@ export const DEFAULT_PREFS: SalikPresentationPrefs = {
   pageSize: 10,
   sortKey: "when",
   sortDir: "desc",
+  density: "compact",
   columns: { ...DEFAULT_COLUMNS },
 };
 
@@ -42,6 +46,7 @@ export function readSalikPrefs(): SalikPresentationPrefs {
       pageSize: isPageSize(Number(parsed.pageSize)) ? (Number(parsed.pageSize) as PageSize) : 10,
       sortKey: parsed.sortKey ?? DEFAULT_PREFS.sortKey,
       sortDir: parsed.sortDir === "asc" ? "asc" : "desc",
+      density: parsed.density === "comfortable" ? "comfortable" : "compact",
       columns: {
         pending: sanitizeColumns("pending", parsed.columns?.pending),
         parking: sanitizeColumns("parking", parsed.columns?.parking),

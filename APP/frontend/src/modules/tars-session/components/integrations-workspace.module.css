@@ -1,0 +1,176 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.workspaceTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 280px);
+  padding: 3px;
+  border: 1px solid var(--diamond-hair);
+  border-radius: 9px;
+  background: rgba(201, 161, 92, 0.08);
+}
+
+.workspaceTab {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--diamond-gold-hi);
+  font-family: var(--diamond-font-body);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.workspaceTab:hover {
+  background: rgba(201, 161, 92, 0.14);
+}
+
+.workspaceTab:focus-visible {
+  outline: 2px solid var(--diamond-gold-lo);
+  outline-offset: 1px;
+}
+
+.workspaceTabActive {
+  background: var(--diamond-onyx);
+  box-shadow: var(--diamond-shadow-near);
+}
+
+.companyTabs {
+  display: flex;
+  flex-wrap: wrap;
+  width: min(100%, 280px);
+  padding: 3px;
+  border: 1px solid var(--diamond-hair);
+  border-radius: 9px;
+  background: rgba(201, 161, 92, 0.08);
+}
+
+.companyTab {
+  flex: 1 1 72px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--diamond-gold-hi);
+  font-family: var(--diamond-font-body);
+  cursor: pointer;
+}
+
+.companyTab:hover {
+  background: rgba(201, 161, 92, 0.14);
+}
+
+.companyTab:focus-visible {
+  outline: 2px solid var(--diamond-gold-lo);
+  outline-offset: 1px;
+}
+
+.companyTabActive {
+  background: var(--diamond-onyx);
+  box-shadow: var(--diamond-shadow-near);
+}
+
+.companyCode {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.alerts {
+  display: grid;
+  gap: 10px;
+}
+
+.tarsCard {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.statusGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+@media (min-width: 1024px) {
+  .statusGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.statusItem {
+  min-width: 0;
+}
+
+.statusLabel {
+  margin: 0;
+  font-size: 11px;
+  color: var(--diamond-muted);
+}
+
+.statusValue {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--diamond-champagne);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--diamond-muted);
+}
+
+.settingsStack {
+  display: grid;
+  gap: 14px;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--diamond-muted);
+}
+
+@media (max-width: 720px) {
+  .workspaceTabs,
+  .companyTabs {
+    width: 100%;
+  }
+
+  .statusGrid {
+    grid-template-columns: 1fr;
+  }
+}

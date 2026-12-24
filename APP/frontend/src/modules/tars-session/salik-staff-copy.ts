@@ -1,0 +1,74 @@
+import type { FeedName, SalikFeedAvailability, SalikFeedDiagnostic, SalikSummary } from "./api/salik.api";
+
+const FEEDS: FeedName[] = ["pending", "parking", "trips", "violations"];
+
+export function feedAvailabilityOf(
+  summary: SalikSummary,
+  feed: FeedName,
+): SalikFeedAvailability {
+  const listed = summary.feedAvailability?.[feed];
+  if (listed) return listed;
+  const snapshot = summary.snapshot.feeds[feed];
+  if (!snapshot) return summary.status.includes("FAILED") ? "failed" : "missing";
+  if (snapshot.warning === "UNVERIFIED") return "unverified";
+  if (snapshot.warning === "COUNT_MISMATCH") return "warning";
+  return "available";
+}
+
+/** Staff-facing partial copy built only from snapshot evidence. */
+export function partialSyncEvidence(summary: SalikSummary): {
+  balanceUpdated: boolean;
+  missingFeeds: FeedName[];
+  unverifiedFeeds: FeedName[];
+  warningFeeds: FeedName[];
+} {
+  const missingFeeds: FeedName[] = [];
+  const unverifiedFeeds: FeedName[] = [];
+  const warningFeeds: FeedName[] = [];
+  for (const feed of FEEDS) {
+    const state = feedAvailabilityOf(summary, feed);
+    if (state === "missing" || state === "failed") missingFeeds.push(feed);
+    else if (state === "unverified") unverifiedFeeds.push(feed);
+    else if (state === "warning") warningFeeds.push(feed);
+  }
+  return {
+    balanceUpdated: summary.snapshot.balance !== undefined,
+    missingFeeds,
+    unverifiedFeeds,
+    warningFeeds,
+  };
+}
+
+const STAFF_CODES = new Set([
+  "OK",
+  "BAD_MONEY",
+  "LABELED_TOTAL_UNPARSED",
+  "OUTSTANDING_MISMATCH",
+  "EXPORT_INVALID",
+  "EXPORT_SIZE",
+  "UNEXPECTED_DOWNLOAD",
+  "INCORRECT_RANGE",
+  "COUNT_MISMATCH",
+  "UNVERIFIED_LAYOUT",
+  "EMPTY_VERIFIED",
+  "TABLE_MISSING",
+  "TABLE_UNVERIFIED",
+  "FILTER_STALE",
+  "LOADER_TIMEOUT",
+  "VALIDATION_REJECTED",
+  "EXTRACTION_FAILED",
+  "AUTH_FAILED",
+  "ACCOUNT_MISMATCH",
+  "STAFF_NEEDED",
+]);
+
+export function diagnosticStaffKey(row: SalikFeedDiagnostic): string {
+  if (STAFF_CODES.has(row.errorCode)) return `diag.${row.errorCode}`;
+  return "diag.EXTRACTION_FAILED";
+}
+
+export function visibleDiagnostics(summary: SalikSummary): SalikFeedDiagnostic[] {
+  return (summary.snapshot.meta?.diagnostics ?? []).filter(
+    (row) => row.errorCode && row.errorCode !== "OK",
+  );
+}

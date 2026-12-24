@@ -14,6 +14,41 @@
   gap: 10px;
 }
 
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bannerText {
+  margin: 0 0 4px;
+}
+
+.diagnostics {
+  font-size: 13px;
+  color: var(--diamond-muted);
+}
+
+.diagnostics summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--diamond-gold-hi);
+}
+
+.diagnostics ul {
+  margin: 8px 0 0;
+  padding-inline-start: 18px;
+}
+
+.feedFresh {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--diamond-dim);
+}
+
 .titleBlock {
   min-width: 0;
 }
@@ -83,6 +118,7 @@
   gap: 10px 16px;
   padding: 10px 0 2px;
   border-block: 1px solid var(--diamond-hair);
+  max-width: 1120px;
 }
 
 .metricLabel {
@@ -106,6 +142,9 @@
 }
 
 .metricNote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   margin: 1px 0 0;
   font-size: 11px;
   color: var(--diamond-dim);
@@ -145,9 +184,10 @@
 
 .feedTab {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
   min-height: 40px;
   padding: 8px 10px;
@@ -361,6 +401,15 @@
 .deadlineSoon {
   font-weight: 650;
   color: var(--diamond-danger);
+}
+
+.comfortable .table th,
+.comfortable .table td {
+  padding: 12px 12px;
+}
+
+.comfortable .txn {
+  padding: 14px 14px;
 }
 
 .cards {

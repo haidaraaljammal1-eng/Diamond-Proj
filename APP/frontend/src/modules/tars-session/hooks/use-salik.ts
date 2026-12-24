@@ -9,10 +9,14 @@ function sessionStore() {
     failed: boolean;
     loading: boolean;
     load: () => Promise<void>;
+    refresh: () => Promise<void>;
   }>((set, get) => ({
     rows: [],
     failed: false,
     loading: true,
+    async refresh() {
+      await get().load();
+    },
     async load() {
       const hadRows = get().rows.length > 0;
       if (!hadRows) set({ loading: true });

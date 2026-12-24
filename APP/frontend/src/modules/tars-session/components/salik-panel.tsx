@@ -12,6 +12,13 @@ import type { DateRangePickerLabels } from "@/shared/components/ui/date-range-pi
 import { DataSearch } from "@/shared/components/data-search";
 import { useSalik } from "../hooks/use-salik";
 import type { FeedName, SalikRecord } from "../api/salik.api";
+import type { TarsSessionRow } from "../types/tars-session.types";
+import {
+  diagnosticStaffKey,
+  feedAvailabilityOf,
+  partialSyncEvidence,
+  visibleDiagnostics,
+} from "../salik-staff-copy";
 import {
   COLUMN_KEYS,
   PAGE_SIZES,
@@ -136,11 +143,24 @@ function cellValue(
   }
 }
 
-export function SalikPanel() {
+export function SalikPanel({
+  companyId,
+  hideCompanyTabs = false,
+  account,
+  onOpenSettings,
+  salikState,
+}: {
+  companyId?: number;
+  hideCompanyTabs?: boolean;
+  account?: TarsSessionRow;
+  onOpenSettings?: () => void;
+  salikState?: ReturnType<typeof useSalik>;
+} = {}) {
   const t = useTranslations("SalikMonitor");
   const tDateRange = useTranslations("DateRangePicker");
   const locale = useLocale();
-  const { rows, failed, loading } = useSalik();
+  const fallback = useSalik();
+  const { rows, failed, loading, refresh } = salikState ?? fallback;
   const [company, choose] = useState<number>();
   const [source, open] = useState<FeedName>("pending");
   const [page, changePage] = useState(0);
@@ -153,7 +173,8 @@ export function SalikPanel() {
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [expanded, setExpanded] = useState<string>();
   const columnsRef = useRef<HTMLDivElement>(null);
-  const current = rows.find((row) => row.companyId === company) ?? rows[0];
+  const selectedId = companyId ?? company;
+  const current = rows.find((row) => row.companyId === selectedId) ?? (companyId ? undefined : rows[0]);
 
   useEffect(() => {
     setPrefs(readSalikPrefs());
@@ -274,7 +295,10 @@ export function SalikPanel() {
   if (!current) {
     return (
       <Card className={styles.panel} data-testid="salik-panel">
-        <EmptyState title={t("neverTitle")} description={t("neverBody")} />
+        <EmptyState
+          title={companyId ? t("companyUnavailableTitle") : t("neverTitle")}
+          description={companyId ? t("companyUnavailableBody") : t("neverBody")}
+        />
       </Card>
     );
   }
@@ -288,7 +312,8 @@ export function SalikPanel() {
     .filter((value): value is string => Boolean(value));
   const lastSuccess = current.lastSuccessAt ?? balanceAt ?? feedTimes.sort().at(-1);
   const lastAttempt = current.attempted ?? null;
-  const availability = current.feedAvailability;
+  const evidence = partialSyncEvidence(current);
+  const diagnostics = visibleDiagnostics(current);
   const pendingFeed = data.pending;
   const pendingVerified = feedIsVerified(pendingFeed);
   const accountOutstanding = pendingVerified ? sumOutstanding(pendingFeed?.rows ?? []) : undefined;
@@ -307,36 +332,56 @@ export function SalikPanel() {
   const plates = uniquePlates(feed?.rows ?? []);
 
   return (
-    <Card className={styles.panel} data-testid="salik-panel">
+    <Card
+      className={`${styles.panel} ${prefs.density === "comfortable" ? styles.comfortable : ""}`}
+      data-testid="salik-panel"
+    >
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <p className={styles.kicker}>{t("kicker")}</p>
           <h2 className={styles.title}>{t("title")}</h2>
         </div>
-        <div className={styles.companyTabs} role="tablist" aria-label={t("companyTabs")}>
-          {rows.map((item) => (
-            <button
-              key={item.companyId}
-              type="button"
-              role="tab"
-              aria-selected={item.companyId === current.companyId}
-              data-testid={`salik-company-${item.code}`}
-              className={`${styles.companyTab} ${
-                item.companyId === current.companyId ? styles.companyTabActive : ""
-              }`}
-              onClick={() => {
-                choose(item.companyId);
-                setSearch("");
-                setPay("all");
-                setVehicle("");
-                setFrom("");
-                setTo("");
-                resetBrowse();
-              }}
-            >
-              <span className={styles.companyCode}>{item.code}</span>
-            </button>
-          ))}
+        <div className={styles.headerActions}>
+          {hideCompanyTabs ? null : (
+            <div className={styles.companyTabs} role="tablist" aria-label={t("companyTabs")}>
+              {rows.map((item) => (
+                <button
+                  key={item.companyId}
+                  type="button"
+                  role="tab"
+                  aria-selected={item.companyId === current.companyId}
+                  data-testid={`salik-company-${item.code}`}
+                  className={`${styles.companyTab} ${
+                    item.companyId === current.companyId ? styles.companyTabActive : ""
+                  }`}
+                  onClick={() => {
+                    choose(item.companyId);
+                    setSearch("");
+                    setPay("all");
+                    setVehicle("");
+                    setFrom("");
+                    setTo("");
+                    resetBrowse();
+                  }}
+                >
+                  <span className={styles.companyCode}>{item.code}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="salik-refresh-cache"
+            onClick={() => void refresh()}
+          >
+            {t("refreshCached")}
+          </Button>
+          {onOpenSettings && !hideCompanyTabs ? (
+            <Button variant="secondary" size="sm" data-testid="salik-open-settings" onClick={onOpenSettings}>
+              {t("accountSettings")}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -350,6 +395,12 @@ export function SalikPanel() {
         <div>
           <p className={styles.metricLabel}>{t("balance")}</p>
           <p className={styles.metricValue}>{balance === undefined ? "—" : format.format(balance / 100)}</p>
+          {account ? (
+            <p className={styles.metricNote}>
+              {account.enabled ? t("accountEnabled") : t("accountDisabled")}
+              {account.dryRun ? ` · ${t("dryRunOn")}` : ""}
+            </p>
+          ) : null}
         </div>
         <div>
           <p className={styles.metricLabel}>{t("lastSync")}</p>
@@ -359,7 +410,8 @@ export function SalikPanel() {
           </p>
           {lastAttempt ? (
             <p className={styles.metricNote} data-testid="salik-last-attempt">
-              {t("lastAttempt")}: {formatIso(lastAttempt, syncClock)}
+              <span>{t("lastAttempt")}</span>
+              <bdi>{formatIso(lastAttempt, syncClock)}</bdi>
             </p>
           ) : null}
         </div>
@@ -378,20 +430,32 @@ export function SalikPanel() {
       </div>
 
       {status === "PARTIAL" || status === "DRY_PARTIAL" ? (
-        <p className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-partial" role="status">
-          {t("partialKeep")}
-          {availability ? (
-            <span className={styles.metricNote}>
-              {" "}
-              {feeds
-                .map((name) =>
-                  availability[name] ? `${t(name)}: ${t(`feedState.${availability[name]}`)}` : null,
-                )
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          ) : null}
-        </p>
+        <div className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-partial" role="status">
+          <p className={styles.bannerText}>
+            {evidence.balanceUpdated && evidence.missingFeeds.length
+              ? t("partialBalanceOnly")
+              : t("partialKeep")}
+          </p>
+          <p className={styles.metricNote}>
+            {feeds
+              .map((name) => `${t(name)}: ${t(`feedState.${feedAvailabilityOf(current, name)}`)}`)
+              .join(" · ")}
+          </p>
+        </div>
+      ) : null}
+
+      {diagnostics.length ? (
+        <details className={styles.diagnostics} data-testid="salik-diagnostics">
+          <summary>{t("syncDetails")}</summary>
+          <ul>
+            {diagnostics.map((row, index) => (
+              <li key={`${row.feed}-${row.stage}-${index}`}>
+                {t(row.feed as FeedName)} · {t(diagnosticStaffKey(row))}
+                <span className={styles.metricNote}> ({row.errorCode})</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
 
       {status === "STALE" || status === "FAILED" || status === "DRY_FAILED" ? (
@@ -423,7 +487,12 @@ export function SalikPanel() {
             }}
           >
             <span className={styles.feedLabel}>{t(name)}</span>
-            <span className={styles.feedCount}>{feedCountLabel(data[name])}</span>
+            <span className={styles.feedCount} data-testid={`salik-feed-count-${name}`}>
+              {feedCountLabel(data[name])}
+            </span>
+            <span className={styles.feedFresh}>
+              {data[name]?.checked ? tableDate(data[name]!.checked) : t(`feedState.${feedAvailabilityOf(current, name)}`)}
+            </span>
           </button>
         ))}
       </div>
@@ -524,6 +593,21 @@ export function SalikPanel() {
                         { value: "plate:asc", label: t("sortPlate") },
                       ]}
                     />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="salik-reset-filters"
+                      onClick={() => {
+                        setSearch("");
+                        setPay("all");
+                        setVehicle("");
+                        setFrom("");
+                        setTo("");
+                        resetBrowse();
+                      }}
+                    >
+                      {t("resetFilters")}
+                    </Button>
                     <DateRangePicker
                       value={{ from, to }}
                       locale={locale}
@@ -542,6 +626,25 @@ export function SalikPanel() {
                   </div>
                 </details>
                 <div className={styles.toolbarMeta}>
+                  <label className={styles.pageSize}>
+                    <span>{t("density")}</span>
+                    <Select
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t("density")}
+                      value={prefs.density}
+                      onChange={(value) => {
+                        persist({
+                          ...prefs,
+                          density: value === "comfortable" ? "comfortable" : "compact",
+                        });
+                      }}
+                      options={[
+                        { value: "compact", label: t("densityCompact") },
+                        { value: "comfortable", label: t("densityComfortable") },
+                      ]}
+                    />
+                  </label>
                   <label className={styles.pageSize}>
                     <span>{t("rowsPerPage")}</span>
                     <input

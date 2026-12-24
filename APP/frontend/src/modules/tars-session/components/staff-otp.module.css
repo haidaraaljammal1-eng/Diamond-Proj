@@ -22,13 +22,14 @@
 .panel input {
   width: 100%;
   box-sizing: border-box;
-  background: transparent;
+  background: #fffdf8;
   text-align: center;
   padding: 0.8rem;
   font-size: 1rem;
   border: 1px solid #bba175;
   border-radius: 0.75rem;
   letter-spacing: 0.3em;
+  min-height: 44px;
 }
 .panel input:focus {
   outline: 2px solid #946d36;

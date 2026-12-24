@@ -71,6 +71,13 @@ export const salikPanelFixture: SalikSummary[] = [
     code: "ELITE",
     status: "OK",
     attempted: "2026-12-19T10:00:00.000Z",
+    lastSuccessAt: "2026-12-19T10:00:00.000Z",
+    feedAvailability: {
+      pending: "available",
+      parking: "available",
+      trips: "available",
+      violations: "unverified",
+    },
     snapshot: {
       balance: 6300,
       balanceAt: "2026-12-19T10:00:00.000Z",
@@ -96,6 +103,7 @@ export const salikPanelFixture: SalikSummary[] = [
     code: "UNIQUE",
     status: "STALE",
     attempted: "2026-12-19T11:00:00.000Z",
+    lastSuccessAt: "2026-12-19T08:00:00.000Z",
     snapshot: {
       balance: 12_000,
       balanceAt: "2026-12-19T11:00:00.000Z",

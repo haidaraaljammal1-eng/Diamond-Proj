@@ -45,5 +45,6 @@ next-env.d.ts
 
 # playwright
 /e2e/.auth
+/e2e/.phase10-gallery-out/
 /test-results/
 /playwright-report/
