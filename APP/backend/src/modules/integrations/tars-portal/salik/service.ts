@@ -30,6 +30,7 @@ import {
   type Source,
 } from "./read-model";
 import { mapSalikErrorCode, salikFeedDiagnostic, sanitizeDiagnostics } from "./diagnostics";
+import { feedAvailabilityFrom, lastSuccessAtFromSnapshot } from "./staff-projection";
 
 const short=z.string().trim().min(1).max(180);
 const money=z.number().int().nonnegative().max(10000000000);
@@ -233,22 +234,6 @@ async function prepare(body:Result,now:Date): Promise<PrepareOutcome> {
   return outcome;
 }
 
-function feedAvailabilityFrom(snapshot: Snapshot, status: string) {
-  const out: Record<string, "available" | "missing" | "unverified" | "warning" | "failed"> = {};
-  for (const name of sources) {
-    const feed = snapshot.feeds[name];
-    if (!feed) {
-      out[name] = status.includes("FAILED") ? "failed" : "missing";
-      continue;
-    }
-    if (feed.warning === "UNVERIFIED") out[name] = "unverified";
-    else if (feed.warning === "COUNT_MISMATCH") out[name] = "warning";
-    else if (!feed.rows.length) out[name] = "missing";
-    else out[name] = "available";
-  }
-  return out;
-}
-
 export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result) {
   const g=bound(req,body.workerId);
   const scope={runId:body.id,grantKey:g.key,worker:g.worker,status:"READING",
@@ -275,6 +260,9 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
     const released=await tx.tarsPortalAccount.updateMany({where:{id:current.accountId,enabled:true,
       leaseOwner:g.worker,leaseExpiresAt:{gt:now},dryRun:dry},data:{leaseOwner:null,leaseExpiresAt:null}});
     if(!released.count) throw AppError.forbidden();
+    if (!dry && !failed) {
+      merged.meta = { ...(merged.meta ?? {}), lastSuccessAt: now.toISOString() };
+    }
     await tx.salikAccountRead.update({where:{accountId:current.accountId},
       data:{status,...(dry||failed?{}:{snapshot:merged as unknown as Prisma.InputJsonValue})}});
     const counts:Partial<Record<Source,number>>={};
@@ -323,10 +311,9 @@ export async function list(app:FastifyInstance,req:FastifyRequest) {
         row.status==="READING" && row.expiresAt<=new Date()?"FAILED":
         row.updatedAt.getTime()<Date.now()-3*3600000?"STALE":row.status;
     const snapshot=(row?.snapshot??{feeds:{}}) as Snapshot;
-    const hasFeeds=Object.keys(snapshot.feeds??{}).length>0 || snapshot.balance!==undefined;
     return dashboard.parse({companyId:c.id,code:c.code,
       attempted:row?.updatedAt.toISOString()??null,
-      lastSuccessAt:hasFeeds && row && !String(row.status).startsWith("DRY_") ? row.updatedAt.toISOString() : null,
+      lastSuccessAt:row ? lastSuccessAtFromSnapshot(snapshot) : null,
       status,
       snapshot,
       feedAvailability:feedAvailabilityFrom(snapshot,status)});

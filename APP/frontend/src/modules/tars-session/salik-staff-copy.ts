@@ -75,19 +75,14 @@ export function visibleDiagnostics(summary: SalikSummary): SalikFeedDiagnostic[]
 
 /** Staff-facing sync badge — never upgrades partial evidence to full OK. */
 export function staffSyncStatus(summary: SalikSummary): SalikSummary["status"] {
+  if (summary.status === "READING") return "READING";
+  if (summary.status.startsWith("DRY_")) return summary.status;
   const evidence = partialSyncEvidence(summary);
   const incomplete =
     evidence.missingFeeds.length > 0 ||
     evidence.unverifiedFeeds.length > 0 ||
     evidence.warningFeeds.length > 0;
-  if (
-    incomplete &&
-    (summary.status === "OK" ||
-      summary.status === "DRY_OK" ||
-      summary.status === "READING")
-  ) {
-    return summary.status.startsWith("DRY") ? "DRY_PARTIAL" : "PARTIAL";
-  }
+  if (incomplete && summary.status === "OK") return "PARTIAL";
   return summary.status;
 }
 

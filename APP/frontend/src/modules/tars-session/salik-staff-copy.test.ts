@@ -68,6 +68,43 @@ test("staffSyncStatus downgrades OK when feed evidence is incomplete", () => {
   assert.equal(staffSyncStatus(okPartial), "PARTIAL");
 });
 
+test("staffSyncStatus preserves READING during in-flight reads", () => {
+  const reading: SalikSummary = {
+    companyId: 1,
+    code: "ELITE",
+    status: "READING",
+    feedAvailability: {
+      pending: "missing",
+      parking: "missing",
+      trips: "missing",
+      violations: "missing",
+    },
+    snapshot: { balance: 100, feeds: {} },
+  };
+  assert.equal(staffSyncStatus(reading), "READING");
+});
+
+test("staffSyncStatus does not downgrade DRY_OK using a stale persisted snapshot", () => {
+  const dry: SalikSummary = {
+    companyId: 1,
+    code: "ELITE",
+    status: "DRY_OK",
+    feedAvailability: {
+      pending: "missing",
+      parking: "missing",
+      trips: "missing",
+      violations: "unverified",
+    },
+    snapshot: {
+      balance: 100,
+      feeds: {
+        violations: { checked: "2026-12-19T10:00:00.000Z", warning: "UNVERIFIED", rows: [] },
+      },
+    },
+  };
+  assert.equal(staffSyncStatus(dry), "DRY_OK");
+});
+
 test("unknown diagnostic codes stay generic for staff", () => {
   assert.equal(
     diagnosticStaffKey({ feed: "pending", stage: "extract", errorCode: "BAD_MONEY" }),

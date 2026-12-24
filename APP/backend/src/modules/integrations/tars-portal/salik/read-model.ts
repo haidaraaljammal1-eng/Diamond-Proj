@@ -28,6 +28,8 @@ export type Snapshot = {
       exportDecoded?: boolean;
       validationResult?: string;
     }>;
+    /** ISO time when a non-dry, non-failed read last persisted snapshot (optional for legacy rows). */
+    lastSuccessAt?: string;
   };
 };
 export function dubaiDayKey(now = Date.now()) {
