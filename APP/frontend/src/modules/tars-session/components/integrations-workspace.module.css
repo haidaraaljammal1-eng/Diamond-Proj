@@ -1,7 +1,7 @@
 .workspace {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -84,6 +84,7 @@
 .companyTabActive {
   background: var(--diamond-onyx);
   box-shadow: var(--diamond-shadow-near);
+  outline: 1px solid var(--diamond-gold-lo);
 }
 
 .companyCode {
@@ -99,8 +100,47 @@
 
 .tarsCard {
   display: grid;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.tarsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--diamond-hair);
+}
+
+.tarsIdentity {
+  min-width: 0;
+}
+
+.tarsCompany {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 3px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--diamond-champagne);
+}
+
+.tarsCompanyCode {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--diamond-onyx);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.alertLine {
+  margin: 0;
+  font-size: 13px;
+  color: var(--diamond-danger);
 }
 
 .statusGrid {
@@ -148,6 +188,24 @@
 .settingsStack {
   display: grid;
   gap: 14px;
+}
+
+.settingsSection {
+  display: grid;
+  gap: 10px;
+  padding-block: 4px;
+}
+
+.settingsSection + .settingsSection {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--diamond-hair);
+}
+
+.settingsHeading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--diamond-champagne);
 }
 
 .toggleRow {

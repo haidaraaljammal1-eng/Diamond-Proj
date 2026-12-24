@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { salikPanelFixture } from "../src/modules/tars-session/salik-panel.fixture.test";
+import { salikPanelFixture } from "../src/modules/tars-session/salik-panel.fixture";
 import type { TarsSessionRow } from "../src/modules/tars-session/types/tars-session.types";
 
 const email = process.env.PLAYWRIGHT_LOGIN_EMAIL ?? "admin@diamond.test";

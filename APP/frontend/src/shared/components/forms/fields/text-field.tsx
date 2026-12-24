@@ -10,6 +10,7 @@ import { FormError } from "@/shared/components/ui/form-error/form-error";
 interface TextFieldProps<T extends FieldValues> {
   name: FieldPath<T>;
   type?: "text" | "email" | "number" | "password";
+  label?: string;
   placeholder?: string;
   autoComplete?: string;
   appearance?: "default" | "login";
@@ -18,6 +19,7 @@ interface TextFieldProps<T extends FieldValues> {
 export function TextField<T extends FieldValues>({
   name,
   type = "text",
+  label,
   placeholder,
   autoComplete,
 }: TextFieldProps<T>) {
@@ -29,6 +31,11 @@ export function TextField<T extends FieldValues>({
       control={control}
       render={({ field, fieldState }) => (
         <div>
+          {label ? (
+            <label htmlFor={String(name)} style={{ display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 }}>
+              {label}
+            </label>
+          ) : null}
           <Input
             {...field}
             id={String(name)}

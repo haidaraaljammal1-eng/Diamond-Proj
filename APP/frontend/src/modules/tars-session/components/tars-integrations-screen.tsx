@@ -9,7 +9,7 @@ import { SalikPanel } from "./salik-panel";
 import { TarsOtpCard } from "./tars-otp-card";
 import { TarsWorkspace } from "./tars-workspace";
 import { AccountSettingsDrawer } from "./account-settings-drawer";
-import { useTarsSessionBanner, useTarsSessions } from "../hooks/use-tars-session";
+import { useTarsSessions } from "../hooks/use-tars-session";
 import { useSalik } from "../hooks/use-salik";
 import type { TarsPortalKind, TarsSessionRow } from "../types/tars-session.types";
 import styles from "./integrations-workspace.module.css";
@@ -21,7 +21,6 @@ export function TarsIntegrationsScreen() {
   const tSalik = useTranslations("SalikMonitor");
   const { hasPermission } = usePermissions();
   const manage = hasPermission("tars.manage");
-  const { actionable } = useTarsSessionBanner();
   const { sessions, loading, error, loginNow, submitOtp, saveAccount } = useTarsSessions(true);
   const salik = useSalik();
   const [workspace, setWorkspace] = useState<Workspace>("salik");
@@ -54,8 +53,6 @@ export function TarsIntegrationsScreen() {
   const otpSessions = sessions.filter(
     (session) => session.sessionStatus === "WAITING_OTP" && !!session.challengeId,
   );
-  const bannerAlreadyShowsOtp =
-    actionable?.sessionStatus === "WAITING_OTP" && !!actionable.challengeId;
 
   function openSettings(portal: TarsPortalKind) {
     const row = sessions.find(
@@ -69,7 +66,7 @@ export function TarsIntegrationsScreen() {
       <PageHeader
         crumbs={t("workspace.crumbs")}
         title={t("workspace.title")}
-        subtitle={t("workspace.subtitle")}
+        subtitle={t("workspace.subtitleCompact")}
         actions={
           manage && selectedCompanyId ? (
             <Button
@@ -85,22 +82,17 @@ export function TarsIntegrationsScreen() {
         }
       />
 
-      <div className={styles.alerts} data-testid="integrations-alerts">
-        {otpSessions
-          .filter((session) => !(bannerAlreadyShowsOtp && session.challengeId === actionable?.challengeId))
-          .map((session) => (
+      {otpSessions.length ? (
+        <div className={styles.alerts} data-testid="integrations-alerts">
+          {otpSessions.map((session) => (
             <TarsOtpCard
               key={session.challengeId}
               session={session}
               onSubmit={(code, id) => submitOtp(session.companyId, session.portal, code, id)}
             />
           ))}
-        {otpSessions.length && bannerAlreadyShowsOtp ? (
-          <p className={styles.hint} data-testid="integrations-otp-hint">
-            {t("workspace.otpBannerHint")}
-          </p>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div className={styles.toolbar}>
         <div
@@ -168,7 +160,6 @@ export function TarsIntegrationsScreen() {
           onLogin={() => {
             if (tarsRow) void loginNow(tarsRow.companyId, "TARS");
           }}
-          onOpenSettings={() => openSettings("TARS")}
         />
       )}
 

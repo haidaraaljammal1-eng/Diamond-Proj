@@ -1,15 +1,22 @@
 "use client";
-import styles from "./staff-otp.module.css";
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/shared/components/ui/card";
 import { Button } from "@/shared/components/ui/button";
 import type { TarsSessionRow } from "../types/tars-session.types";
+import styles from "./staff-otp.module.css";
 
 interface Props {
   session: TarsSessionRow;
   onSubmit: (code: string, challengeId: string) => Promise<void>;
+}
+
+function formatCountdown(seconds: number) {
+  const safe = Math.max(0, seconds);
+  const mm = Math.floor(safe / 60);
+  const ss = safe % 60;
+  return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
 }
 
 export function TarsOtpCard({ session, onSubmit }: Props) {
@@ -35,6 +42,8 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
 
   const [submitted, setSubmitted] = useState(false);
   const verifying = submitted || session.otpState === "verifying";
+  const countdown = formatCountdown(tick);
+
   async function handleSubmit() {
     if (!session.challengeId || busy || verifying || !expiryMs || Date.now() >= expiryMs) return;
     setBusy(true);
@@ -52,23 +61,38 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
   }
 
   return (
-    <Card className={styles.panel}>
-      <div>
-        <p className="font-medium">{t("otp.title")}</p>
-        <p className="text-sm text-muted-foreground">
-          {session.companyName} · {session.portal}
+    <Card className={styles.panel} data-testid="tars-otp-card">
+      <div className={styles.otpLead}>
+        <p className={styles.otpTitle}>{t("otp.title")}</p>
+        <p className={styles.otpMeta}>
+          <span>{session.companyName}</span>
+          <span aria-hidden> · </span>
+          <span>{session.portal}</span>
         </p>
-        <bdi dir="ltr">{session.maskedDestination}</bdi>
-        {!verifying && tick > 0 ? <p>{t("otp.countdown", { seconds: tick })}</p> : null}
+        {session.maskedDestination ? (
+          <p className={styles.otpDestination}>
+            <span className={styles.otpDestinationLabel}>{t("otp.destination")}</span>
+            <bdi dir="ltr">{session.maskedDestination}</bdi>
+          </p>
+        ) : null}
+        {!verifying && tick > 0 ? (
+          <p className={styles.otpCountdown} role="timer" aria-live="polite">
+            {t("otp.countdown", { time: countdown })}
+          </p>
+        ) : null}
       </div>
       {verifying ? (
-        <p role="status">{t("otp.verifying")}</p>
+        <p role="status" className={styles.otpStatus}>
+          {t("otp.verifying")}
+        </p>
       ) : !tick || !session.challengeId ? (
-        <p role="status">{t("otp.expired")}</p>
+        <p role="status" className={styles.otpStatus}>
+          {t("otp.expired")}
+        </p>
       ) : (
-        <>
+        <div className={styles.otpActions}>
           <input
-            className="w-full rounded-md border px-3 py-2"
+            className={styles.otpInput}
             type="password"
             dir="ltr"
             autoComplete="off"
@@ -79,15 +103,20 @@ export function TarsOtpCard({ session, onSubmit }: Props) {
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
             aria-label={t("otp.inputLabel")}
           />
-          {error ? <p role="alert">{error}</p> : null}
           <Button
             variant="primary"
+            size="md"
             disabled={busy || code.length < 4}
             onClick={() => void handleSubmit()}
           >
             {t("otp.submit")}
           </Button>
-        </>
+          {error ? (
+            <p role="alert" className={styles.otpError}>
+              {error}
+            </p>
+          ) : null}
+        </div>
       )}
     </Card>
   );

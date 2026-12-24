@@ -54,12 +54,14 @@ export function AccountSettingsDrawer({
       {
         type: "text",
         name: "loginUsername",
+        label: t("page.username"),
         placeholder: t("settings.usernamePlaceholder"),
         autoComplete: "off",
       },
       {
         type: "password",
         name: "password",
+        label: t("settings.passwordLabel"),
         placeholder: t("settings.passwordPlaceholder"),
         autoComplete: "new-password",
       },
@@ -99,76 +101,83 @@ export function AccountSettingsDrawer({
         <p className={styles.meta}>
           {t("settings.portalCompany", { company: row.companyName, portal: row.portal })}
         </p>
-        <p className={styles.meta}>
-          {row.credentialsConfigured ? t("settings.credentialsReady") : t("settings.credentialsMissing")}
-        </p>
-        <label className={styles.toggleRow}>
-          <span>{t("page.enabled")}</span>
-          <Switch
-            checked={enabled}
-            label={t("page.enabled")}
-            disabled={busy}
-            onChange={setEnabled}
-          />
-        </label>
-        <label className={styles.toggleRow}>
-          <span>{t("settings.dryRun")}</span>
-          <Switch
-            checked={dryRun}
-            label={t("settings.dryRun")}
-            disabled={busy}
-            onChange={setDryRun}
-          />
-        </label>
-        <p className={styles.hint}>
-          {row.portal === "SALIK" ? t("settings.dryRunSalik") : t("settings.dryRunTars")}
-        </p>
-        <div className={styles.actions}>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            disabled={busy || !stateDirty}
-            data-testid="settings-save-state"
-            onClick={() => void saveState()}
-          >
-            {t("settings.saveState")}
-          </Button>
-        </div>
-        <p className={styles.statusLabel}>{t("settings.credentialsHeading")}</p>
-        <p className={styles.meta}>
-          {t("page.username")}: {row.loginUsername ?? t("page.notSet")}
-        </p>
-        <p className={styles.hint}>{t("settings.passwordNeverShown")}</p>
-        <p className={styles.statusLabel}>{t("page.username")}</p>
-        <p className={styles.statusLabel}>{t("settings.passwordLabel")}</p>
-        <FormBuilder<CredentialsForm>
-          key={`${row.companyId}:${row.portal}:${open ? "open" : "closed"}`}
-          fields={fields}
-          schema={credentialsSchema}
-          defaultValues={{ loginUsername: row.loginUsername ?? "", password: "" }}
-          submitLabel={t("settings.saveCredentials")}
-          submittingLabel={t("settings.saving")}
-          submitSize="md"
-          secondaryAction={
-            <Button type="button" variant="secondary" size="md" onClick={onClose}>
-              {t("settings.cancel")}
+
+        <section className={styles.settingsSection} aria-labelledby="settings-operations-heading">
+          <h3 id="settings-operations-heading" className={styles.settingsHeading}>
+            {t("settings.operationsHeading")}
+          </h3>
+          <label className={styles.toggleRow}>
+            <span>{t("page.enabled")}</span>
+            <Switch
+              checked={enabled}
+              label={t("page.enabled")}
+              disabled={busy}
+              onChange={setEnabled}
+            />
+          </label>
+          <label className={styles.toggleRow}>
+            <span>{t("settings.dryRun")}</span>
+            <Switch
+              checked={dryRun}
+              label={t("settings.dryRun")}
+              disabled={busy}
+              onChange={setDryRun}
+            />
+          </label>
+          <p className={styles.hint}>
+            {row.portal === "SALIK" ? t("settings.dryRunSalik") : t("settings.dryRunTars")}
+          </p>
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              disabled={busy || !stateDirty}
+              data-testid="settings-save-state"
+              onClick={() => void saveState()}
+            >
+              {t("settings.saveState")}
             </Button>
-          }
-          onSubmit={async (values) => {
-            setError(null);
-            setSaved(false);
-            try {
-              await onSave(row.companyId, row.portal, {
-                loginUsername: values.loginUsername,
-                password: values.password,
-              });
-              setSaved(true);
-            } catch {
-              setError(t("settings.saveFailed"));
+          </div>
+        </section>
+
+        <section className={styles.settingsSection} aria-labelledby="settings-credentials-heading">
+          <h3 id="settings-credentials-heading" className={styles.settingsHeading}>
+            {t("settings.credentialsHeading")}
+          </h3>
+          <p className={styles.meta}>
+            {t("page.username")}: {row.loginUsername ?? t("page.notSet")}
+          </p>
+          <p className={styles.hint}>{t("settings.passwordNeverShown")}</p>
+          <FormBuilder<CredentialsForm>
+            key={`${row.companyId}:${row.portal}:${open ? "open" : "closed"}`}
+            fields={fields}
+            schema={credentialsSchema}
+            defaultValues={{ loginUsername: row.loginUsername ?? "", password: "" }}
+            submitLabel={t("settings.saveCredentials")}
+            submittingLabel={t("settings.saving")}
+            submitSize="md"
+            secondaryAction={
+              <Button type="button" variant="secondary" size="md" onClick={onClose}>
+                {t("settings.cancel")}
+              </Button>
             }
-          }}
-        />
+            onSubmit={async (values) => {
+              setError(null);
+              setSaved(false);
+              try {
+                await onSave(row.companyId, row.portal, {
+                  loginUsername: values.loginUsername,
+                  password: values.password,
+                });
+                setSaved(true);
+              } catch {
+                setError(t("settings.saveFailed"));
+              }
+            }}
+          />
+        </section>
+
         {error ? (
           <p role="alert" className={styles.hint}>
             {error}

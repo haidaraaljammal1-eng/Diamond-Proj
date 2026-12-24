@@ -13,6 +13,7 @@ export function FieldRenderer<T extends FieldValues>({
     return (
       <PasswordField
         name={field.name}
+        label={field.label}
         placeholder={field.placeholder}
         autoComplete={field.autoComplete}
       />
@@ -34,6 +35,7 @@ export function FieldRenderer<T extends FieldValues>({
     <TextField
       name={field.name}
       type={field.type}
+      label={field.label}
       placeholder={field.placeholder}
       autoComplete={field.autoComplete}
     />

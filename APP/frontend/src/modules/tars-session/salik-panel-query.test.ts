@@ -11,7 +11,7 @@ import {
   sumOutstanding,
 } from "./salik-panel-query.ts";
 import type { SalikRecord } from "./api/salik.api";
-import { salikPanelFixture } from "./salik-panel.fixture.test.ts";
+import { salikPanelFixture } from "./salik-panel.fixture.ts";
 
 const rows: SalikRecord[] = Array.from({ length: 256 }, (_, i) => ({
   ref: `E-P${1000 + i}`,

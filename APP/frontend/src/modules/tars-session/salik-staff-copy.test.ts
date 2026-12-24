@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diagnosticStaffKey, feedAvailabilityOf, partialSyncEvidence } from "./salik-staff-copy.ts";
+import {
+  diagnosticStaffKey,
+  feedAvailabilityOf,
+  partialSyncEvidence,
+  staffSyncStatus,
+} from "./salik-staff-copy.ts";
 import type { SalikSummary } from "./api/salik.api.ts";
+import { salikPanelFixture } from "./salik-panel.fixture.ts";
 
 const partial: SalikSummary = {
   companyId: 1,
@@ -42,6 +48,17 @@ test("verified empty feeds stay available rather than missing", () => {
   };
   assert.equal(feedAvailabilityOf(summary, "pending"), "available");
   assert.equal(partialSyncEvidence(summary).missingFeeds.includes("pending"), false);
+});
+
+test("staffSyncStatus downgrades OK when feed evidence is incomplete", () => {
+  const okPartial: SalikSummary = {
+    companyId: 1,
+    code: "ELITE",
+    status: "OK",
+    snapshot: salikPanelFixture[0]!.snapshot,
+    feedAvailability: salikPanelFixture[0]!.feedAvailability,
+  };
+  assert.equal(staffSyncStatus(okPartial), "PARTIAL");
 });
 
 test("unknown diagnostic codes stay generic for staff", () => {

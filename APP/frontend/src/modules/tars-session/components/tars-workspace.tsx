@@ -21,19 +21,16 @@ export function TarsWorkspace({
   loading,
   error,
   onLogin,
-  onOpenSettings,
 }: {
   row: TarsSessionRow | undefined;
   loading: boolean;
   error: string | null;
   onLogin: () => void;
-  onOpenSettings: () => void;
 }) {
   const t = useTranslations("TarsSession");
   const locale = useLocale();
   const { hasPermission } = usePermissions();
   const operate = hasPermission("tars.operate");
-  const manage = hasPermission("tars.manage");
 
   if (loading && !row) {
     return (
@@ -66,10 +63,6 @@ export function TarsWorkspace({
   });
   const egressFailed = row.lastFailureCode === "EGRESS_BLOCKED";
   const loginFailed = row.sessionStatus === "ERROR" && !egressFailed;
-  const authRequired =
-    row.sessionStatus === "LOGGED_OUT" ||
-    row.sessionStatus === "WAITING_OTP" ||
-    row.sessionStatus === "NOT_CONFIGURED";
   const loginDisabled =
     !row.enabled ||
     !!row.activeLoginJobId ||
@@ -77,10 +70,13 @@ export function TarsWorkspace({
 
   return (
     <Card className={styles.tarsCard} data-testid="tars-workspace">
-      <div className={styles.toolbar}>
-        <div>
+      <div className={styles.tarsHeader}>
+        <div className={styles.tarsIdentity}>
           <p className={styles.statusLabel}>{t("workspace.kicker")}</p>
-          <h2 className={styles.statusValue}>{row.companyName}</h2>
+          <p className={styles.tarsCompany}>
+            <span className={styles.tarsCompanyCode}>{row.companyCode}</span>
+            <span>{row.companyName}</span>
+          </p>
         </div>
         <Chip tone={chipTone(row.sessionStatus)} dot>
           {t(`status.${row.sessionStatus}`)}
@@ -88,12 +84,12 @@ export function TarsWorkspace({
       </div>
 
       {egressFailed ? (
-        <p role="alert" data-testid="tars-egress-failure">
+        <p role="alert" data-testid="tars-egress-failure" className={styles.alertLine}>
           {t("workspace.egressBlocked")}
         </p>
       ) : null}
       {loginFailed ? (
-        <p role="alert" data-testid="tars-login-failure">
+        <p role="alert" data-testid="tars-login-failure" className={styles.alertLine}>
           {t("workspace.loginFailed")}
         </p>
       ) : null}
@@ -103,7 +99,11 @@ export function TarsWorkspace({
           {t("workspace.authenticated")}
         </p>
       ) : null}
-      {authRequired ? (
+      {row.sessionStatus === "WAITING_OTP" ? (
+        <p className={styles.hint} data-testid="tars-auth-required">
+          {t("workspace.otpPending")}
+        </p>
+      ) : row.sessionStatus === "LOGGED_OUT" || row.sessionStatus === "NOT_CONFIGURED" ? (
         <p className={styles.hint} data-testid="tars-auth-required">
           {t("workspace.authRequired")}
         </p>
@@ -122,10 +122,6 @@ export function TarsWorkspace({
         <div className={styles.statusItem}>
           <p className={styles.statusLabel}>{t("workspace.accountEnabled")}</p>
           <p className={styles.statusValue}>{row.enabled ? t("workspace.yes") : t("workspace.no")}</p>
-        </div>
-        <div className={styles.statusItem}>
-          <p className={styles.statusLabel}>{t("workspace.session")}</p>
-          <p className={styles.statusValue}>{t(`status.${row.sessionStatus}`)}</p>
         </div>
         <div className={styles.statusItem}>
           <p className={styles.statusLabel}>{t("workspace.dryRun")}</p>
@@ -161,8 +157,6 @@ export function TarsWorkspace({
         </div>
       </div>
 
-      <p className={styles.hint}>{t("workspace.loginHint")}</p>
-
       <div className={styles.actions}>
         {operate ? (
           <Button
@@ -173,16 +167,6 @@ export function TarsWorkspace({
             onClick={onLogin}
           >
             {t("page.loginNow")}
-          </Button>
-        ) : null}
-        {manage ? (
-          <Button
-            variant="secondary"
-            size="md"
-            data-testid="tars-open-settings"
-            onClick={onOpenSettings}
-          >
-            {t("settings.open")}
           </Button>
         ) : null}
       </div>

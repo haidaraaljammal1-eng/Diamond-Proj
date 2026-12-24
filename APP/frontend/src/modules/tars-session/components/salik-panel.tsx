@@ -17,8 +17,10 @@ import {
   diagnosticStaffKey,
   feedAvailabilityOf,
   partialSyncEvidence,
+  staffSyncStatus,
   visibleDiagnostics,
 } from "../salik-staff-copy";
+import { parseSalikPortalInstant, salikPortalDeadlineSoon } from "../salik-portal-date";
 import {
   COLUMN_KEYS,
   PAGE_SIZES,
@@ -48,13 +50,6 @@ import {
 import styles from "./salik-panel.module.css";
 
 const feeds: FeedName[] = ["pending", "parking", "violations", "trips"];
-
-function deadlineSoon(expires: string | undefined, now: number) {
-  if (!expires) return false;
-  const iso = Date.parse(expires);
-  if (Number.isFinite(iso)) return iso - now <= 48 * 3_600_000 && iso > now;
-  return false;
-}
 
 function statusVariant(status: string): "success" | "warning" | "danger" | "neutral" {
   if (status === "OK" || status === "DRY_OK") return "success";
@@ -127,7 +122,9 @@ function cellValue(
     case "detail": {
       const text = row.expires ?? row.status ?? "—";
       return (
-        <span className={`${styles.nowrap} ${deadlineSoon(row.expires, now) ? styles.deadlineSoon : ""}`}>
+        <span
+          className={`${styles.nowrap} ${salikPortalDeadlineSoon(row.expires, now) ? styles.deadlineSoon : ""}`}
+        >
           {row.expires ? date(row.expires) : text}
         </span>
       );
@@ -236,10 +233,10 @@ export function SalikPanel({
       }),
     [locale],
   );
-  const formatIso = (value: string, formatter: Intl.DateTimeFormat) =>
-    /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value))
-      ? formatter.format(new Date(value))
-      : value;
+  const formatIso = (value: string, formatter: Intl.DateTimeFormat) => {
+    const instant = parseSalikPortalInstant(value);
+    return instant == null ? value : formatter.format(new Date(instant));
+  };
   const date = (value: string) => formatIso(value, dubai);
   const tableDate = (value: string) => formatIso(value, tableDubai);
   const now = Date.now();
@@ -305,7 +302,7 @@ export function SalikPanel({
 
   const { feeds: data, balance, balanceAt } = current.snapshot;
   const feed = data[source];
-  const status = current.status;
+  const status = staffSyncStatus(current);
   const columns = prefs.columns[source];
   const feedTimes = Object.values(data)
     .map((item) => item?.checked)
@@ -337,10 +334,23 @@ export function SalikPanel({
       data-testid="salik-panel"
     >
       <div className={styles.header}>
-        <div className={styles.titleBlock}>
-          <p className={styles.kicker}>{t("kicker")}</p>
-          <h2 className={styles.title}>{t("title")}</h2>
-        </div>
+        {hideCompanyTabs ? (
+          <div className={styles.contextBar} data-testid="salik-context">
+            <span className={styles.contextCompany}>{current.code}</span>
+            <span className={styles.contextPortal}>{t("title")}</span>
+            {account ? (
+              <span className={styles.contextMeta}>
+                {account.enabled ? t("accountEnabled") : t("accountDisabled")}
+                {account.dryRun ? ` · ${t("dryRunOn")}` : ""}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className={styles.titleBlock}>
+            <p className={styles.kicker}>{t("kicker")}</p>
+            <h2 className={styles.title}>{t("title")}</h2>
+          </div>
+        )}
         <div className={styles.headerActions}>
           {hideCompanyTabs ? null : (
             <div className={styles.companyTabs} role="tablist" aria-label={t("companyTabs")}>
@@ -373,6 +383,7 @@ export function SalikPanel({
             variant="secondary"
             size="sm"
             data-testid="salik-refresh-cache"
+            title={t("refreshCachedHint")}
             onClick={() => void refresh()}
           >
             {t("refreshCached")}
@@ -391,44 +402,49 @@ export function SalikPanel({
         </p>
       ) : null}
 
-      <div className={styles.overview}>
-        <div>
+      <div className={styles.overview} data-testid="salik-kpi-strip">
+        <div className={styles.kpiCell}>
           <p className={styles.metricLabel}>{t("balance")}</p>
-          <p className={styles.metricValue}>{balance === undefined ? "—" : format.format(balance / 100)}</p>
-          {account ? (
-            <p className={styles.metricNote}>
-              {account.enabled ? t("accountEnabled") : t("accountDisabled")}
-              {account.dryRun ? ` · ${t("dryRunOn")}` : ""}
-            </p>
-          ) : null}
-        </div>
-        <div>
-          <p className={styles.metricLabel}>{t("lastSync")}</p>
-          <p className={styles.metricValueSm}>{lastSuccess ? formatIso(lastSuccess, syncDay) : "—"}</p>
-          <p className={styles.metricNote}>
-            {lastSuccess ? `${formatIso(lastSuccess, syncClock)} · ${t("dubaiTime")}` : t("dubaiTime")}
+          <p className={styles.metricValue} data-testid="salik-balance">
+            {balance === undefined ? "—" : format.format(balance / 100)}
           </p>
-          {lastAttempt ? (
-            <p className={styles.metricNote} data-testid="salik-last-attempt">
-              <span>{t("lastAttempt")}</span>
-              <bdi>{formatIso(lastAttempt, syncClock)}</bdi>
-            </p>
-          ) : null}
+          <p className={styles.metricNote}>{t("balanceNote")}</p>
         </div>
-        <div>
+        <div className={styles.kpiCell}>
+          <p className={styles.metricLabel}>{t("pendingOutstanding")}</p>
+          <p
+            className={`${styles.metricValueSm} ${styles.tabular} ${
+              accountOutstanding ? styles.amountDue : ""
+            }`}
+            data-testid="salik-outstanding"
+          >
+            {accountOutstanding === undefined ? "—" : format.format(accountOutstanding / 100)}
+          </p>
+        </div>
+        <div className={styles.kpiCell}>
           <p className={styles.metricLabel}>{t("statusLabel")}</p>
           <p className={styles.statusRow} data-testid="salik-state">
             <Badge variant={statusVariant(status)}>{t("stateShort." + status)}</Badge>
           </p>
         </div>
-        <div>
-          <p className={styles.metricLabel}>{t("pendingOutstanding")}</p>
-          <p className={`${styles.metricValueSm} ${accountOutstanding ? styles.amountDue : ""}`}>
-            {accountOutstanding === undefined ? "—" : format.format(accountOutstanding / 100)}
+        <div className={styles.kpiCell}>
+          <p className={styles.metricLabel}>{t("lastSync")}</p>
+          <p className={`${styles.metricValueSm} ${styles.tabular}`}>
+            {lastSuccess ? formatIso(lastSuccess, syncDay) : "—"}
           </p>
+          <p className={styles.metricNote}>
+            {lastSuccess
+              ? `${formatIso(lastSuccess, syncClock)} · ${t("dubaiTime")}`
+              : t("noSnapshot")}
+          </p>
+          {lastAttempt ? (
+            <p className={styles.metricNote} data-testid="salik-last-attempt">
+              <span>{t("lastAttempt")} </span>
+              <bdi className={styles.tabular}>{formatIso(lastAttempt, syncClock)}</bdi>
+            </p>
+          ) : null}
         </div>
       </div>
-
       {status === "PARTIAL" || status === "DRY_PARTIAL" ? (
         <div className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-partial" role="status">
           <p className={styles.bannerText}>
@@ -523,7 +539,7 @@ export function SalikPanel({
             </div>
           ) : feed.rows.length > 0 ? (
             <>
-              <div className={styles.toolbar}>
+              <div className={styles.toolbar} data-testid="salik-txn-toolbar">
                 <div className={styles.search}>
                   <DataSearch
                     appliedValue={search}
@@ -652,16 +668,44 @@ export function SalikPanel({
                       min={0}
                       max={PAGE_SIZES.length - 1}
                       step={1}
+                      list="salik-page-size-stops"
                       value={PAGE_SIZES.indexOf(prefs.pageSize)}
                       data-testid="salik-page-size"
                       aria-label={t("rowsPerPage")}
+                      aria-valuemin={PAGE_SIZES[0]}
+                      aria-valuemax={PAGE_SIZES[PAGE_SIZES.length - 1]}
+                      aria-valuenow={prefs.pageSize}
+                      aria-valuetext={String(prefs.pageSize)}
                       onChange={(event) => {
                         const pageSize = PAGE_SIZES[Number(event.target.value)] as PageSize;
                         persist({ ...prefs, pageSize });
                         resetBrowse();
                       }}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                        event.preventDefault();
+                        const idx = PAGE_SIZES.indexOf(prefs.pageSize);
+                        const next =
+                          event.key === "ArrowRight"
+                            ? Math.min(idx + 1, PAGE_SIZES.length - 1)
+                            : Math.max(idx - 1, 0);
+                        const pageSize = PAGE_SIZES[next] as PageSize;
+                        persist({ ...prefs, pageSize });
+                        resetBrowse();
+                      }}
                     />
-                    <bdi>{prefs.pageSize}</bdi>
+                    <datalist id="salik-page-size-stops">
+                      {PAGE_SIZES.map((size, index) => (
+                        <option key={size} value={index} label={String(size)} />
+                      ))}
+                    </datalist>
+                    <span className={styles.pageSizeStops} aria-hidden>
+                      {PAGE_SIZES.map((size) => (
+                        <bdi key={size} className={size === prefs.pageSize ? styles.pageSizeActive : undefined}>
+                          {size}
+                        </bdi>
+                      ))}
+                    </span>
                   </label>
                   <div className={styles.columns} ref={columnsRef}>
                     <Button
@@ -823,7 +867,11 @@ export function SalikPanel({
                           </div>
                         ) : null}
                         {row.expires ? (
-                          <p className={deadlineSoon(row.expires, now) ? styles.deadlineSoon : styles.txnMeta}>
+                          <p
+                            className={
+                              salikPortalDeadlineSoon(row.expires, now) ? styles.deadlineSoon : styles.txnMeta
+                            }
+                          >
                             {t("detail")}: {tableDate(row.expires)}
                           </p>
                         ) : null}

@@ -11,6 +11,7 @@ import { FormError } from "@/shared/components/ui/form-error/form-error";
 
 export function PasswordField<T extends FieldValues>(props: {
   name: FieldPath<T>;
+  label?: string;
   placeholder?: string;
   autoComplete?: string;
 }) {
@@ -23,6 +24,14 @@ export function PasswordField<T extends FieldValues>(props: {
       control={control}
       render={({ field, fieldState }) => (
         <div>
+          {props.label ? (
+            <label
+              htmlFor={String(props.name)}
+              style={{ display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 }}
+            >
+              {props.label}
+            </label>
+          ) : null}
           <PasswordInput
             {...field}
             id={String(props.name)}

@@ -5,6 +5,7 @@ export type FormField<T extends FieldValues> =
   | {
       type: "text" | "email";
       name: FieldPath<T>;
+      label?: string;
       placeholder?: string;
       autoComplete?: string;
       /** `1` = half row on wide containers; omitted (default) = full row. */
@@ -13,6 +14,7 @@ export type FormField<T extends FieldValues> =
   | {
       type: "password";
       name: FieldPath<T>;
+      label?: string;
       placeholder?: string;
       autoComplete?: string;
       /** `1` = half row on wide containers; omitted (default) = full row. */

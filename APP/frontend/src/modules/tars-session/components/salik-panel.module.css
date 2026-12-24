@@ -1,7 +1,7 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
 }
@@ -112,13 +112,58 @@
   white-space: nowrap;
 }
 
+.contextBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.contextCompany {
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--diamond-onyx);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--diamond-champagne);
+  box-shadow: var(--diamond-shadow-near);
+}
+
+.contextPortal {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--diamond-champagne);
+}
+
+.contextMeta {
+  font-size: 11px;
+  color: var(--diamond-dim);
+}
+
 .overview {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 16px;
-  padding: 10px 0 2px;
+  gap: 8px 14px;
+  padding: 6px 0;
   border-block: 1px solid var(--diamond-hair);
   max-width: 1120px;
+}
+
+.kpiCell {
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--diamond-hair);
+  min-width: 0;
+}
+
+.kpiCell:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 .metricLabel {
@@ -130,7 +175,8 @@
 .metricValue {
   margin: 2px 0 0;
   font-family: var(--diamond-font-display);
-  font-size: 1.55rem;
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
   color: var(--diamond-champagne);
 }
 
@@ -229,7 +275,9 @@
 
 .toolbar {
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  padding: 4px 0;
+  border-block: 1px solid var(--diamond-hair);
 }
 
 .search {
@@ -267,8 +315,21 @@
 }
 
 .pageSize input[type="range"] {
-  width: 120px;
+  width: 132px;
   accent-color: var(--diamond-gold);
+}
+
+.pageSizeStops {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--diamond-dim);
+}
+
+.pageSizeActive {
+  font-weight: 700;
+  color: var(--diamond-gold-hi);
 }
 
 .columns {

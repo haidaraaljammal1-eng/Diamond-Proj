@@ -1,4 +1,5 @@
 import type { FeedName, SalikRecord, SalikSummary } from "./api/salik.api";
+import { parseSalikPortalInstant } from "./salik-portal-date.ts";
 
 export const PAGE_SIZES = [5, 10, 20, 50] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
@@ -58,7 +59,8 @@ export function sumFeedTotal(feed: FeedName, rows: SalikRecord[]) {
 }
 
 export function dubaiDay(value: string) {
-  if (!/^\d{4}-\d\d-\d\dT/.test(value) || !Number.isFinite(Date.parse(value))) {
+  const instant = parseSalikPortalInstant(value);
+  if (instant == null) {
     return value.slice(0, 10);
   }
   return new Intl.DateTimeFormat("en-CA", {
@@ -66,7 +68,7 @@ export function dubaiDay(value: string) {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date(value));
+  }).format(new Date(instant));
 }
 
 export function feedIsVerified(feed: FeedSnapshot | undefined) {
@@ -131,7 +133,7 @@ export function filterRows(
 }
 
 function sortValue(row: SalikRecord, key: SortKey) {
-  if (key === "when") return Date.parse(row.at) || 0;
+  if (key === "when") return parseSalikPortalInstant(row.at) ?? 0;
   if (key === "amount") return row.amount;
   if (key === "due") return outstandingOf(row);
   if (key === "plate") return row.plate;
