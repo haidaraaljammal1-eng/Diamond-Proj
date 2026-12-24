@@ -8,7 +8,7 @@ import {
   staffSyncStatus,
 } from "./salik-staff-copy.ts";
 import type { SalikSummary } from "./api/salik.api.ts";
-import { salikPanelFixture } from "./salik-panel.fixture.ts";
+import { salikEliteWithUnverifiedViolations, salikPanelFixture } from "./salik-panel.fixture.ts";
 
 const partial: SalikSummary = {
   companyId: 1,
@@ -53,16 +53,17 @@ test("verified empty feeds stay available rather than missing", () => {
 
 test("partial banner key does not imply retained rows when snapshot is empty", () => {
   assert.equal(partialBannerMessageKey(partial), "partialBalanceOnly");
-  assert.equal(partialBannerMessageKey(salikPanelFixture[0]!), "partialRetained");
+  assert.equal(partialBannerMessageKey(salikEliteWithUnverifiedViolations()), "partialRetained");
+});
+
+test("staffSyncStatus keeps OK when all feeds are verified", () => {
+  assert.equal(staffSyncStatus(salikPanelFixture[0]!), "OK");
 });
 
 test("staffSyncStatus downgrades OK when feed evidence is incomplete", () => {
   const okPartial: SalikSummary = {
-    companyId: 1,
-    code: "ELITE",
+    ...salikEliteWithUnverifiedViolations(),
     status: "OK",
-    snapshot: salikPanelFixture[0]!.snapshot,
-    feedAvailability: salikPanelFixture[0]!.feedAvailability,
   };
   assert.equal(staffSyncStatus(okPartial), "PARTIAL");
 });

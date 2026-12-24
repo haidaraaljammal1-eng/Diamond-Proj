@@ -260,7 +260,7 @@ await shotWorkspace(page, "en-1440-pagination");
 
 await page.setViewportSize({ width: 390, height: 844 });
 await expect(page.getByTestId("salik-txn-card").first()).toBeVisible();
-await shotWorkspace(page, "en-390-mobile-cards", { fullPage: true });
+await shotWorkspace(page, "en-390-mobile-cards");
 
 // --- TARS ---
 await page.setViewportSize({ width: 1440, height: 900 });

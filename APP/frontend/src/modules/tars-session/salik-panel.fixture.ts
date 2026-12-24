@@ -74,7 +74,7 @@ export const salikPanelFixture: SalikSummary[] = [
       pending: "available",
       parking: "available",
       trips: "available",
-      violations: "unverified",
+      violations: "available",
     },
     snapshot: {
       balance: 6300,
@@ -92,7 +92,7 @@ export const salikPanelFixture: SalikSummary[] = [
           checked: "2026-12-19T10:00:00.000Z",
           rows: tripRows("E", 40),
         },
-        violations: { checked: "2026-12-19T10:00:00.000Z", warning: "UNVERIFIED", rows: [] },
+        violations: { checked: "2026-12-19T10:00:00.000Z", rows: [] },
       },
     },
   },
@@ -120,3 +120,28 @@ export const salikPanelFixture: SalikSummary[] = [
     },
   },
 ];
+
+/** ELITE OK payload with violations unverified — staff badge downgrades to PARTIAL. */
+export function salikEliteWithUnverifiedViolations(): SalikSummary {
+  const base = salikPanelFixture[0]!;
+  return {
+    ...base,
+    feedAvailability: {
+      pending: "available",
+      parking: "available",
+      trips: "available",
+      violations: "unverified",
+    },
+    snapshot: {
+      ...base.snapshot,
+      feeds: {
+        ...base.snapshot.feeds,
+        violations: {
+          checked: "2026-12-19T10:00:00.000Z",
+          warning: "UNVERIFIED",
+          rows: [],
+        },
+      },
+    },
+  };
+}

@@ -2,7 +2,10 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { salikPanelFixture } from "../src/modules/tars-session/salik-panel.fixture";
+import {
+  salikEliteWithUnverifiedViolations,
+  salikPanelFixture,
+} from "../src/modules/tars-session/salik-panel.fixture";
 import type { TarsSessionRow } from "../src/modules/tars-session/types/tars-session.types";
 
 const email = process.env.PLAYWRIGHT_LOGIN_EMAIL ?? "admin@diamond.test";
@@ -157,8 +160,9 @@ test.describe("Integrations workspace", () => {
   });
 
   test("D unverified violations stay unverified", async ({ page }) => {
-    await mockWorkspace(page);
+    await mockWorkspace(page, { salik: [salikEliteWithUnverifiedViolations(), salikPanelFixture[1]!] });
     await openWorkspace(page);
+    await expect(page.getByTestId("salik-state")).toContainText(/Partial sync/i);
     await page.getByTestId("salik-feed-violations").click();
     await expect(page.getByTestId("salik-unverified")).toBeVisible();
     await expect(page.getByTestId("salik-empty")).toHaveCount(0);
