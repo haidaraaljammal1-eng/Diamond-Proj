@@ -41,7 +41,10 @@ const row=z.object({
   service:short.optional(), entryAt:short.optional(), exitAt:short.optional(), cardNumber:short.optional(),
 }).strict();
 const feed=z.object({rows:z.array(row),checked:short,warning:short.optional()});
-const feedAvailability = z.record(z.enum(["available", "missing", "unverified", "warning", "failed"]));
+const feedAvailability = z.record(
+  z.string(),
+  z.enum(["available", "missing", "unverified", "warning", "failed"]),
+);
 export const dashboard=z.object({
   companyId:z.number(), code:short, status:short, attempted:z.string().nullable(),
   lastSuccessAt:z.string().nullable().optional(),
