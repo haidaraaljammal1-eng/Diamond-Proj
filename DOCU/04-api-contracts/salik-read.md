@@ -105,6 +105,6 @@ Unchanged: `SALIK_READ_ENABLED=false`, `LIVE_READ_ONLY`, grants, office IP, encr
 
 - `finish` decodes BIFF8, compares rows to `#total-items-count`, `COUNT_MISMATCH` keeps prior trips via `mergeRead`.
 - Parking **رقم العملية** = `ref`; fils; `paid + due === amount`.
-- Staff: `GET /integrations/tars/salik`.
+- Staff: `GET /integrations/tars/salik`. The staff workspace is documented in [integrations-tars.md](../05-pages/integrations-tars.md).
 
 Do not enable live Salik reads until portal owner authorizes the pilot and violations coverage is verified on office dry-run.
