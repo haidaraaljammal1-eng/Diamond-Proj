@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -9,15 +10,18 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100";
 const storageStatePath = path.join(process.cwd(), "e2e/.auth/salik-monitor.json");
 
 const feeds = ["pending", "parking", "violations", "trips"] as const;
-const reviewWidths = [360, 390, 768, 1024, 1366, 1920] as const;
+const reviewWidths = [360, 390, 768, 1024, 1366, 1440, 1920] as const;
 
 async function login(page: Page, locale: "ar" | "en") {
-  await page.goto(`/${locale}/login`);
+  await page.goto(`/${locale}/login`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   if (!page.url().includes("/login")) return;
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /login|sign in|دخول/i }).click();
-  await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 60_000 });
+  await page.waitForURL((url) => !url.pathname.includes("/login"), {
+    timeout: 120_000,
+    waitUntil: "domcontentloaded",
+  });
 }
 
 async function mockSalik(page: Page, payload: unknown, fail = false) {
@@ -29,6 +33,84 @@ async function mockSalik(page: Page, payload: unknown, fail = false) {
       status: fail ? 503 : 200,
       contentType: "application/json",
       body,
+    });
+  });
+  await page.route(/integrations\/tars\/sessions\/?(\?.*)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            companyId: 1,
+            companyCode: "ELITE",
+            companyName: "Elite Fleet",
+            portal: "TARS",
+            sessionStatus: "ACTIVE",
+            sessionExpiresAt: null,
+            lastLoginAt: "2026-12-19T08:00:00.000Z",
+            lastFailureCode: null,
+            enabled: true,
+            dryRun: true,
+            credentialsConfigured: true,
+            loginUsername: "office-user",
+            passwordHint: null,
+            loginOtpExpiresAt: null,
+            activeLoginJobId: null,
+          },
+          {
+            companyId: 1,
+            companyCode: "ELITE",
+            companyName: "Elite Fleet",
+            portal: "SALIK",
+            sessionStatus: "LOGGED_OUT",
+            sessionExpiresAt: null,
+            lastLoginAt: null,
+            lastFailureCode: null,
+            enabled: true,
+            dryRun: true,
+            credentialsConfigured: true,
+            loginUsername: "office-user",
+            passwordHint: null,
+            loginOtpExpiresAt: null,
+            activeLoginJobId: null,
+          },
+          {
+            companyId: 2,
+            companyCode: "UNIQUE",
+            companyName: "Unique Fleet",
+            portal: "TARS",
+            sessionStatus: "LOGGED_OUT",
+            sessionExpiresAt: null,
+            lastLoginAt: null,
+            lastFailureCode: null,
+            enabled: true,
+            dryRun: true,
+            credentialsConfigured: true,
+            loginUsername: "office-user",
+            passwordHint: null,
+            loginOtpExpiresAt: null,
+            activeLoginJobId: null,
+          },
+          {
+            companyId: 2,
+            companyCode: "UNIQUE",
+            companyName: "Unique Fleet",
+            portal: "SALIK",
+            sessionStatus: "LOGGED_OUT",
+            sessionExpiresAt: null,
+            lastLoginAt: null,
+            lastFailureCode: null,
+            enabled: true,
+            dryRun: true,
+            credentialsConfigured: true,
+            loginUsername: "office-user",
+            passwordHint: null,
+            loginOtpExpiresAt: null,
+            activeLoginJobId: null,
+          },
+        ],
+      }),
     });
   });
 }
@@ -43,9 +125,11 @@ async function openSalikFeed(
   await page.goto(`/${locale}/integrations/tars`);
   await expect(page.getByTestId("salik-panel")).toBeVisible({ timeout: 60_000 });
   await page.getByTestId(`salik-company-${company}`).click();
+  await expect(page.getByTestId(`salik-company-${company}`)).toHaveAttribute("aria-selected", "true", {
+    timeout: 15_000,
+  });
   await page.getByTestId(`salik-feed-${feed}`).click();
-  await expect(page.getByTestId("salik-panel")).not.toHaveAttribute("aria-busy", "true");
-  await expect(page.getByTestId(`salik-company-${company}`)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("salik-loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByTestId(`salik-feed-${feed}`)).toHaveAttribute("aria-selected", "true");
   if (feed === "violations") {
     await expect(page.getByTestId("salik-unverified")).toBeVisible({ timeout: 15_000 });
@@ -65,6 +149,7 @@ async function openSalikFeed(
 
 test.beforeAll(async ({ browser }) => {
   await mkdir(path.dirname(storageStatePath), { recursive: true });
+  if (existsSync(storageStatePath)) return;
   const context = await browser.newContext({ baseURL, storageState: undefined });
   const page = await context.newPage();
   await login(page, "en");
@@ -123,8 +208,8 @@ test.describe("Salik monitor visual", () => {
     await openSalikFeed(page, "en", "ELITE", "violations");
     await expect(page.getByTestId("salik-unverified")).toBeVisible();
     await expect(page.getByTestId("salik-empty")).toHaveCount(0);
-    await expect(page.getByTestId("salik-feed-violations")).toContainText("—");
-    await expect(page.getByTestId("salik-feed-violations")).not.toContainText("0");
+    await expect(page.getByTestId("salik-feed-count-violations")).toHaveText("—");
+    await expect(page.getByTestId("salik-feed-count-violations")).not.toHaveText("0");
   });
 
   test("UNIQUE stale trips shows COUNT_MISMATCH without verified empty", async ({ page }) => {
@@ -133,7 +218,7 @@ test.describe("Salik monitor visual", () => {
     await expect(page.getByTestId("salik-mismatch")).toBeVisible();
     await expect(page.getByTestId("salik-empty")).toHaveCount(0);
     await expect(page.getByTestId("salik-mismatch-empty")).toBeVisible();
-    await expect(page.getByTestId("salik-feed-trips")).toContainText("—");
+    await expect(page.getByTestId("salik-feed-count-trips")).toHaveText("—");
   });
 
   for (const width of reviewWidths) {

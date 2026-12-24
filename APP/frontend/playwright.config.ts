@@ -29,7 +29,11 @@ export default defineConfig({
     },
     {
       name: "chromium-ar-desktop",
-      testIgnore: [/driving-license-ocr\.spec\.ts/, /salik-monitor\.visual\.spec\.ts/],
+      testIgnore: [
+        /driving-license-ocr\.spec\.ts/,
+        /salik-monitor\.visual\.spec\.ts/,
+        /integrations-workspace\.spec\.ts/,
+      ],
       use: {
         ...devices["Desktop Chrome"],
         locale: "ar-AE",
@@ -39,7 +43,9 @@ export default defineConfig({
     },
     {
       name: "salik-visual-desktop",
-      testMatch: /salik-monitor\.visual\.spec\.ts/,
+      testMatch: /salik-monitor\.visual\.spec\.ts|integrations-workspace\.spec\.ts/,
+      fullyParallel: false,
+      workers: 1,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },
