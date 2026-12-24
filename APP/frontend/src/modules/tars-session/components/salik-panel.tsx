@@ -52,7 +52,8 @@ function deadlineSoon(expires: string | undefined, now: number) {
 function statusVariant(status: string): "success" | "warning" | "danger" | "neutral" {
   if (status === "OK" || status === "DRY_OK") return "success";
   if (status === "FAILED" || status === "DRY_FAILED") return "danger";
-  if (status === "STALE" || status === "PARTIAL" || status === "READING") return "warning";
+  if (status === "STALE" || status === "PARTIAL" || status === "DRY_PARTIAL" || status === "READING")
+    return "warning";
   return "neutral";
 }
 
@@ -285,7 +286,9 @@ export function SalikPanel() {
   const feedTimes = Object.values(data)
     .map((item) => item?.checked)
     .filter((value): value is string => Boolean(value));
-  const lastSync = balanceAt ?? feedTimes.sort().at(-1);
+  const lastSuccess = current.lastSuccessAt ?? balanceAt ?? feedTimes.sort().at(-1);
+  const lastAttempt = current.attempted ?? null;
+  const availability = current.feedAvailability;
   const pendingFeed = data.pending;
   const pendingVerified = feedIsVerified(pendingFeed);
   const accountOutstanding = pendingVerified ? sumOutstanding(pendingFeed?.rows ?? []) : undefined;
@@ -350,10 +353,15 @@ export function SalikPanel() {
         </div>
         <div>
           <p className={styles.metricLabel}>{t("lastSync")}</p>
-          <p className={styles.metricValueSm}>{lastSync ? formatIso(lastSync, syncDay) : "—"}</p>
+          <p className={styles.metricValueSm}>{lastSuccess ? formatIso(lastSuccess, syncDay) : "—"}</p>
           <p className={styles.metricNote}>
-            {lastSync ? `${formatIso(lastSync, syncClock)} · ${t("dubaiTime")}` : t("dubaiTime")}
+            {lastSuccess ? `${formatIso(lastSuccess, syncClock)} · ${t("dubaiTime")}` : t("dubaiTime")}
           </p>
+          {lastAttempt ? (
+            <p className={styles.metricNote} data-testid="salik-last-attempt">
+              {t("lastAttempt")}: {formatIso(lastAttempt, syncClock)}
+            </p>
+          ) : null}
         </div>
         <div>
           <p className={styles.metricLabel}>{t("statusLabel")}</p>
@@ -368,6 +376,23 @@ export function SalikPanel() {
           </p>
         </div>
       </div>
+
+      {status === "PARTIAL" || status === "DRY_PARTIAL" ? (
+        <p className={`${styles.banner} ${styles.bannerWarn}`} data-testid="salik-partial" role="status">
+          {t("partialKeep")}
+          {availability ? (
+            <span className={styles.metricNote}>
+              {" "}
+              {feeds
+                .map((name) =>
+                  availability[name] ? `${t(name)}: ${t(`feedState.${availability[name]}`)}` : null,
+                )
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       {status === "STALE" || status === "FAILED" || status === "DRY_FAILED" ? (
         <p

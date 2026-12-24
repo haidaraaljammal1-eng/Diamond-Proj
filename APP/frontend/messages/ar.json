@@ -43,6 +43,15 @@
     "balance": "الرصيد",
     "balanceNote": "آخر رصيد مؤكد من البوابة",
     "lastSync": "آخر مزامنة ناجحة",
+    "lastAttempt": "آخر محاولة قراءة",
+    "partialKeep": "آخر قراءة جزئية. الأقسام الصالحة السابقة ما زالت ظاهرة.",
+    "feedState": {
+      "available": "متاح",
+      "missing": "لم يُجمَع",
+      "unverified": "تخطيط غير مؤكد",
+      "warning": "يحتاج مراجعة",
+      "failed": "فشل"
+    },
     "dubaiTime": "توقيت دبي",
     "statusLabel": "حالة القراءة",
     "snapshotKept": "تُعرض آخر لقطة صالحة",

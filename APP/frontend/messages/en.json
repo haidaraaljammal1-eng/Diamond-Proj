@@ -43,6 +43,15 @@
     "balance": "Balance",
     "balanceNote": "Last confirmed portal balance",
     "lastSync": "Last successful sync",
+    "lastAttempt": "Last read attempt",
+    "partialKeep": "Latest read was partial. Prior valid sections remain visible.",
+    "feedState": {
+      "available": "available",
+      "missing": "not collected",
+      "unverified": "unverified layout",
+      "warning": "needs review",
+      "failed": "failed"
+    },
     "dubaiTime": "Asia/Dubai",
     "statusLabel": "Read status",
     "snapshotKept": "Last valid snapshot is shown",

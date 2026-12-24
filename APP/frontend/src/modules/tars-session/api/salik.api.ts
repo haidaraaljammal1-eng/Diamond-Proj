@@ -7,12 +7,32 @@ export type SalikRecord = {
   duration?: string; service?: string; entryAt?: string; exitAt?: string; cardNumber?: string;
 };
 type Feed = { checked: string; warning?: string; rows: SalikRecord[] };
+export type SalikFeedDiagnostic = {
+  feed: string;
+  stage: string;
+  errorCode: string;
+  durationMs?: number;
+  matchedRowCount?: number;
+  extractedRowCount?: number;
+  paginationCount?: number;
+  exportReceived?: boolean;
+  exportDecoded?: boolean;
+  validationResult?: string;
+};
+export type SalikFeedAvailability = "available" | "missing" | "unverified" | "warning" | "failed";
 export type SalikSummary = {
   companyId: number;
   code: string;
   status: string;
   attempted?: string | null;
-  snapshot: { balance?: number; balanceAt?: string; feeds: Partial<Record<FeedName, Feed>> };
+  lastSuccessAt?: string | null;
+  feedAvailability?: Partial<Record<FeedName, SalikFeedAvailability>>;
+  snapshot: {
+    balance?: number;
+    balanceAt?: string;
+    feeds: Partial<Record<FeedName, Feed>>;
+    meta?: { diagnostics?: SalikFeedDiagnostic[]; tripsReconcileDay?: string };
+  };
 };
 
 export async function fetchSalik() {
