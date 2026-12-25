@@ -183,3 +183,5 @@ FinanceScreen → useFinance* hooks → finance.store → finance.api → Fastif
 ## Trusted collections rule
 
 Customer collections are trusted confirmed collections (Stripe card + explicit CASH). Finance V1 has no Deposit, no Invoices, and no ad-hoc manual customer collection UI outside the CASH rental / CASH road-liability flows.
+
+Ledger, KPI, outstanding, and receivable amounts are integer fils so fractional Salik/parking collections stay exact. Manual expense create/edit remains whole AED; the ledger converts that AED amount to fils at write. Display divides fils by 100.

@@ -8,13 +8,13 @@ Staff run `POST /archive/sync` (`archive.manage` / `diamond.fn.archive.full`). T
 
 - Links at most one `ArchiveRow` per signed contract via nullable unique `contractId`.
 - Recomputes automatic columns from Contracts, Car-Out/Car-In, RENTAL payments, reconciliation **FUEL** and **DAMAGE** lines, and matched road-liability customer charges.
-- `blackPoints` stores the sum of reconciliation **DAMAGE** line amounts (UI label: أضرار / Damage); not traffic black points.
-- `total` = `fuel` + `salik` + manual `parking` + `blackPoints` + `fines` only (extras / `المجموع`; `rentalTotal` is excluded). Null components treated as 0 in the sum only when at least one component is non-null. Payment columns do not affect `total`.
-- `rentalTotal`: sum of confirmed `ContractPayment` with `purpose = RENTAL` only.
+- `blackPoints` stores the sum of reconciliation **DAMAGE** line amounts (UI label: أضرار / Damage); not traffic black points. Stored amounts are fils.
+- `total` = `fuel` + `salik` + `parking` + `blackPoints` + `fines` only (extras / `المجموع`; `rentalTotal` is excluded). Null components treated as 0 in the sum only when at least one component is non-null. Payment columns do not affect `total`.
+- `rentalTotal`: sum of confirmed `ContractPayment` with `purpose = RENTAL`, converted from whole AED to fils.
 - `cash` / `visa`: recomputed from payment **methods** (not reconciliation payment amounts). Rental portion uses confirmed `RENTAL` method(s) against effective `rentalTotal`. Extras portion uses current row `total` allocated by confirmed `RECONCILIATION` method (`CASH` → cash, `CARD` → visa). No reconciliation payment → extras are not allocated to cash/visa until a method exists.
 - `transfer` / `remaining`: manual ledger columns only; Pull Sync never writes them.
 - Never updates `description`, `dollar`, `transfer`, `remaining`.
-- Charge columns `fuel`, `salik`, `blackPoints`, `fines` sync from sources unless `manualOverrides.{field} === true` on the row; `parking` is never written by sync (staff/import only).
+- Charge columns `fuel`, `salik`, `parking`, `blackPoints`, `fines` sync from sources unless `manualOverrides.{field} === true` on the row. `SALIK_PARKING` customer charges write `parking`; `SALIK_TOLL` / `SALIK_VIOLATION` write `salik`.
 - Advances global `ArchiveSyncState.lastSuccessfulSyncAt` only after a fully successful run (`syncStartedAt` cursor, incremental discovery by source `updatedAt` / `createdAt`).
 
 Legacy rows without `contractId` are untouched.
@@ -36,12 +36,12 @@ Legacy rows without `contractId` are untouched.
 | `customerPhone` | `String?` | Never numeric — preserves `+`, leading zeros, spaces |
 | `description` | `String?` | |
 | `days` | `Int?` | |
-| `dailyRate`, `rentalTotal` | `Int?` | Whole AED |
-| `salik`, `parking`, `fuel`, `fines`, `total` | `Int?` | Whole AED |
-| `blackPoints` | `Int?` | Damage total (reconciliation `DAMAGE` lines) unless manually overridden |
+| `dailyRate`, `rentalTotal` | `Int?` | Integer fils |
+| `salik`, `parking`, `fuel`, `fines`, `total` | `Int?` | Integer fils |
+| `blackPoints` | `Int?` | Damage total in fils (reconciliation `DAMAGE` lines) unless manually overridden |
 | `manualOverrides` | `Json` | Per sync-auto field: when `true`, pull-sync must not overwrite that column |
 | `manualCellValues` | `Json` | Optional raw display text per editable field when staff enters non-typed values (e.g. `days: "شهري"`); typed columns unchanged; default `{}` |
-| `cash`, `visa`, `transfer`, `remaining` | `Int?` | Whole AED (manual ledger amounts) |
+| `cash`, `visa`, `transfer`, `remaining` | `Int?` | Integer fils (manual ledger amounts) |
 | `dollar` | `Int?` | Manual USD cash column (whole dollars, not AED) |
 | `createdAt`, `updatedAt` | `DateTime` | |
 
@@ -123,7 +123,7 @@ Base path: `/archive` (admin autoload).
 
 Archive money cells follow the Diamond backend convention: **whole currency units as `Int`**, never `Float`. Operational modules (contracts, finance, maintenance, vehicle rates) use the same pattern; `Decimal` in this repo is reserved for non-money precision (GPS coordinates, `extraKmRate`).
 
-- AED columns (`dailyRate`, `rentalTotal`, `salik`, `parking`, `fuel`, `fines`, `total`, `cash`, `visa`, `transfer`, `remaining`) store whole AED.
+- AED columns (`dailyRate`, `rentalTotal`, `salik`, `parking`, `fuel`, `fines`, `total`, `cash`, `visa`, `transfer`, `remaining`) store integer fils. Rental AED converts at sync. `SALIK_PARKING` writes the parking column; tolls and Salik violations write salik.
 - `dollar` is the legacy USD cash column — whole US dollars, manually entered, not converted or linked to Stripe.
 
 No automatic totals or cross-column calculations.

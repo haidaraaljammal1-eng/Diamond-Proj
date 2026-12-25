@@ -2,7 +2,7 @@
 
 Staff operational page (future UI: **Violations & Salik** / **المخالفات وسالك**). Backend domain name is **Road Liabilities**.
 
-This is not a manual data-entry module. RTA violations, Salik tolls, and Salik violations enter only through provider/ingestion boundaries.
+This is not a manual data-entry module. RTA violations, Salik tolls, Salik parking, and Salik violations enter only through provider/ingestion boundaries.
 
 ## Domain purpose
 
@@ -142,7 +142,17 @@ Official RTA/Salik amount on `RoadLiability.amount` is immutable. Staff may **in
 - After confirmation the charge is locked; a different amount is `ROAD_LIABILITY_ALREADY_CHARGED`
 - Future automatic fee suggestions may change `suggestedCustomerChargeAmount` only (`buildRoadLiabilityChargeProposal`)
 
-Line mapping: `RTA_VIOLATION` / `SALIK_VIOLATION` → `VIOLATION`; `SALIK_TOLL` → `SALIK`.
+Line mapping: `RTA_VIOLATION` / `SALIK_VIOLATION` → `VIOLATION`; `SALIK_TOLL` → `SALIK`; `SALIK_PARKING` → `SALIK_PARKING`. Parking never falls through to `VIOLATION`.
+
+## Exact fils (Phase 15B)
+
+Road-liability amounts, customer-charge snapshots, reconciliation lines/totals, post-close receivables, road/recon/post-close payments, unified invoices, finance ledger, and archive money columns are integer **fils** (1 AED = 100 fils). Rental `agreedAmount`, renewal `additionalAmount`, maintenance cost, and manual expenses stay whole AED and convert only at invoice, ledger, archive, and Stripe boundaries.
+
+- Ingest accepts integer fils, including official `0`. Zero is history only: observation is stored, no financial liability, charge, reconciliation line, receivable, invoice, or financial notification.
+- Staff manual charges still accept whole AED `amountAed` and convert once to fils.
+- Historical whole-AED rows convert once (`* 100`) in migration `20261225120000_road_liability_fils_parking`. Do not multiply a field already stored as fils.
+- Rollback is safe only while every converted value remains divisible by 100. New enum values cannot be dropped while rows reference them.
+- PostgreSQL `INTEGER` fils max is 2,147,483,647 (21,474,836.47 AED). Migration aborts if any historical amount would overflow.
 
 GPS predictions never create ReconciliationLine or Post-Close Receivable.
 
