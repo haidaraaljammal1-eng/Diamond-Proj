@@ -1,6 +1,6 @@
 "use client";
 
-import { formatFinanceAed } from "../../utils/format-finance-money";
+import { formatFinanceFils } from "../../utils/format-finance-money";
 import styles from "./finance-breakdown-list.module.css";
 
 export interface FinanceBreakdownItem {
@@ -39,7 +39,7 @@ export function FinanceBreakdownList({
         >
           <div className={styles.meta}>
             <span className={styles.label}>{item.label}</span>
-            <span className={styles.amount} dir="ltr">{formatFinanceAed(item.amount)}</span>
+            <span className={styles.amount} dir="ltr">{formatFinanceFils(item.amount)}</span>
           </div>
           {item.count != null && countLabel ? (
             <span className={styles.count}>{countLabel(item.count)}</span>

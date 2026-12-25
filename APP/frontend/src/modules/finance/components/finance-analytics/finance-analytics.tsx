@@ -10,7 +10,7 @@ import {
   expenseCategoryLabel,
   receivableSourceLabel,
 } from "../../utils/finance-labels";
-import { formatFinanceAed } from "../../utils/format-finance-money";
+import { formatFinanceFils } from "../../utils/format-finance-money";
 import { resolveFinanceErrorMessage } from "../../utils/resolve-finance-error";
 import { FinanceBreakdownList } from "../finance-breakdown-list/finance-breakdown-list";
 import styles from "./finance-analytics.module.css";
@@ -91,7 +91,7 @@ export function FinanceAnalyticsSection({
                 expense: t("analytics.expenses"),
                 net: t("analytics.netMovement"),
               }}
-              format={formatFinanceAed}
+              format={formatFinanceFils}
               formatCompact={formatCompactAmount}
             />
           )}

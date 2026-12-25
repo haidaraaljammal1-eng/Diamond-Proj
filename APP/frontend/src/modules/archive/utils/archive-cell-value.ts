@@ -1,5 +1,21 @@
 import type { ArchiveEditableField, ArchiveRow } from "../types/archive.types";
 import { archiveDateFromApi, archiveDateToApi } from "./archive-date.ts";
+import { filsToAedInput, parseAedInputToFils } from "../../../shared/utils/fils-money.ts";
+
+const ARCHIVE_FILS_FIELDS = new Set<ArchiveEditableField>([
+  "dailyRate",
+  "rentalTotal",
+  "salik",
+  "parking",
+  "fuel",
+  "blackPoints",
+  "fines",
+  "total",
+  "cash",
+  "visa",
+  "transfer",
+  "remaining",
+]);
 
 export function readArchiveCellDisplay(row: ArchiveRow, field: ArchiveEditableField): string {
   const manual = row.manualCellValues?.[field];
@@ -9,6 +25,9 @@ export function readArchiveCellDisplay(row: ArchiveRow, field: ArchiveEditableFi
   if (value === null || value === undefined) return "";
   if (field === "deliveryDate" || field === "returnDate") {
     return archiveDateFromApi(String(value));
+  }
+  if (ARCHIVE_FILS_FIELDS.has(field) && typeof value === "number") {
+    return filsToAedInput(value);
   }
   return String(value);
 }
@@ -51,6 +70,12 @@ export function parseArchiveCellPatch(
     field === "remaining"
   ) {
     if (!trimmed) return null;
+    if (ARCHIVE_FILS_FIELDS.has(field)) {
+      if (trimmed === "0" || trimmed === "0.0" || trimmed === "0.00") return 0;
+      const fils = parseAedInputToFils(trimmed);
+      if (fils != null) return fils;
+      return trimmed;
+    }
     if (/^\d+$/.test(trimmed)) {
       const parsed = Number.parseInt(trimmed, 10);
       if (Number.isFinite(parsed) && parsed >= 0) return parsed;

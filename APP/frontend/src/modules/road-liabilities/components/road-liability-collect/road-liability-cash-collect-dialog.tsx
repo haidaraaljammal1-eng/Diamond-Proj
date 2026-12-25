@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
 import { Dialog } from "@/shared/components/ui/dialog";
-import { formatAed } from "@/modules/dashboard/utils/money";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import type { ApiRequestError } from "@/infrastructure/api/errors";
 import { resolveRoadLiabilitiesErrorMessage } from "../../utils/resolve-road-liabilities-error";
 import type {
@@ -69,7 +69,7 @@ export function RoadLiabilityCashCollectDialog({
             </div>
             <div className={styles.row}>
               <dt>{t("collect.customerCharge")}</dt>
-              <dd dir="ltr">{formatAed(charge.customerChargeAmount)}</dd>
+              <dd dir="ltr">{formatFilsAsAed(charge.customerChargeAmount)}</dd>
             </div>
             <div className={styles.row}>
               <dt>{t("collect.cashPaymentMethod")}</dt>

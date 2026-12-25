@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
-import { formatAed } from "@/modules/dashboard/utils/money";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import type { ChargeReviewUiState } from "../../types/road-liability-charge-review.types";
 import styles from "./road-liability-charge-review.module.css";
 
@@ -61,16 +61,16 @@ export function RoadLiabilityChargeReviewSection({
           <div className={styles.rows}>
             <div className={styles.row}>
               <span>{t("charge.officialAmount")}</span>
-              <b dir="ltr">{formatAed(review.officialAmount)}</b>
+              <b dir="ltr">{formatFilsAsAed(review.officialAmount)}</b>
             </div>
             <div className={styles.row}>
               <span>{t("charge.additional")}</span>
-              <b dir="ltr">{formatAed(review.adjustmentAmount ?? 0)}</b>
+              <b dir="ltr">{formatFilsAsAed(review.adjustmentAmount ?? 0)}</b>
             </div>
             <div className={styles.row}>
               <span>{t("charge.customerCharge")}</span>
               <b dir="ltr" data-testid="road-liability-charge-locked-customer">
-                {formatAed(review.customerChargeAmount ?? 0)}
+                {formatFilsAsAed(review.customerChargeAmount ?? 0)}
               </b>
             </div>
           </div>
@@ -108,13 +108,13 @@ export function RoadLiabilityChargeReviewSection({
             <dl className={styles.officialPlate}>
               <dt>{t("charge.officialAmount")}</dt>
               <dd dir="ltr" data-testid="road-liability-charge-official">
-                {formatAed(review.officialAmount)}
+                {formatFilsAsAed(review.officialAmount)}
               </dd>
             </dl>
             <p className={styles.lockBanner}>{t("charge.officialHint")}</p>
             <div className={styles.row}>
               <span>{t("charge.suggested")}</span>
-              <b dir="ltr">{formatAed(review.suggestedCustomerChargeAmount)}</b>
+              <b dir="ltr">{formatFilsAsAed(review.suggestedCustomerChargeAmount)}</b>
             </div>
           </>
         ) : null}

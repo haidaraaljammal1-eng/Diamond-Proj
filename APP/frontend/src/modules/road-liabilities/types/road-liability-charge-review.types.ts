@@ -1,4 +1,4 @@
-export type RoadLiabilityChargeType = "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+export type RoadLiabilityChargeType = "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
 
 export type CustomerChargeDestination =
   | "RECONCILIATION"

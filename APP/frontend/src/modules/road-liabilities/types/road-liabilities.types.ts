@@ -4,7 +4,8 @@ import type { CustomerChargeDestination } from "./road-liability-charge-review.t
 export type RoadLiabilityType =
   | "rta_violation"
   | "salik_toll"
-  | "salik_violation";
+  | "salik_violation"
+  | "salik_parking";
 
 export type RoadLiabilityConfirmationStatus =
   | "pending_confirmation"
@@ -51,6 +52,7 @@ export const ROAD_LIABILITY_TYPES: RoadLiabilityType[] = [
   "rta_violation",
   "salik_toll",
   "salik_violation",
+  "salik_parking",
 ];
 
 export const ROAD_LIABILITY_SOURCES: Exclude<RoadLiabilitySourceFilter, "all">[] = [
@@ -204,6 +206,7 @@ export interface RoadLiabilitySummaryDto {
   byType: {
     rtaViolations: number;
     salikTolls: number;
+    salikParking: number;
     salikViolations: number;
   };
   providers: {

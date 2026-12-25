@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
 import { Dialog } from "@/shared/components/ui/dialog";
-import { formatAed } from "@/modules/dashboard/utils/money";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import type { ApiRequestError } from "@/infrastructure/api/errors";
 import { resolveRoadLiabilitiesErrorMessage } from "../../utils/resolve-road-liabilities-error";
 import type {
@@ -30,9 +30,11 @@ const FAILURE_TYPE_MAP: Record<string, RoadLiabilityType> = {
   RTA_VIOLATION: "rta_violation",
   SALIK_TOLL: "salik_toll",
   SALIK_VIOLATION: "salik_violation",
+  SALIK_PARKING: "salik_parking",
   rta_violation: "rta_violation",
   salik_toll: "salik_toll",
   salik_violation: "salik_violation",
+  salik_parking: "salik_parking",
 };
 
 const CUSTOMER_FIELD_KEYS = [
@@ -137,7 +139,7 @@ export function RoadLiabilityCollectionFailureDialog({
               {failure.liability.amount != null ? (
                 <div className={styles.row}>
                   <dt>{t("collectionFailure.amount")}</dt>
-                  <dd dir="ltr">{formatAed(failure.liability.amount)}</dd>
+                  <dd dir="ltr">{formatFilsAsAed(failure.liability.amount)}</dd>
                 </div>
               ) : null}
             </dl>

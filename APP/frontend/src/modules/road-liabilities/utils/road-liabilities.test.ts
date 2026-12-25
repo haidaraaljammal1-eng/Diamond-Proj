@@ -102,14 +102,14 @@ describe("violations.read permission", () => {
 
 describe("summary rendering and confirmed amount", () => {
   it("formats confirmed open amount from the backend value", () => {
-    assert.equal(formatConfirmedOpenAmount(654), formatAed(654));
-    assert.equal(formatConfirmedOpenAmount(0), "AED 0");
-    assert.equal(formatConfirmedOpenAmount(654), "AED 654");
+    assert.equal(formatConfirmedOpenAmount(65400), "AED 654.00");
+    assert.equal(formatConfirmedOpenAmount(0), "AED 0.00");
+    assert.equal(formatConfirmedOpenAmount(1250), "AED 12.50");
   });
 
   it("uses three primary KPI fields including unique needsAttentionCount", () => {
     const overlay = buildRoadLiabilitiesSimulationOverlay();
-    assert.equal(overlay.summary.confirmedOpenAmount, 758);
+    assert.equal(overlay.summary.confirmedOpenAmount, 75800);
     assert.equal(overlay.summary.pendingConfirmationCount, 1);
     assert.equal(overlay.summary.needsAttentionCount, 3);
     const summary = readFileSync(
@@ -139,7 +139,7 @@ describe("summary rendering and confirmed amount", () => {
     const pending = overlay.items.find(isGpsPredictionOnly);
     assert.ok(pending);
     assert.equal(pending.amount, null);
-    assert.equal(overlay.summary.confirmedOpenAmount, 758);
+    assert.equal(overlay.summary.confirmedOpenAmount, 75800);
     assert.equal(pending.amount == null || pending.amount === 0, true);
     assert.notEqual(overlay.summary.confirmedOpenAmount, pending.amount);
   });
@@ -160,13 +160,15 @@ describe("list labels and three status dimensions", () => {
     assert.equal(typeTranslationKey("salik_violation"), "type.salik_violation");
     const types = en.RoadLiabilities.type as Record<string, string>;
     const typesAr = ar.RoadLiabilities.type as Record<string, string>;
-    assert.equal(types.rta_violation, "RTA Violation");
+    assert.equal(types.rta_violation, "Traffic Violation");
     assert.equal(types.salik_toll, "Salik Toll");
+    assert.equal(types.salik_parking, "Salik Parking");
     assert.equal(types.salik_violation, "Salik Violation");
     assert.equal(types.salik_toll.includes("Violation"), false);
-    assert.equal(typesAr.rta_violation, "مخالفة RTA");
+    assert.equal(typesAr.rta_violation, "المخالفات المرورية");
     assert.equal(typesAr.salik_toll, "رسوم سالك");
-    assert.equal(typesAr.salik_violation, "مخالفة سالك");
+    assert.equal(typesAr.salik_parking, "رسوم المواقف");
+    assert.equal(typesAr.salik_violation, "مخالفات سالك");
   });
 
   it("labels RTA, Salik, and GPS Detection sources", () => {
@@ -398,11 +400,11 @@ describe("Demo Simulation overlay", () => {
     assert.equal(pending.amount, null);
     assert.equal(isGpsPredictionOnly(pending), true);
     assert.equal(isGpsThenAuthoritative(confirmed), true);
-    assert.equal(confirmed.amount, 4);
+    assert.equal(confirmed.amount, 400);
     assert.equal(rta.type, "rta_violation");
     assert.equal(rta.confirmationStatus, "confirmed");
     assert.equal(rta.contract?.status, "REVIEW");
-    assert.equal(rta.amount, 600);
+    assert.equal(rta.amount, 60000);
     const attachedViolation = overlay.items.find((item) => item.id === "sim-rl-salik-violation");
     assert.equal(attachedViolation?.reconciliationAttached, true);
     assert.equal(unmatched.attributionStatus, "unmatched");

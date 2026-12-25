@@ -33,6 +33,7 @@ export type ReconciliationLineType =
   | "FUEL"
   | "LATE"
   | "SALIK"
+  | "SALIK_PARKING"
   | "VIOLATION"
   | "OTHER";
 
@@ -291,7 +292,7 @@ export interface ContractPostCloseReceivableItemDto {
   currency: string;
   status: "OPEN" | "SETTLED" | "VOID";
   settledAt?: string | null;
-  roadLiabilityType: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  roadLiabilityType: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   createdAt: string;
 }
 
@@ -303,7 +304,7 @@ export interface ContractPostCloseReceivablesSummaryDto {
 
 export interface ContractDeferredReconciliationChargeDto {
   id: string;
-  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   referenceNumber: string;
   amount: number;
   currency: string;

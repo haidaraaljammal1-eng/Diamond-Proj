@@ -29,7 +29,7 @@ type SimulationPageMeta = {
 };
 
 export const SIMULATED_FINANCE_PREFIX = "sim-fin-";
-export const FINANCE_SIMULATION_OUTSTANDING_TOTAL = 2540;
+export const FINANCE_SIMULATION_OUTSTANDING_TOTAL = 254000;
 export const FINANCE_SIMULATION_RECEIVABLE_COUNT = 4;
 
 export function isSimulatedFinanceId(id: string | null | undefined): boolean {
@@ -112,6 +112,7 @@ function movement(
     reference: partial.reference ?? null,
     manualExpenseStatus: isManual ? (partial.manualExpenseStatus ?? "ACTIVE") : null,
     ...partial,
+    amount: partial.amount * 100,
     description: partial.descriptions.en,
   };
 }
@@ -173,9 +174,9 @@ function receivable(partial: {
     contractNumber: partial.contractNumber,
     customer: customer(partial.customerId, partial.customerName),
     vehicle: VOGUE,
-    amountDue: partial.outstandingAmount,
+    amountDue: partial.outstandingAmount * 100,
     amountPaid: 0,
-    outstandingAmount: partial.outstandingAmount,
+    outstandingAmount: partial.outstandingAmount * 100,
     currency: "AED",
     obligationCreatedAt: partial.obligationCreatedAt,
     paymentState: "UNPAID",
@@ -1051,7 +1052,7 @@ export function applySimulatedManualExpenseCorrection(
     if (entry.manualExpenseId !== id || entry.kind !== "MANUAL_EXPENSE") return entry;
     return {
       ...entry,
-      amount: detail.amount,
+      amount: detail.amount * 100,
       occurredAt: detail.recognizedAt,
       vehicle: detail.vehicle,
       category: detail.category,

@@ -1781,8 +1781,9 @@
         "DAMAGE": "ضرر",
         "FUEL": "وقود",
         "LATE": "تأخير",
-        "SALIK": "سالك",
-        "VIOLATION": "مخالفة",
+        "SALIK": "رسوم سالك",
+        "SALIK_PARKING": "رسوم المواقف",
+        "VIOLATION": "المخالفات المرورية",
         "OTHER": "أخرى"
       }
     },
@@ -1830,8 +1831,10 @@
       "collectRenewal": "تحصيل التجديد",
       "attachedLiabilities": "مرفقة بالمطابقة",
       "pendingLiabilities": "تحتاج مراجعة",
-      "salik": "سالك",
-      "trafficViolation": "مخالفة مرورية",
+      "salik": "رسوم سالك",
+      "salikParking": "رسوم المواقف",
+      "salikViolation": "مخالفات سالك",
+      "trafficViolation": "المخالفات المرورية",
       "needsReview": "تحتاج مراجعة",
       "officialAmount": "المبلغ الرسمي",
       "adminFee": "رسوم إدارية",
@@ -2949,9 +2952,10 @@
       "not_ready": "غير جاهزة للتحصيل"
     },
     "type": {
-      "rta_violation": "مخالفة RTA",
+      "rta_violation": "المخالفات المرورية",
       "salik_toll": "رسوم سالك",
-      "salik_violation": "مخالفة سالك"
+      "salik_parking": "رسوم المواقف",
+      "salik_violation": "مخالفات سالك"
     },
     "source": {
       "RTA": "RTA",

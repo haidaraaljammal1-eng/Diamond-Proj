@@ -368,24 +368,24 @@ describe("simulated charge review", () => {
     const rta = simulatedReconciliationForLiability(overlay, "sim-rl-rta-open");
     const gps = simulatedReconciliationForLiability(overlay, "sim-rl-gps-pending");
     const attached = simulatedReconciliationForLiability(overlay, "sim-rl-salik-violation");
-    assert.equal(rta.available[0]?.officialAmount, 600);
-    assert.equal(rta.available[0]?.suggestedCustomerChargeAmount, 600);
+    assert.equal(rta.available[0]?.officialAmount, 60000);
+    assert.equal(rta.available[0]?.suggestedCustomerChargeAmount, 60000);
     assert.deepEqual(gps.available, []);
     assert.equal(attached.attached[0]?.locked, true);
-    assert.equal(attached.attached[0]?.customerChargeAmount, 50);
-    assert.equal(overlay.summary.confirmedOpenAmount, 758);
+    assert.equal(attached.attached[0]?.customerChargeAmount, 5000);
+    assert.equal(overlay.summary.confirmedOpenAmount, 75800);
   });
 
   it("locks 600→720 locally without a backend write", () => {
     const overlay = buildRoadLiabilitiesSimulationOverlay();
     const next = applySimulatedChargeReview(overlay, "sim-rl-rta-open", {
-      customerChargeAmount: 720,
+      customerChargeAmount: 72000,
       adjustmentReason: "Administration Fee",
     });
     const locked = next.attachedCharges["sim-rl-rta-open"];
-    assert.equal(locked?.officialAmount, 600);
-    assert.equal(locked?.adjustmentAmount, 120);
-    assert.equal(locked?.customerChargeAmount, 720);
+    assert.equal(locked?.officialAmount, 60000);
+    assert.equal(locked?.adjustmentAmount, 12000);
+    assert.equal(locked?.customerChargeAmount, 72000);
     assert.equal(locked?.adjustmentReason, "Administration Fee");
     assert.equal(next.items.find((item) => item.id === "sim-rl-rta-open")?.reconciliationAttached, true);
     const gps = applySimulatedChargeReview(overlay, "sim-rl-gps-pending", {
@@ -414,7 +414,7 @@ describe("simulated charge review", () => {
     const gpsReview = simulatedCustomerChargeReview(overlay, gpsOnly);
     assert.equal(gpsReview.state, "NOT_ELIGIBLE");
     const charged = applySimulatedChargeReview(overlay, "sim-rl-late-rta", {
-      customerChargeAmount: 120,
+      customerChargeAmount: 12000,
       adjustmentReason: "Administration Fee",
     });
     const locked = simulatedCustomerChargeReview(charged, charged.details["sim-rl-late-rta"]!);
@@ -424,7 +424,7 @@ describe("simulated charge review", () => {
     assert.equal(locked.reconciliationLineId, null);
     assert.equal(charged.summary.confirmedOpenAmount, overlay.summary.confirmedOpenAmount);
     const afterGpsConfirm = applySimulatedChargeReview(overlay, "sim-rl-late-salik-gps", {
-      customerChargeAmount: 4,
+      customerChargeAmount: 400,
     });
     const lockedSalik = simulatedCustomerChargeReview(
       afterGpsConfirm,

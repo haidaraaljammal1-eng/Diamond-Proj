@@ -55,7 +55,7 @@ describe("archive cell value", () => {
   });
 
   it("accepts decimal money as text", () => {
-    assert.equal(parseArchiveCellPatch("cash", "1250.50"), "1250.50");
+    assert.equal(parseArchiveCellPatch("cash", "1250.50"), 125050);
   });
 
   it("prefers manualCellValues for display", () => {
@@ -66,6 +66,7 @@ describe("archive cell value", () => {
   });
 
   it("parses sparse patch for one field only", () => {
-    assert.equal(parseArchiveCellPatch("visa", "570"), 570);
+    assert.equal(parseArchiveCellPatch("visa", "570"), 57000);
+    assert.equal(readArchiveCellDisplay({ ...baseRow, salik: 1250 }, "salik"), "12.50");
   });
 });

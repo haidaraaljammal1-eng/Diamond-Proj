@@ -40,7 +40,8 @@ export interface ReconciliationLineDto {
 export type ReconciliationRoadLiabilityType =
   | "RTA_VIOLATION"
   | "SALIK_TOLL"
-  | "SALIK_VIOLATION";
+  | "SALIK_VIOLATION"
+  | "SALIK_PARKING";
 
 export interface ReconciliationRoadLiabilityDto {
   id: string;

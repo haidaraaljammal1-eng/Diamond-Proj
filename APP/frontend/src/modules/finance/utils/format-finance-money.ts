@@ -1,6 +1,12 @@
-/** Whole-AED finance display — consistent across Finance V1. */
+import { formatFilsAsAed, formatSignedFilsAsAed } from "../../../shared/utils/fils-money.ts";
+
+/** Whole-AED expense display. Ledger/KPI/receivable amounts are fils. */
 export function formatFinanceAed(value: number): string {
   return `AED ${Math.round(value).toLocaleString("en-US")}`;
+}
+
+export function formatFinanceFils(value: number): string {
+  return formatFilsAsAed(value);
 }
 
 export function formatSignedFinanceAed(
@@ -10,6 +16,13 @@ export function formatSignedFinanceAed(
   const prefix =
     direction === "EXPENSE" ? "- " : direction === "EXPENSE_REVERSAL" ? "+ " : "+ ";
   return `${prefix}${formatFinanceAed(value)}`;
+}
+
+export function formatSignedFinanceFils(
+  value: number,
+  direction: "COLLECTION" | "EXPENSE" | "EXPENSE_REVERSAL",
+): string {
+  return formatSignedFilsAsAed(value, direction);
 }
 
 /** Operational Ledger amount: voided Manual Expense is unsigned and struck through in CSS. */
@@ -22,7 +35,7 @@ export function formatOperationalLedgerAmount(
   },
 ): string {
   if (entry.kind === "MANUAL_EXPENSE" && entry.manualExpenseStatus === "VOID") {
-    return formatFinanceAed(amount);
+    return formatFinanceFils(amount);
   }
-  return formatSignedFinanceAed(amount, entry.direction);
+  return formatSignedFinanceFils(amount, entry.direction);
 }

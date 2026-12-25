@@ -7,6 +7,7 @@ import { Chip } from "@/shared/components/ui/chip";
 import { Dialog } from "@/shared/components/ui/dialog";
 import { Icon } from "@/shared/components/ui/icon";
 import { Input } from "@/shared/components/ui/input";
+import { filsToAedInput, formatFilsAsAed } from "@/shared/utils/fils-money";
 import type {
   FullReconciliationReadDto,
   ReconciliationLineDto,
@@ -322,7 +323,7 @@ function RoadLiabilityTable({
                 data-testid={`reconciliation-liability-official-${item.id}`}
               >
                 <span className={styles.liabilityNumeric} dir="ltr">
-                  {format.number(item.officialAmount)}
+                  {formatFilsAsAed(item.officialAmount)}
                 </span>
               </td>
               <td
@@ -330,7 +331,7 @@ function RoadLiabilityTable({
                 data-testid={`reconciliation-liability-admin-${item.id}`}
               >
                 <span className={styles.liabilityNumeric} dir="ltr">
-                  {item.adminFee > 0 ? format.number(item.adminFee) : "—"}
+                  {item.adminFee > 0 ? formatFilsAsAed(item.adminFee) : "—"}
                 </span>
               </td>
               <td
@@ -338,7 +339,7 @@ function RoadLiabilityTable({
                 data-testid={`reconciliation-liability-charge-${item.id}`}
               >
                 <span className={styles.liabilityNumeric} dir="ltr">
-                  {format.number(item.customerCharge)}
+                  {formatFilsAsAed(item.customerCharge)}
                 </span>
               </td>
               {showActions && onConfirm ? (
@@ -488,13 +489,13 @@ export function ReconciliationReturnChargesSection({
   const startEditDamage = (line: ReconciliationLineDto) => {
     setEditDamageId(line.id);
     setLocation(line.description);
-    setAmount(String(line.amount));
+    setAmount(filsToAedInput(line.amount));
     setDamageFormOpen(true);
   };
 
   const startEditFuel = (line: ReconciliationLineDto) => {
     setEditFuelId(line.id);
-    setFuelAmount(String(line.amount));
+    setFuelAmount(filsToAedInput(line.amount));
     setFuelFormOpen(true);
   };
 
@@ -577,7 +578,7 @@ export function ReconciliationReturnChargesSection({
                   {line.type === "FUEL" ? t("finalReconciliation.fuelChargeLabel") : line.description}
                 </strong>
                 <span className={styles.damageAmount} dir="ltr">
-                  {format.number(line.amount)} AED
+                  {formatFilsAsAed(line.amount)}
                 </span>
               </div>
               {editable ? (
@@ -708,7 +709,7 @@ export function ReconciliationFinancialSummary({
             <div key={entry.key}>
               <dt>{t(`reconcile.type.${summaryLineKey(entry.key)}`)}</dt>
               <dd dir="ltr">
-                {format.number(entry.amount)} {currency}
+                {formatFilsAsAed(entry.amount)}
               </dd>
             </div>
           ))}
@@ -720,14 +721,14 @@ export function ReconciliationFinancialSummary({
         <div>
           <dt>{t("finalReconciliation.reconciliationCharges")}</dt>
           <dd dir="ltr">
-            {format.number(data.reconciliationChargesAmount)} {currency}
+            {formatFilsAsAed(data.reconciliationChargesAmount)}
           </dd>
         </div>
         {data.outstandingRenewalAmount > 0 ? (
           <div>
             <dt>{t("finalReconciliation.unpaidRenewalsSubtotal")}</dt>
             <dd dir="ltr">
-              {format.number(data.outstandingRenewalAmount)} {currency}
+              {formatFilsAsAed(data.outstandingRenewalAmount)}
             </dd>
           </div>
         ) : null}
@@ -741,7 +742,7 @@ export function ReconciliationFinancialSummary({
         <div className={variant === "compact" ? styles.finalAmountCompact : styles.finalAmountRow}>
           <span>{t("finalReconciliation.finalAmountDue")}</span>
           <span className={styles.finalAmountValue} dir="ltr">
-            {format.number(data.settlementAmountDue)} {currency}
+            {formatFilsAsAed(data.settlementAmountDue)}
           </span>
         </div>
       </div>

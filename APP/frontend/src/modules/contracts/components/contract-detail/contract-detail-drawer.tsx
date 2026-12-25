@@ -20,6 +20,7 @@ import { ContractTarsStatus } from "../contract-tars/contract-tars-status";
 import { ContractTarsInlineStatus } from "../contract-tars/contract-tars-inline-status";
 import { resolveContractsErrorMessage } from "../../utils/resolve-contracts-error";
 import { formatRentalDuration } from "../../utils/format-rental-duration";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import { contractPaymentMethodLabel } from "../../utils/contract-payment-method";
 import {
   renewalCollectionState,
@@ -56,7 +57,7 @@ function reviewSettlementAmountDue(detail: ContractDetailDto): number {
     charges +
     detail.renewals
       .filter((row) => row.collectable)
-      .reduce((sum, row) => sum + row.additionalAmount, 0)
+      .reduce((sum, row) => sum + row.additionalAmount * 100, 0)
   );
 }
 
@@ -317,11 +318,13 @@ export function ContractDetailDrawer({
                     <span>
                       {item.roadLiabilityType === "SALIK_TOLL"
                         ? t("reconcile.type.SALIK")
-                        : t("reconcile.type.VIOLATION")}
+                        : item.roadLiabilityType === "SALIK_PARKING"
+                          ? t("reconcile.type.SALIK_PARKING")
+                          : t("reconcile.type.VIOLATION")}
                       {" · "}
                       {item.status === "SETTLED" ? tPay("collected") : t("detail.postCloseOpen")}
                     </span>
-                    <b dir="ltr">{money(item.amount, item.currency)}</b>
+                    <b dir="ltr">{formatFilsAsAed(item.amount)}</b>
                   </div>
                   {item.status === "OPEN" ? (
                     <StripePaymentActions
@@ -364,7 +367,7 @@ export function ContractDetailDrawer({
               <p className={styles.muted}>{t("finalReconciliation.openDialogHint")}</p>
               <Kv
                 label={t("finalReconciliation.finalAmountDue")}
-                value={money(reviewSettlementAmountDue(detail), detail.currency)}
+                value={formatFilsAsAed(reviewSettlementAmountDue(detail))}
               />
             </section>
           ) : null}
@@ -410,11 +413,11 @@ export function ContractDetailDrawer({
               <p className={styles.sectionTitle}>{t("detail.reconciliation")}</p>
               <Kv
                 label={t("reconcile.charges")}
-                value={money(detail.reconciliation.chargesTotal, detail.currency)}
+                value={formatFilsAsAed(detail.reconciliation.chargesTotal)}
               />
               <Kv
                 label={t("reconcile.final")}
-                value={money(detail.reconciliation.finalAmount, detail.currency)}
+                value={formatFilsAsAed(detail.reconciliation.finalAmount)}
               />
             </section>
           ) : null}
@@ -515,13 +518,15 @@ export function ContractDetailDrawer({
                       {" · "}
                       {charge.type === "SALIK_TOLL"
                         ? t("reconcile.type.SALIK")
-                        : t("reconcile.type.VIOLATION")}
+                        : charge.type === "SALIK_PARKING"
+                          ? t("reconcile.type.SALIK_PARKING")
+                          : t("reconcile.type.VIOLATION")}
                     </p>
                     <p className={styles.muted}>
                       {t("detail.deferredReconciliationReference")}:{" "}
                       <span dir="ltr">{charge.referenceNumber}</span>
                     </p>
-                    <p className={styles.muted}>{money(charge.amount, charge.currency)}</p>
+                    <p className={styles.muted}>{formatFilsAsAed(charge.amount)}</p>
                     <p className={styles.renewalDue}>{t("detail.deferredReconciliationSettlementNote")}</p>
                   </li>
                 ))}

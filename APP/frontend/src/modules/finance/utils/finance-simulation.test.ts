@@ -125,16 +125,16 @@ describe("finance simulation fixtures", () => {
   it("covers every movement and source combination", () => {
     const byKind = new Map(overlay.movements.map((row) => [row.kind, row]));
     assert.equal(byKind.get("RENTAL_PAYMENT")?.direction, "COLLECTION");
-    assert.equal(byKind.get("RENTAL_PAYMENT")?.amount, 1500);
-    assert.equal(byKind.get("RENEWAL_PAYMENT")?.amount, 500);
-    assert.equal(byKind.get("RECONCILIATION_PAYMENT")?.amount, 570);
-    assert.equal(byKind.get("POST_CLOSE_RECEIVABLE_PAYMENT")?.amount, 120);
+    assert.equal(byKind.get("RENTAL_PAYMENT")?.amount, 150000);
+    assert.equal(byKind.get("RENEWAL_PAYMENT")?.amount, 50000);
+    assert.equal(byKind.get("RECONCILIATION_PAYMENT")?.amount, 57000);
+    assert.equal(byKind.get("POST_CLOSE_RECEIVABLE_PAYMENT")?.amount, 12000);
     assert.equal(byKind.get("MAINTENANCE_EXPENSE")?.direction, "EXPENSE");
-    assert.equal(byKind.get("MAINTENANCE_EXPENSE")?.amount, 850);
-    assert.ok(overlay.movements.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 80));
+    assert.equal(byKind.get("MAINTENANCE_EXPENSE")?.amount, 85000);
+    assert.ok(overlay.movements.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 8000));
     const reversal = overlay.movements.find((row) => row.direction === "EXPENSE_REVERSAL");
     assert.ok(reversal);
-    assert.equal(reversal?.amount, 100);
+    assert.equal(reversal?.amount, 10000);
     assert.equal(ledgerSourceFromKind(reversal!.kind), "MANUAL_EXPENSE");
     assert.equal(reversal?.kind, "MANUAL_EXPENSE_REVERSAL");
   });
@@ -165,17 +165,17 @@ describe("finance simulation fixtures", () => {
     const weekSummary = deriveFinanceSummary(overlay, week.from, week.to);
     const monthSummary = deriveFinanceSummary(overlay, month.from, month.to);
 
-    assert.equal(todaySummary.collected, 1500);
-    assert.equal(todaySummary.expenses, 80);
-    assert.equal(todaySummary.netMovement, 1420);
+    assert.equal(todaySummary.collected, 150000);
+    assert.equal(todaySummary.expenses, 8000);
+    assert.equal(todaySummary.netMovement, 142000);
 
-    assert.equal(weekSummary.collected, 2690);
-    assert.equal(weekSummary.expenses, 1270);
-    assert.equal(weekSummary.netMovement, 1420);
+    assert.equal(weekSummary.collected, 269000);
+    assert.equal(weekSummary.expenses, 127000);
+    assert.equal(weekSummary.netMovement, 142000);
 
-    assert.equal(monthSummary.collected, 2690);
-    assert.equal(monthSummary.expenses, 1520);
-    assert.equal(monthSummary.netMovement, 1170);
+    assert.equal(monthSummary.collected, 269000);
+    assert.equal(monthSummary.expenses, 152000);
+    assert.equal(monthSummary.netMovement, 117000);
 
     assert.equal(todaySummary.outstanding, FINANCE_SIMULATION_OUTSTANDING_TOTAL);
     assert.equal(weekSummary.outstanding, FINANCE_SIMULATION_OUTSTANDING_TOTAL);
@@ -196,8 +196,8 @@ describe("finance simulation fixtures", () => {
     const reverse = chain
       .filter((row) => row.direction === "EXPENSE_REVERSAL")
       .reduce((sum, row) => sum + row.amount, 0);
-    assert.equal(gross - reverse, 80);
-    assert.equal(gross, 180);
+    assert.equal(gross - reverse, 8000);
+    assert.equal(gross, 18000);
     assert.notEqual(gross - reverse, 180);
     assert.notEqual(gross - reverse, -20);
   });
@@ -225,19 +225,19 @@ describe("finance simulation fixtures", () => {
     );
     assert.ok(
       cleaning.some(
-        (row) => row.amount === 100 && row.manualExpenseStatus === "VOID" && row.kind === "MANUAL_EXPENSE",
+        (row) => row.amount === 10000 && row.manualExpenseStatus === "VOID" && row.kind === "MANUAL_EXPENSE",
       ),
     );
     assert.ok(
       cleaning.some(
-        (row) => row.amount === 80 && row.manualExpenseStatus === "ACTIVE" && row.kind === "MANUAL_EXPENSE",
+        (row) => row.amount === 8000 && row.manualExpenseStatus === "ACTIVE" && row.kind === "MANUAL_EXPENSE",
       ),
     );
   });
 
   it("applies simulated correction in place with history and no replacement movement", () => {
     const activeCleaning = overlay.movements.find(
-      (row) => row.amount === 80 && row.kind === "MANUAL_EXPENSE" && row.manualExpenseId,
+      (row) => row.amount === 8000 && row.kind === "MANUAL_EXPENSE" && row.manualExpenseId,
     );
     assert.ok(activeCleaning?.manualExpenseId);
     const id = activeCleaning.manualExpenseId!;
@@ -268,7 +268,7 @@ describe("finance simulation fixtures", () => {
       result.overlay.movements.filter((row) => row.manualExpenseId === id && row.kind === "MANUAL_EXPENSE").length,
       1,
     );
-    assert.equal(result.overlay.movements.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 70), true);
+    assert.equal(result.overlay.movements.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 7000), true);
     assert.equal(result.detail.correctionHistory[0]?.changes[0]?.before, 80);
     assert.equal(result.detail.correctionHistory[0]?.changes[0]?.after, 70);
     assert.ok(result.detail.correctionHistory.length >= 2);
@@ -317,7 +317,7 @@ describe("finance simulation fixtures", () => {
       false,
     );
     const cleaning = analytics.expenseBreakdown.find((row) => row.category === "VEHICLE_CLEANING");
-    assert.equal(cleaning?.amount, 80);
+    assert.equal(cleaning?.amount, 8000);
 
     const trendCollected = analytics.trend.reduce((sum, row) => sum + row.collected, 0);
     const trendExpenses = analytics.trend.reduce((sum, row) => sum + row.expenses, 0);
@@ -353,7 +353,7 @@ describe("finance simulation fixtures", () => {
       false,
     );
     assert.equal(
-      expenses.data.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 100),
+      expenses.data.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 10000),
       false,
     );
 
@@ -362,7 +362,7 @@ describe("finance simulation fixtures", () => {
       all.data.some(
         (row) =>
           row.kind === "MANUAL_EXPENSE" &&
-          row.amount === 100 &&
+          row.amount === 10000 &&
           row.manualExpenseStatus === "VOID",
       ),
     );
@@ -487,7 +487,7 @@ describe("finance simulation fixtures", () => {
   it("does not treat an open receivable as a ledger collection", () => {
     const month = resolveFinancePeriodRange("month", undefined, undefined, NOW);
     const openRecon = overlay.receivables.find((row) => row.contractNumber === "DE-2026-00118");
-    assert.equal(openRecon?.outstandingAmount, 570);
+    assert.equal(openRecon?.outstandingAmount, 57000);
     assert.equal(
       overlay.movements.some(
         (row) =>

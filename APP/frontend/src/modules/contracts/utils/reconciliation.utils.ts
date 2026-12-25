@@ -102,6 +102,8 @@ export function formatReconciliationTableDate(iso: string): string {
 
 export function roadLiabilityTypeKey(type: ReconciliationRoadLiabilityType): string {
   if (type === "RTA_VIOLATION") return "trafficViolation";
+  if (type === "SALIK_PARKING") return "salikParking";
+  if (type === "SALIK_VIOLATION") return "salikViolation";
   return "salik";
 }
 

@@ -6,7 +6,7 @@ import { Card } from "@/shared/components/ui/card";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { DonutChart } from "@/shared/components/charts/donut-chart";
 import { NAVIGATION_ICONS } from "@/modules/navigation";
-import { formatFinanceAed } from "@/modules/finance/utils/format-finance-money";
+import { formatFinanceFils } from "@/modules/finance/utils/format-finance-money";
 import { ledgerSourceLabel } from "@/modules/finance/utils/finance-labels";
 import {
   financeSliceHoverDetail,
@@ -51,9 +51,9 @@ export function ExpenseBreakdownCard({ finance }: ExpenseBreakdownCardProps) {
                   value: slice.amount,
                   share: slice.share,
                 }))}
-                centerValue={formatFinanceAed(finance.netMovement)}
+                centerValue={formatFinanceFils(finance.netMovement)}
                 centerLabel={t("expenses.netMovement")}
-                format={formatFinanceAed}
+                format={formatFinanceFils}
                 activeIndex={activeIndex}
                 onActiveChange={setActiveIndex}
               />
@@ -62,7 +62,7 @@ export function ExpenseBreakdownCard({ finance }: ExpenseBreakdownCardProps) {
                   <>
                     <span className={styles.detailName}>{active.label}</span>
                     <b className={styles.detailAmount} dir="ltr">
-                      {formatFinanceAed(active.amount)}
+                      {formatFinanceFils(active.amount)}
                     </b>
                     <span className={styles.detailMeta}>
                       {active.share}%
@@ -76,7 +76,7 @@ export function ExpenseBreakdownCard({ finance }: ExpenseBreakdownCardProps) {
                   <>
                     <span className={styles.detailName}>{t("expenses.netMovement")}</span>
                     <b className={styles.detailAmount} dir="ltr">
-                      {formatFinanceAed(finance.netMovement)}
+                      {formatFinanceFils(finance.netMovement)}
                     </b>
                   </>
                 )}
@@ -86,15 +86,15 @@ export function ExpenseBreakdownCard({ finance }: ExpenseBreakdownCardProps) {
           <ul className={styles.summary}>
             <li>
               <span>{t("expenses.collected")}</span>
-              <b dir="ltr">{formatFinanceAed(finance.collected)}</b>
+              <b dir="ltr">{formatFinanceFils(finance.collected)}</b>
             </li>
             <li>
               <span>{t("expenses.expenses")}</span>
-              <b dir="ltr">{formatFinanceAed(finance.expenses)}</b>
+              <b dir="ltr">{formatFinanceFils(finance.expenses)}</b>
             </li>
             <li>
               <span>{t("expenses.netMovement")}</span>
-              <b dir="ltr">{formatFinanceAed(finance.netMovement)}</b>
+              <b dir="ltr">{formatFinanceFils(finance.netMovement)}</b>
             </li>
           </ul>
         </>

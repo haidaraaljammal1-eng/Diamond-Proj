@@ -104,6 +104,7 @@ export function workStateTranslationKey(
       item == null ||
       item.type === "salik_toll" ||
       item.type === "salik_violation" ||
+      item.type === "salik_parking" ||
       item.prediction.predictedByGps;
     return salikContext
       ? "workState.awaiting_confirmation_salik"

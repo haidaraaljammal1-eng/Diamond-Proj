@@ -7,6 +7,7 @@ import { Card } from "@/shared/components/ui/card";
 import { Icon } from "@/shared/components/ui/icon";
 import { resolvePublicRentalErrorMessage } from "@/modules/public-rental/utils/resolve-public-rental-error";
 import type { PublicReconciliationReadDto } from "@/modules/contracts/types/reconciliation.types";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import { usePublicReconciliation } from "../../hooks/use-public-reconciliation";
 import styles from "./public-reconciliation-screen.module.css";
 
@@ -58,13 +59,13 @@ export function PublicReconciliationScreen({ token }: { token: string }) {
             {data.lines.map((line: PublicReconciliationReadDto["lines"][number], index: number) => (
               <li key={`${line.type}-${index}`}>
                 <span>{line.description}</span>
-                <span dir="ltr">{format.number(line.amount)} AED</span>
+                <span dir="ltr">{formatFilsAsAed(line.amount)}</span>
               </li>
             ))}
           </ul>
           <p className={styles.finalAmount}>
             <span>{t("finalAmount")}</span>
-            <span dir="ltr">{format.number(data.finalAmount)} AED</span>
+            <span dir="ltr">{formatFilsAsAed(data.finalAmount)}</span>
           </p>
         </section>
 
@@ -77,7 +78,7 @@ export function PublicReconciliationScreen({ token }: { token: string }) {
             <p className={styles.completedMessage}>{t("completedMessage")}</p>
             <p className={styles.completedAmount}>
               <span>{t("paidAmount")}</span>
-              <span dir="ltr">{format.number(data.finalAmount)} AED</span>
+              <span dir="ltr">{formatFilsAsAed(data.finalAmount)}</span>
             </p>
           </section>
         ) : (

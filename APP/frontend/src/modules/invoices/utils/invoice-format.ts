@@ -1,4 +1,4 @@
-import { formatAed } from "../../dashboard/utils/money.ts";
+import { formatFilsAsAed } from "../../../shared/utils/fils-money.ts";
 
 /** Calendar date from API ISO or `YYYY-MM-DD` → `DD/MM/YYYY` without timezone shift. */
 export function formatInvoiceCalendarDate(value: string | null | undefined): string {
@@ -9,7 +9,7 @@ export function formatInvoiceCalendarDate(value: string | null | undefined): str
 }
 
 export function formatInvoiceAmount(amount: number, currency: string): string {
-  if (currency === "AED") return formatAed(amount);
+  if (currency === "AED") return formatFilsAsAed(amount);
   return `${currency} ${Math.round(amount).toLocaleString("en-US")}`;
 }
 

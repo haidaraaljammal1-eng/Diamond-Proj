@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Icon } from "@/shared/components/ui/icon";
 import { StatCard } from "@/shared/components/ui/stat-card";
 import type { FinanceSummaryDto } from "../../types/finance.types";
-import { formatFinanceAed } from "../../utils/format-finance-money";
+import { formatFinanceFils } from "../../utils/format-finance-money";
 import styles from "./finance-kpis.module.css";
 
 export interface FinanceKpisProps {
@@ -39,7 +39,7 @@ export function FinanceKpis({ summary, loading }: FinanceKpisProps) {
         <StatCard
           icon={<Icon name="mdi:cash-check" size={16} />}
           label={t("kpi.collected")}
-          value={formatFinanceAed(summary?.collected ?? 0)}
+          value={formatFinanceFils(summary?.collected ?? 0)}
           note={t("kpi.collectedNote")}
         />
       </div>
@@ -47,7 +47,7 @@ export function FinanceKpis({ summary, loading }: FinanceKpisProps) {
         <StatCard
           icon={<Icon name="mdi:account-clock-outline" size={16} />}
           label={t("kpi.outstanding")}
-          value={formatFinanceAed(summary?.outstanding ?? 0)}
+          value={formatFinanceFils(summary?.outstanding ?? 0)}
           note={
             summary
               ? t("kpi.outstandingNote", {
@@ -62,7 +62,7 @@ export function FinanceKpis({ summary, loading }: FinanceKpisProps) {
         <StatCard
           icon={<Icon name="mdi:cash-minus" size={16} />}
           label={t("kpi.expenses")}
-          value={formatFinanceAed(summary?.expenses ?? 0)}
+          value={formatFinanceFils(summary?.expenses ?? 0)}
           note={t("kpi.expensesNote")}
         />
       </div>
@@ -70,7 +70,7 @@ export function FinanceKpis({ summary, loading }: FinanceKpisProps) {
         <StatCard
           icon={<Icon name="mdi:swap-horizontal" size={16} />}
           label={t("kpi.netMovement")}
-          value={formatFinanceAed(summary?.netMovement ?? 0)}
+          value={formatFinanceFils(summary?.netMovement ?? 0)}
           note={t("kpi.netMovementNote")}
         />
       </div>

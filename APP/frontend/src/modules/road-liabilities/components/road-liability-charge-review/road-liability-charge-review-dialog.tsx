@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/shared/components/ui/button";
 import { Dialog } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
-import { formatAed } from "@/modules/dashboard/utils/money";
+import { filsToAedInput, formatFilsAsAed, parseAedInputToFils } from "@/shared/utils/fils-money";
 import type { ApiRequestError } from "@/infrastructure/api/errors";
 import type { RoadLiabilityDetailDto } from "../../types/road-liabilities.types";
 import type {
@@ -18,7 +18,6 @@ import {
   CHARGE_REVIEW_NOTE_MAX,
   CHARGE_REVIEW_REASON_SUGGESTIONS,
   chargeReviewErrorKey,
-  parseWholeAed,
   validateCustomerCharge,
 } from "../../utils/road-liability-charge-review";
 import { typeTranslationKey } from "../../utils/road-liability-status";
@@ -86,13 +85,13 @@ function ChargeReviewForm({
   const amountErrorId = useId();
   const reasonErrorId = useId();
   const officialId = useId();
-  const [amountRaw, setAmountRaw] = useState(String(review.suggestedCustomerChargeAmount));
+  const [amountRaw, setAmountRaw] = useState(filsToAedInput(review.suggestedCustomerChargeAmount));
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
 
-  const parsed = parseWholeAed(amountRaw);
+  const parsed = parseAedInputToFils(amountRaw);
   const additional =
     parsed != null ? additionalChargePreview(review.officialAmount, parsed) : 0;
 
@@ -107,7 +106,7 @@ function ChargeReviewForm({
       onSubmit={async (event) => {
         event.preventDefault();
         if (submitting) return;
-        const customerChargeAmount = parseWholeAed(amountRaw);
+        const customerChargeAmount = parseAedInputToFils(amountRaw);
         const validated = validateCustomerCharge({
           officialAmount: review.officialAmount,
           minimumCustomerChargeAmount: review.minimumCustomerChargeAmount,
@@ -141,7 +140,7 @@ function ChargeReviewForm({
       <dl className={styles.officialPlate} aria-labelledby={officialId}>
         <dt id={officialId}>{t("charge.officialAmount")}</dt>
         <dd dir="ltr" data-testid="road-liability-charge-official">
-          {formatAed(review.officialAmount)}
+          {formatFilsAsAed(review.officialAmount)}
         </dd>
       </dl>
       <p className={styles.lockBanner} id={`${amountId}-hint`}>
@@ -153,19 +152,19 @@ function ChargeReviewForm({
         <Input
           id={amountId}
           name="customerChargeAmount"
-          inputMode="numeric"
+          inputMode="decimal"
           autoComplete="off"
           value={amountRaw}
           aria-invalid={amountError ? true : undefined}
           aria-describedby={`${amountId}-hint${amountError ? ` ${amountErrorId}` : ""}`}
           data-testid="road-liability-charge-amount"
           onChange={(event) => {
-            setAmountRaw(event.target.value.replace(/[^\d]/g, ""));
+            setAmountRaw(event.target.value.replace(/[^\d.]/g, ""));
             setAmountError(null);
           }}
         />
         <p className={styles.note}>
-          {t("charge.minimumHint", { amount: formatAed(review.minimumCustomerChargeAmount) })}
+          {t("charge.minimumHint", { amount: formatFilsAsAed(review.minimumCustomerChargeAmount) })}
         </p>
         {amountError ? (
           <p id={amountErrorId} className={styles.error} role="alert">
@@ -176,7 +175,7 @@ function ChargeReviewForm({
 
       <div className={styles.preview} data-testid="road-liability-charge-additional">
         <span>{t("charge.additional")}</span>
-        <b dir="ltr">{formatAed(Math.max(0, additional))}</b>
+        <b dir="ltr">{formatFilsAsAed(Math.max(0, additional))}</b>
       </div>
 
       {additional > 0 ? (

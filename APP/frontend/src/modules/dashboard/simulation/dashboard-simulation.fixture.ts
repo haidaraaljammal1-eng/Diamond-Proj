@@ -19,12 +19,12 @@ const RENTAL_PATTERN: ReadonlyArray<{ rented: number; returned: number }> = [
 ];
 
 const FINANCE_BREAKDOWN: readonly WeeklyFinanceSliceDto[] = [
-  { key: "RENTAL_PAYMENT", direction: "COLLECTION", amount: 2500 },
-  { key: "RENEWAL_PAYMENT", direction: "COLLECTION", amount: 800 },
-  { key: "RECONCILIATION_PAYMENT", direction: "COLLECTION", amount: 350 },
-  { key: "POST_CLOSE_RECEIVABLE_PAYMENT", direction: "COLLECTION", amount: 150 },
-  { key: "MAINTENANCE_EXPENSE", direction: "EXPENSE", amount: 600 },
-  { key: "MANUAL_EXPENSE", direction: "EXPENSE", amount: 200 },
+  { key: "RENTAL_PAYMENT", direction: "COLLECTION", amount: 250000 },
+  { key: "RENEWAL_PAYMENT", direction: "COLLECTION", amount: 80000 },
+  { key: "RECONCILIATION_PAYMENT", direction: "COLLECTION", amount: 35000 },
+  { key: "POST_CLOSE_RECEIVABLE_PAYMENT", direction: "COLLECTION", amount: 15000 },
+  { key: "MAINTENANCE_EXPENSE", direction: "EXPENSE", amount: 60000 },
+  { key: "MANUAL_EXPENSE", direction: "EXPENSE", amount: 20000 },
 ];
 
 function pad2(value: number): string {

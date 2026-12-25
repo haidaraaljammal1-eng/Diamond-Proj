@@ -16,6 +16,7 @@ import {
   settlementAmountDue,
 } from "../../utils/reconciliation.utils";
 import { ReconciliationFinancialSummary } from "./reconciliation-sections";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import styles from "./reconcile-dialog.module.css";
 
 type CollectionView = "none" | "method" | "cash" | "link";
@@ -61,7 +62,7 @@ export function ReconciliationActionBar({
 
   const amountLabel = t("finalReconciliation.finalAmountDue");
   const dueAmount = settlementAmountDue(data);
-  const amountValue = `${format.number(dueAmount)} AED`;
+  const amountValue = formatFilsAsAed(dueAmount);
 
   const collectLabel =
     awaitingPayment && (paymentPending || paymentFailed)

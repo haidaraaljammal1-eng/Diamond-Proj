@@ -140,7 +140,8 @@ describe("invoice display helpers", () => {
   });
 
   it("formats AED amounts via shared formatter", () => {
-    assert.equal(formatInvoiceAmount(1950, "AED"), formatAed(1950));
+    assert.equal(formatInvoiceAmount(195000, "AED"), "AED 1,950.00");
+    assert.equal(formatInvoiceAmount(1250, "AED"), "AED 12.50");
   });
 
   it("masks recipient phone", () => {

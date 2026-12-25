@@ -1782,6 +1782,7 @@
         "FUEL": "Fuel",
         "LATE": "Late",
         "SALIK": "Salik",
+        "SALIK_PARKING": "Salik Parking",
         "VIOLATION": "Violation",
         "OTHER": "Other"
       }
@@ -1830,8 +1831,10 @@
       "collectRenewal": "Collect renewal",
       "attachedLiabilities": "Attached to reconciliation",
       "pendingLiabilities": "Requires review",
-      "salik": "Salik",
-      "trafficViolation": "Traffic violation",
+      "salik": "Salik Toll",
+      "salikParking": "Salik Parking",
+      "salikViolation": "Salik Violation",
+      "trafficViolation": "Traffic Violation",
       "needsReview": "Needs review",
       "officialAmount": "Official amount",
       "adminFee": "Admin fee",
@@ -2949,8 +2952,9 @@
       "not_ready": "Not Ready"
     },
     "type": {
-      "rta_violation": "RTA Violation",
+      "rta_violation": "Traffic Violation",
       "salik_toll": "Salik Toll",
+      "salik_parking": "Salik Parking",
       "salik_violation": "Salik Violation"
     },
     "source": {

@@ -24,7 +24,7 @@ describe("formatOperationalLedgerAmount", () => {
         direction: "EXPENSE",
         manualExpenseStatus: "VOID",
       }),
-      "AED 100",
+      "AED 1.00",
     );
     assert.equal(
       formatOperationalLedgerAmount(100, {
@@ -32,7 +32,7 @@ describe("formatOperationalLedgerAmount", () => {
         direction: "EXPENSE",
         manualExpenseStatus: "ACTIVE",
       }),
-      "- AED 100",
+      "- AED 1.00",
     );
   });
 });

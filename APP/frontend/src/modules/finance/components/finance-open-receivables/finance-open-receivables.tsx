@@ -20,7 +20,7 @@ import {
   receivableSourceLabel,
 } from "../../utils/finance-labels";
 import { isSimulatedFinanceId } from "../../utils/finance-simulation";
-import { formatFinanceAed } from "../../utils/format-finance-money";
+import { formatFinanceFils } from "../../utils/format-finance-money";
 import { resolveFinanceErrorMessage } from "../../utils/resolve-finance-error";
 import { FinanceClassification } from "../finance-classification/finance-classification";
 import styles from "./finance-open-receivables.module.css";
@@ -201,7 +201,7 @@ export function FinanceOpenReceivables({
                     {receivablePaymentStateLabel(row.paymentState, t)}
                   </td>
                   <td className={styles.amount} dir="ltr">
-                    {formatFinanceAed(row.outstandingAmount)}
+                    {formatFinanceFils(row.outstandingAmount)}
                   </td>
                   <td>
                     <div className={styles.rowActions}>
@@ -285,7 +285,7 @@ export function FinanceOpenReceivables({
         {cashTarget ? (
           <div className={styles.cashDialog}>
             <p dir="ltr">
-              <b>{cashTarget.contractNumber}</b> — {formatFinanceAed(cashTarget.outstandingAmount)}
+              <b>{cashTarget.contractNumber}</b> — {formatFinanceFils(cashTarget.outstandingAmount)}
             </p>
             {cashError ? (
               <p className={styles.cashError} role="alert">{t("retry")}</p>

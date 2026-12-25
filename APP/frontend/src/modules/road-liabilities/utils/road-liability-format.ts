@@ -1,4 +1,4 @@
-import { formatAed } from "../../dashboard/utils/money.ts";
+import { formatFilsAsAed } from "../../../shared/utils/fils-money.ts";
 import type { RoadLiabilityListItemDto } from "../types/road-liabilities.types.ts";
 
 export type AmountDisplay =
@@ -13,11 +13,11 @@ export function formatLiabilityAmount(
   item: Pick<RoadLiabilityListItemDto, "amount">,
 ): AmountDisplay {
   if (item.amount == null) return { kind: "awaiting" };
-  return { kind: "amount", formatted: formatAed(item.amount) };
+  return { kind: "amount", formatted: formatFilsAsAed(item.amount) };
 }
 
 export function formatConfirmedOpenAmount(amount: number): string {
-  return formatAed(amount);
+  return formatFilsAsAed(amount);
 }
 
 export function toValidOccurredDate(value: string | null | undefined): Date | null {
