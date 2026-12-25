@@ -7,6 +7,10 @@ import { TARS_ERROR_REASONS, tarsError } from "src/modules/integrations/tars/tar
 import { readCreateRentalJobPayload } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { notifyTarsCreateRentalAttention } from "src/modules/integrations/tars-portal/portal-create-rental-notify";
 import { createTarsIntegrationService } from "src/modules/integrations/tars/tars.service";
+import { evaluateTarsCloseEligibility } from "src/modules/integrations/tars/tars-close-eligibility";
+import { portalGloballyEnabled } from "src/modules/integrations/tars-portal/portal-active.cache";
+import { TARS_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
+import { readPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import type {
   TarsExecutionResult,
   TarsOtpPublicState,
@@ -31,6 +35,52 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
   async function getIntegrationState(contractId: string) {
     await resolveTarsContractContext(prisma, contractId);
     return integration.getIntegrationState(contractId);
+  }
+
+  /** Staff-initiated external TARS closure — maps to RETURN_RENTAL + Car-In data. */
+  async function closeTarsAgreement(
+    contractId: string,
+    idempotencyKey: string,
+  ): Promise<TarsExecutionResult> {
+    const ctx = await assertProviderReady(contractId);
+    const base = await integration.getIntegrationState(contractId);
+    const row = await prisma.contract.findUnique({
+      where: { id: contractId },
+      select: { carIn: { select: { id: true } } },
+    });
+    const returnKey = TARS_PROJECTION_KEYS.RETURN_RENTAL;
+    const createKey = TARS_PROJECTION_KEYS.CREATE_RENTAL;
+    const returnStatus = base.operations[returnKey];
+    const createStatus = base.operations[createKey];
+
+    const returnOps = await prisma.tarsOperation.findMany({
+      where: { contractId, operationType: "RETURN_RENTAL" },
+      select: { status: true },
+    });
+    const returnInFlight = returnOps.some((op: { status: string }) =>
+      ["SUBMITTING", "PENDING_PROVIDER", "PROCESSING", "PENDING"].includes(op.status),
+    );
+    const latestReturnJob = await prisma.tarsPortalJob.findFirst({
+      where: { contractId, kind: "RETURN_RENTAL", portal: "TARS" },
+      orderBy: { createdAt: "desc" },
+    });
+    const returnUncertain =
+      latestReturnJob?.errorCode === "UNKNOWN_OUTCOME" ||
+      Boolean(latestReturnJob && readPortalSubmissionIntent(latestReturnJob));
+
+    const eligibility = evaluateTarsCloseEligibility({
+      portalEnabled: portalGloballyEnabled(),
+      portalConfigured: ctx.provider.configured,
+      carInId: row?.carIn?.id ?? null,
+      externalRentalDid: base.externalRentalDid,
+      returnRentalStatus: returnStatus,
+      createRentalStatus: createStatus,
+      returnInFlight,
+      returnUncertain,
+    });
+    if (!eligibility.eligible) throw tarsError.closeNotEligible(eligibility.reasons);
+
+    return executeOperation(contractId, "RETURN_RENTAL", { idempotencyKey });
   }
 
   async function executeOperation(
@@ -158,6 +208,7 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
       resolveTarsContractContext(prisma, contractId),
     getIntegrationState,
     executeOperation,
+    closeTarsAgreement,
     enqueueCreateRentalAfterCarOut,
     refreshPendingOperation,
     getOtpPublicState,

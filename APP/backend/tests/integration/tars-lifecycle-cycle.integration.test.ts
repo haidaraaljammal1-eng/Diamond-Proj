@@ -235,7 +235,7 @@ if (!RUN) {
       await refreshPortalActiveCache(prisma);
     });
 
-    test("RETURN then SETTLE enqueue for CLOSED rental after CREATE succeeded (ELECTRONIC)", async () => {
+    test("lifecycle does NOT auto-enqueue RETURN or SETTLE (staff close only)", async () => {
       const vehicleId = await createVehicle(uniqueId, "RSET");
       const contractId = await createOffer(vehicleId, "ELECTRONIC");
       const { normalizeEmail } = await import("src/lib/security/normalize");
@@ -290,28 +290,14 @@ if (!RUN) {
         },
       });
 
-      const cycle1 = (await runTarsCycle()) as { returnStarted: number };
-      assert.ok(cycle1.returnStarted >= 1);
+      await runTarsCycle();
       assert.equal(
         await prisma.tarsPortalJob.count({ where: { contractId, kind: "RETURN_RENTAL" } }),
-        1,
+        0,
       );
-
-      await prisma.tarsOperation.create({
-        data: {
-          contractId,
-          integrationId: integration.id,
-          operationType: "RETURN_RENTAL",
-          status: "SUCCEEDED",
-          attemptNumber: 1,
-        },
-      });
-
-      const cycle2 = (await runTarsCycle()) as { settleStarted: number };
-      assert.ok(cycle2.settleStarted >= 1);
       assert.equal(
         await prisma.tarsPortalJob.count({ where: { contractId, kind: "SETTLE_RENTAL" } }),
-        1,
+        0,
       );
 
       await prisma.customer.delete({ where: { id: customer.id } });

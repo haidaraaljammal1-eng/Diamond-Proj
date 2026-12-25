@@ -150,11 +150,7 @@ export function createBackgroundRunner(app: FastifyInstance) {
     }
     try {
       const tars = await tarsLifecycle.runTarsCycle();
-      const touched =
-        tars.refreshed ||
-        tars.updateStarted ||
-        tars.returnStarted ||
-        tars.settleStarted;
+      const touched = tars.refreshed || tars.updateStarted;
       if (touched) {
         app.log.info(tars, "tars-lifecycle: cycle");
       }

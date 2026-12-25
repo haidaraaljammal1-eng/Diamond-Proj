@@ -1,0 +1,24 @@
+# TARS external close (staff-initiated)
+
+Diamond financial closure is independent of the external TARS agreement. **Car-In** releases vehicle custody in Diamond only; it never submits a TARS portal close.
+
+## Canonical operation
+
+- **External close** = `RETURN_RENTAL` with Car-In odometer, fuel, time, and damage posture.
+- **Staff action:** `POST /contracts/:id/tars/close` with body `{ "confirmed": true }` and header `Idempotency-Key`.
+- Permission: `tars.operate` plus contract company access.
+- Audit: `contract.tars_close_requested`.
+
+## SETTLE_RENTAL
+
+`SETTLE_RENTAL` does **not** perform a second portal close. Integration `execute` rejects new `SETTLE_RENTAL` with `TARS_SETTLE_EXTERNAL_CLOSE_DISABLED`. The lifecycle scheduler does not enqueue RETURN or SETTLE.
+
+## Worker
+
+Real portal close UI is driven from `return-rental.flow.ts` (RC6 close-contract selectors). `settle-rental.flow.ts` is a no-op mapping stub returning `PORTAL_CLOSE_MAPPED_TO_RETURN`.
+
+Live mutations remain policy-blocked (`reviewedProfiles` empty, `portalConfirmationReady()` false).
+
+## Phase 15 compatibility
+
+Salik/parking auto-attribution to historical contracts must not infer TARS closure from Diamond `CLOSED` status. Use custody windows and authoritative ingest only.

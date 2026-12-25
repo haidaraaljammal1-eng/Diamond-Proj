@@ -46,13 +46,27 @@ const TarsOperationDetailSchema = z.object({
   evidenceKey: z.string().nullable(),
 });
 
+const TarsCloseActionSchema = z.object({
+  eligible: z.boolean(),
+  ineligibleReasons: z.array(z.string()),
+});
+
 export const ContractTarsResponseSchema = z.object({
   tars: TarsContractIntegrationStateSchema.extend({
     operationDetails: z
       .record(z.string(), TarsOperationDetailSchema)
       .optional(),
+    diamondContractStatus: z.string().nullable().optional(),
+    externalAgreementStatus: z.enum(["UNKNOWN", "OPEN", "CLOSED"]).optional(),
+    closeAction: TarsCloseActionSchema.optional(),
   }),
 });
+
+export const TarsCloseAgreementBodySchema = z
+  .object({
+    confirmed: z.literal(true),
+  })
+  .strict();
 
 export const TarsOtpPublicStateSchema = z.object({
   providerConfigured: z.boolean(),

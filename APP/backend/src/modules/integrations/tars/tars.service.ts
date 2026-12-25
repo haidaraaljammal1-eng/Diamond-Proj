@@ -355,6 +355,9 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
       correlationSubject?: string;
     } = {},
   ): Promise<TarsExecutionResult> {
+    if (operationType === "SETTLE_RENTAL") {
+      throw tarsError.settleStaffDisabled();
+    }
     const routing = await prisma.contract.findUnique({
       where: { id: contractId },
       select: { company: { select: { code: true } } },

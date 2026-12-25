@@ -65,6 +65,7 @@ const CONTRACT_INCLUDE = {
   officialReviewDraft: {
     select: {
       plateCode: true,
+      damageIn: true,
       additionalDriverName: true,
       additionalDriverNationality: true,
       additionalDriverLicenseNumber: true,
@@ -377,6 +378,8 @@ export function mapReturnRentalInput(
 ): TarsReturnRentalInput {
   assertComplete("RETURN_RENTAL", row.carIn ? [] : ["contract.carIn"]);
   const carIn = row.carIn!;
+  const damageIn = row.officialReviewDraft?.damageIn ?? null;
+  const hasDamage = Array.isArray(damageIn) && damageIn.length > 0;
   return {
     company: companyRef(row),
     contract: contractRef(row),
@@ -388,6 +391,8 @@ export function mapReturnRentalInput(
     },
     photos: uploadRefs(carIn.photos),
     externalRentalDid,
+    carInDamage: damageIn,
+    vehicleUndamaged: !hasDamage,
   };
 }
 

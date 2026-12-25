@@ -106,15 +106,19 @@ Diamond OTP UI statuses (not official TARS names): `NOT_REQUIRED`, `NOT_STARTED`
 
 > Does TARS require an existing Rental DID before contract OTP / digital approval?
 
-Architecture supports both answers (OTP before or after CREATE_RENTAL). **Do not wire** CREATE_RENTAL to Car-Out or OTP until staging confirms.
+Architecture supports both answers (OTP before or after CREATE_RENTAL). **Implemented:** one `CREATE_RENTAL` portal job after Car-Out when portal automation is active. Renter OTP stays decoupled in portal provider mode.
+
+## 8b. External close (staff only)
+
+See [tars-external-close.md](./tars-external-close.md). RETURN_RENTAL is never scheduled automatically.
 
 ## 9. Road liabilities
 
-Official TARS docs confirm charges, Salik and fines capabilities. `tarsTrafficCapabilityVerified` is no longer conceptually unknown, but **no ingest adapter** is built in this phase. Road Liabilities remains independent of Contract TARS lifecycle.
+Official TARS docs confirm charges, Salik and fines capabilities. Portal worker flows ingest fines/Salik into Road Liabilities when enabled (`PULL_FINES` / `PULL_SALIK`). Salik **monitor** reads are separate (`salik-read.md`). Contract TARS lifecycle does not create road liability rows.
 
 ## 10. Staff API
 
-`GET /contracts/:id/tars` — read-only projection (official + legacy operation keys, `externalRentalDid`). No execute/retry from the frontend.
+`GET /contracts/:id/tars` — projection with `closeAction`, `externalAgreementStatus`, and Diamond vs TARS status fields. `POST /contracts/:id/tars/close` — staff external close (idempotent). `POST …/operations/CREATE_RENTAL/retry` — resume missing-input create only.
 
 ## 11. Contract lifecycle
 

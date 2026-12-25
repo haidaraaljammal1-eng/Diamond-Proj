@@ -4,6 +4,7 @@ import { portalLocator } from "src/tars-worker/portal-locator";
 import { requireSelector } from "src/tars-worker/selectors/load";
 import type { PortalSelectors } from "src/tars-worker/selectors/types";
 import { humanPause } from "src/tars-worker/browser/pacing";
+import { rowContainsExactAgreement } from "src/tars-worker/flows/lookup-agreement.match";
 
 export type AgreementListMatch = {
   company: number;
@@ -54,7 +55,13 @@ export async function searchAgreementsOnPage(input: {
   await search.fill(input.agreement);
   await humanPause();
   await search.press("Enter");
-  await input.page.waitForTimeout(800);
+
+  const links = input.page.locator(RENTAL_LINK);
+  try {
+    await links.first().waitFor({ state: "attached", timeout: 12_000 });
+  } catch {
+    if ((await links.count()) === 0) return { kind: "no_match" };
+  }
 
   const name = input.companyLegalName.trim();
   if (name) {
@@ -62,7 +69,6 @@ export async function searchAgreementsOnPage(input: {
     if (!body.includes(name)) return { kind: "company_unverified" };
   }
 
-  const links = input.page.locator(RENTAL_LINK);
   const count = await links.count();
   if (count === 0) return { kind: "no_match" };
 
@@ -91,7 +97,7 @@ export async function searchAgreementsOnPage(input: {
             const text = (n: Node) => n.innerText ?? n.textContent ?? "";
             return node.closest?.("tr") ? text(node.closest("tr")!) : node.parentElement ? text(node.parentElement) : "";
           });
-    if (!rowText.includes(input.agreement)) continue;
+    if (!rowContainsExactAgreement(rowText, input.agreement)) continue;
 
     const active = contractStatusFromRowText(rowText);
     if (active === null) {

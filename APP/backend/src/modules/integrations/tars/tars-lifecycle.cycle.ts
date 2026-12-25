@@ -128,68 +128,10 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     return started;
   }
 
-  async function runReturnCandidates(activeCodes: string[]): Promise<number> {
-    if (activeCodes.length === 0) return 0;
-    const rows = await prisma.contract.findMany({
-      where: {
-        status: { in: ["REVIEW", "CLOSED"] },
-        carIn: { isNot: null },
-        company: { code: { in: activeCodes } },
-      },
-      select: { id: true },
-      take: 30,
-    });
-    let started = 0;
-    for (const row of rows) {
-      if (!(await hasSuccessfulOperation(prisma, row.id, "CREATE_RENTAL"))) continue;
-      if (await hasSuccessfulOperation(prisma, row.id, "RETURN_RENTAL")) continue;
-      if (await hasInFlightOperation(prisma, row.id, "RETURN_RENTAL")) continue;
-      try {
-        await orchestrator.executeOperation(row.id, "RETURN_RENTAL");
-        started += 1;
-      } catch (err) {
-        if (!isIgnorableTarsError(err)) {
-          app.log.warn({ err, contractId: row.id }, "tars-lifecycle: RETURN failed");
-        }
-      }
-    }
-    return started;
-  }
-
-  async function runSettleCandidates(activeCodes: string[]): Promise<number> {
-    if (activeCodes.length === 0) return 0;
-    const rows = await prisma.contract.findMany({
-      where: {
-        status: "CLOSED",
-        reconciliation: { approvedAt: { not: null } },
-        company: { code: { in: activeCodes } },
-      },
-      select: { id: true },
-      take: 30,
-    });
-    let started = 0;
-    for (const row of rows) {
-      if (!(await hasSuccessfulOperation(prisma, row.id, "RETURN_RENTAL"))) continue;
-      if (await hasSuccessfulOperation(prisma, row.id, "SETTLE_RENTAL")) continue;
-      if (await hasInFlightOperation(prisma, row.id, "SETTLE_RENTAL")) continue;
-      try {
-        await orchestrator.executeOperation(row.id, "SETTLE_RENTAL");
-        started += 1;
-      } catch (err) {
-        if (!isIgnorableTarsError(err)) {
-          app.log.warn({ err, contractId: row.id }, "tars-lifecycle: SETTLE failed");
-        }
-      }
-    }
-    return started;
-  }
-
   interface TarsCycleStats {
     activeCompanies: number;
     refreshed: number;
     updateStarted: number;
-    returnStarted: number;
-    settleStarted: number;
   }
 
   let cycleInFlight: Promise<TarsCycleStats> | null = null;
@@ -200,8 +142,6 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
         activeCompanies: 0,
         refreshed: 0,
         updateStarted: 0,
-        returnStarted: 0,
-        settleStarted: 0,
       };
     }
 
@@ -225,18 +165,14 @@ export function createTarsLifecycleCycle(app: FastifyInstance) {
     // enqueued from the Car-Out completion path (see orchestrator
     // enqueueCreateRentalAfterCarOut). Nothing TARS-related triggers at
     // sign/pay/rental-link time.
-    const [updateStarted, returnStarted, settleStarted] = await Promise.all([
-      runUpdateCandidates(activeCodes),
-      runReturnCandidates(activeCodes),
-      runSettleCandidates(activeCodes),
-    ]);
+    // External TARS closure (RETURN_RENTAL) is staff-initiated only — never
+    // Car-In, reconciliation, ERP close, or this scheduler.
+    const updateStarted = await runUpdateCandidates(activeCodes);
 
     return {
       activeCompanies: activeCodes.length,
       refreshed,
       updateStarted,
-      returnStarted,
-      settleStarted,
     };
   }
 

@@ -114,6 +114,9 @@ export interface TarsReturnRentalInput {
   };
   photos: TarsUploadRef[];
   externalRentalDid: string | null;
+  /** Car-In damage marks from official contract review (staff-attested). */
+  carInDamage?: unknown;
+  vehicleUndamaged?: boolean;
 }
 
 export interface TarsSettleRentalInput {

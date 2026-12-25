@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient, TarsPortalJobKind } from "@prisma/client";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
 import { CREATE_RENTAL_STAGE } from "src/modules/integrations/tars/tars-create-rental.payload";
+import { buildReturnRentalJobPayload } from "src/modules/integrations/tars/tars-return-rental.payload";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import type {
   TarsAsyncStatusResult,
@@ -154,11 +155,18 @@ export class PortalTarsProvider implements TarsProvider {
   }
 
   async returnRental(input: TarsReturnRentalInput): Promise<TarsProviderResult> {
-    return this.enqueueOfficial("RETURN_RENTAL", input, idsPayload(input));
+    return this.enqueueOfficial(
+      "RETURN_RENTAL",
+      input,
+      buildReturnRentalJobPayload(input, {
+        damageIn: input.carInDamage,
+        vehicleUndamaged: input.vehicleUndamaged,
+      }),
+    );
   }
 
-  async settleRental(input: TarsSettleRentalInput): Promise<TarsProviderResult> {
-    return this.enqueueOfficial("SETTLE_RENTAL", input, idsPayload(input));
+  async settleRental(_input: TarsSettleRentalInput): Promise<TarsProviderResult> {
+    return { success: false, errorCode: TARS_ERROR_REASONS.SETTLE_EXTERNAL_CLOSE_DISABLED };
   }
 
   async getAsyncRequestStatus(providerRequestId: string): Promise<TarsAsyncStatusResult> {

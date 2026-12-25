@@ -379,9 +379,9 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
         response: {
           200: dataResponse(
             z.object({
+              activeCompanies: z.number().optional(),
+              refreshed: z.number().optional(),
               updateStarted: z.number(),
-              returnStarted: z.number(),
-              settleStarted: z.number(),
             }),
           ),
           ...commonErrorResponses,
@@ -393,9 +393,9 @@ export default async function tarsWorkerExternalRoutes(fastify: FastifyInstance)
       const result = await svc.runLifecycleCycle();
       return {
         data: {
+          activeCompanies: result.activeCompanies ?? 0,
+          refreshed: result.refreshed ?? 0,
           updateStarted: result.updateStarted ?? 0,
-          returnStarted: result.returnStarted ?? 0,
-          settleStarted: result.settleStarted ?? 0,
         },
       };
     },

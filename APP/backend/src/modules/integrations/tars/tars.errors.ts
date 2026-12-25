@@ -76,6 +76,19 @@ export const tarsError = {
       "TARS external identifier belongs to a different provider",
       "TARS_EXTERNAL_ID_COMPANY_MISMATCH",
     ),
+  closeNotEligible: (reasons: string[]) =>
+    err(
+      ErrorCode.CONFLICT,
+      "This contract is not eligible for TARS closure",
+      "TARS_CLOSE_NOT_ELIGIBLE",
+      { reasons },
+    ),
+  settleStaffDisabled: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "TARS financial settlement does not submit an external portal close; use Close TARS agreement",
+      "TARS_SETTLE_EXTERNAL_CLOSE_DISABLED",
+    ),
 };
 
 export const TARS_ERROR_REASONS = {
@@ -92,4 +105,6 @@ export const TARS_ERROR_REASONS = {
   OTP_INVALID: "TARS_OTP_INVALID",
   PROVIDER_COMPANY_MISMATCH: "TARS_PROVIDER_COMPANY_MISMATCH",
   EXTERNAL_ID_COMPANY_MISMATCH: "TARS_EXTERNAL_ID_COMPANY_MISMATCH",
+  CLOSE_NOT_ELIGIBLE: "TARS_CLOSE_NOT_ELIGIBLE",
+  SETTLE_EXTERNAL_CLOSE_DISABLED: "TARS_SETTLE_EXTERNAL_CLOSE_DISABLED",
 } as const;

@@ -13,7 +13,16 @@ import { createPortalJobQueue } from "src/modules/integrations/tars-portal/porta
 import { createTarsIntegrationService } from "src/modules/integrations/tars/tars.service";
 import { TARS_CONTRACT_INCLUDE, mapCreateRentalInput } from "src/modules/integrations/tars/tars.mapper";
 
-import { TARS_OFFICIAL_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
+import {
+  TARS_OFFICIAL_PROJECTION_KEYS,
+  TARS_PROJECTION_KEYS,
+} from "src/modules/integrations/tars/tars.constants";
+import {
+  evaluateTarsCloseEligibility,
+  isReturnOperationInFlight,
+} from "src/modules/integrations/tars/tars-close-eligibility";
+import { portalGloballyEnabled } from "src/modules/integrations/tars-portal/portal-active.cache";
+import { createTarsWorkflowOrchestrator } from "src/modules/integrations/tars/tars-workflow.orchestrator";
 
 const OFFICIAL_KIND: Record<string, TarsPortalJobKind> = {
   CREATE_RENTAL: "CREATE_RENTAL",
@@ -26,6 +35,7 @@ const OFFICIAL_KIND: Record<string, TarsPortalJobKind> = {
 export function createTarsPortalContractAdminService(app: FastifyInstance) {
   const prisma = app.prisma;
   const integration = createTarsIntegrationService(app);
+  const orchestrator = createTarsWorkflowOrchestrator(app);
 
   const queue = createPortalJobQueue(prisma);
 
@@ -46,6 +56,14 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
 
   async function getIntegrationState(contractId: string) {
     const base = await integration.getIntegrationState(contractId);
+    const contractRow = await prisma.contract.findUnique({
+      where: { id: contractId },
+      select: {
+        status: true,
+        carIn: { select: { id: true } },
+        contractNumber: true,
+      },
+    });
     const jobs = await prisma.tarsPortalJob.findMany({
       where: { contractId },
       orderBy: { createdAt: "desc" },
@@ -59,6 +77,7 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
         errorCode: true,
         evidenceKey: true,
         result: true,
+        payload: true,
         companyId: true,
         operationId: true,
       },
@@ -105,7 +124,47 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
         evidenceKey: job?.evidenceKey ?? null,
       };
     }
-    return { ...base, operationDetails };
+    const returnKey = TARS_PROJECTION_KEYS.RETURN_RENTAL;
+    const createKey = TARS_PROJECTION_KEYS.CREATE_RENTAL;
+    const returnJob = latestByKind.get("RETURN_RENTAL");
+    const returnUncertain =
+      returnJob?.errorCode === "UNKNOWN_OUTCOME" ||
+      Boolean(returnJob && readPortalSubmissionIntent(returnJob));
+    const returnOpStatuses = await prisma.tarsOperation.findMany({
+      where: { contractId, operationType: "RETURN_RENTAL" },
+      select: { status: true },
+    });
+    const returnInFlight = returnOpStatuses.some((op: { status: string }) =>
+      isReturnOperationInFlight(op.status),
+    );
+    const closeEligibility = evaluateTarsCloseEligibility({
+      portalEnabled: portalGloballyEnabled(),
+      portalConfigured: base.configured,
+      carInId: contractRow?.carIn?.id ?? null,
+      externalRentalDid: base.externalRentalDid,
+      returnRentalStatus: base.operations[returnKey],
+      createRentalStatus: base.operations[createKey],
+      returnInFlight,
+      returnUncertain,
+    });
+
+    return {
+      ...base,
+      operationDetails,
+      diamondContractStatus: contractRow?.status ?? null,
+      externalAgreementStatus: closeEligibility.externalAgreementStatus,
+      closeAction: {
+        eligible: closeEligibility.eligible,
+        ineligibleReasons: closeEligibility.reasons,
+      },
+    };
+  }
+
+  async function closeTarsAgreement(contractId: string, user: AuthUser, idempotencyKey: string) {
+    const company = await loadContractCompany(contractId);
+    await assertTarsCompanyAccess(prisma, user, company.companyId);
+    if (!hasPermission(user, PERMISSIONS.TARS_OPERATE)) throw AppError.forbidden();
+    return orchestrator.closeTarsAgreement(contractId, idempotencyKey);
   }
 
   async function retryOperation(
@@ -185,6 +244,7 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
 
   return {
     getIntegrationState,
+    closeTarsAgreement,
     retryOperation,
     queue,
   };

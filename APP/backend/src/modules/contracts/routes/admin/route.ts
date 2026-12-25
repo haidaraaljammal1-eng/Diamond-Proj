@@ -33,6 +33,7 @@ import {
 } from "src/modules/contracts/contracts.schema";
 import {
   ContractTarsResponseSchema,
+  TarsCloseAgreementBodySchema,
 } from "src/modules/integrations/tars/tars.schema";
 import { createTarsPortalContractAdminService } from "src/modules/integrations/tars-portal/tars-portal-contract-admin.service";
 import { TARS_OFFICIAL_OPERATION_TYPES } from "src/modules/integrations/tars/tars.constants";
@@ -195,6 +196,46 @@ export default async function contractsAdminRoutes(fastify: FastifyInstance) {
   const TarsOpParam = ContractIdParam.extend({
     type: z.enum(TARS_OFFICIAL_OPERATION_TYPES),
   });
+
+  app.post(
+    "/:id/tars/close",
+    {
+      schema: {
+        summary: "Staff-initiated Close TARS agreement (RETURN_RENTAL; uses Car-In data)",
+        operationId: "closeContractTarsAgreement",
+        tags: ["Contracts"],
+        permissions: [PERMISSIONS.TARS_OPERATE],
+        params: ContractIdParam,
+        body: TarsCloseAgreementBodySchema,
+        response: { 200: dataResponse(z.unknown()), ...commonErrorResponses },
+      },
+    },
+    async (request) => {
+      const idempotencyKey =
+        typeof request.headers["idempotency-key"] === "string"
+          ? request.headers["idempotency-key"].trim()
+          : "";
+      if (!idempotencyKey) {
+        throw new AppError({
+          code: ErrorCode.VALIDATION_ERROR,
+          message: "An idempotency key is required",
+          statusCode: 400,
+        });
+      }
+      const data = await tarsPortalContracts.closeTarsAgreement(
+        request.params.id,
+        requireAuth(request),
+        idempotencyKey,
+      );
+      request.setAudit({
+        action: "contract.tars_close_requested",
+        entityType: "contract",
+        entityId: request.params.id,
+        metadata: { operationType: "RETURN_RENTAL", idempotencyKey },
+      });
+      return { data };
+    },
+  );
 
   app.post(
     "/:id/tars/operations/:type/retry",

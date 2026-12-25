@@ -25,8 +25,13 @@ function mapPortalRead(read: PortalAgreementReadResult, companyId: number, agree
       return { status: "UNRESOLVED_EVIDENCE", missing: read.missing, note: read.note };
     case "company_unverified":
       return { status: "COMPANY_UNVERIFIED" };
-    case "matches":
+    case "matches": {
+      const sole = read.matches[0];
+      if (sole && !sole.active) {
+        return { status: "ALREADY_CLOSED", did: sole.did, receipt: sole.receipt };
+      }
       return reconcileAgreement(companyId, agreement, read.matches);
+    }
     default:
       return { status: "UNKNOWN_OUTCOME" };
   }

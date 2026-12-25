@@ -10,7 +10,8 @@ export type AgreementLookupFlowResult =
   | { status: "UNRESOLVED_EVIDENCE"; missing: string[]; note?: string }
   | { status: "COMPANY_UNVERIFIED" }
   | { status: "AUTH_FAILED"; errorCode: string }
-  | { status: "DESTINATION_MISMATCH" };
+  | { status: "DESTINATION_MISMATCH" }
+  | { status: "ALREADY_CLOSED"; did: string; receipt: string };
 
 export type PortalAgreementLookupInput = {
   job: TarsPortalJob;
