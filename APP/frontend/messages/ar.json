@@ -1404,8 +1404,8 @@
       "operation": {
         "createRental": "إنشاء إيجار",
         "updateRental": "تحديث الإيجار",
-        "returnRental": "إرجاع الإيجار",
-        "settleRental": "تسوية الإيجار",
+        "returnRental": "إغلاق على تارس",
+        "settleRental": "تسوية الإيجار (غير مستخدم)",
         "registerContract": "تسجيل العقد (قديم)",
         "contractAcceptance": "اعتماد العقد (قديم)",
         "handover": "تسليم المركبة (قديم)",
@@ -1447,7 +1447,32 @@
       "retry": "إعادة مزامنة TARS",
       "evidenceLink": "عرض الدليل",
       "attempt": "المحاولة {count}",
-      "lastError": "خطأ: {code}"
+      "lastError": "خطأ: {code}",
+      "diamondStatus": "حالة العقد في دايموند",
+      "externalAgreement": "اتفاقية تارس الخارجية",
+      "externalAgreementStatus": {
+        "UNKNOWN": "غير معروف",
+        "OPEN": "مفتوحة على تارس",
+        "CLOSED": "مغلقة على تارس"
+      },
+      "financialSeparateHint": "الإغلاق المالي في دايموند والتسوية منفصلان عن إغلاق الاتفاقية على تارس.",
+      "closeTarsAgreement": "إغلاق العقد على تارس",
+      "closeTarsConfirmTitle": "إغلاق العقد على تارس؟",
+      "closeTarsConfirmBody": "يُرسل هذا بيانات استلام السيارة إلى تارس فقط. لا يغيّر مدفوعات دايموند ولا الحالة المالية للعقد.",
+      "closeTarsConfirm": "إغلاق على تارس",
+      "cancel": "إلغاء",
+      "closeTarsFailed": "تعذر بدء الإغلاق على تارس. تحقق من الأهلية وحاول مرة أخرى.",
+      "closeIneligible": "إغلاق تارس غير متاح لهذا العقد.",
+      "ineligibleReason": {
+        "PORTAL_DISABLED": "أتمتة البوابة معطلة",
+        "NOT_CONFIGURED": "تارس غير مفعّل لهذه الشركة",
+        "CAR_IN_REQUIRED": "أكمل استلام السيارة أولاً",
+        "CREATE_NOT_SUCCEEDED": "لم ينجح إنشاء الإيجار على تارس",
+        "EXTERNAL_DID_MISSING": "لا يوجد معرّف إيجار خارجي",
+        "ALREADY_CLOSED": "مغلق مسبقاً على تارس",
+        "CLOSE_IN_PROGRESS": "عملية إغلاق قيد التنفيذ",
+        "UNCERTAIN_OUTCOME": "محاولة سابقة بنتيجة غير مؤكدة — طابق السجل أولاً"
+      }
     },
     "actions": {
       "rentalLink": "إنشاء رابط الإيجار",

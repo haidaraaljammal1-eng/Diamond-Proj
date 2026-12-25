@@ -16,6 +16,13 @@ export const TARS_OFFICIAL_OPERATION_ORDER: readonly TarsOfficialOperationKey[] 
   "settleRental",
 ];
 
+/** Staff-facing operations (SETTLE is not an external portal close). */
+export const TARS_STAFF_VISIBLE_OPERATIONS: readonly TarsOfficialOperationKey[] = [
+  "createRental",
+  "updateRental",
+  "returnRental",
+];
+
 export const TARS_LEGACY_OPERATION_ORDER: readonly TarsLegacyOperationKey[] = [
   "registerContract",
   "contractAcceptance",

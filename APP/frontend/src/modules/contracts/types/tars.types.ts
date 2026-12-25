@@ -43,6 +43,18 @@ export interface TarsOperationDetailDto {
   evidenceKey: string | null;
 }
 
+export type TarsExternalAgreementStatus = "UNKNOWN" | "OPEN" | "CLOSED";
+
+export type TarsCloseIneligibilityReason =
+  | "PORTAL_DISABLED"
+  | "NOT_CONFIGURED"
+  | "CAR_IN_REQUIRED"
+  | "CREATE_NOT_SUCCEEDED"
+  | "EXTERNAL_DID_MISSING"
+  | "ALREADY_CLOSED"
+  | "CLOSE_IN_PROGRESS"
+  | "UNCERTAIN_OUTCOME";
+
 export interface ContractTarsStateDto {
   /** False until a real, credentialed TARS provider exists. Not an error. */
   configured: boolean;
@@ -58,6 +70,12 @@ export interface ContractTarsStateDto {
   lastSuccessfulSyncAt: string | null;
   operations: Record<TarsOperationKey, TarsOperationStatus>;
   operationDetails?: Partial<Record<TarsOfficialOperationKey, TarsOperationDetailDto>>;
+  diamondContractStatus?: string | null;
+  externalAgreementStatus?: TarsExternalAgreementStatus;
+  closeAction?: {
+    eligible: boolean;
+    ineligibleReasons: TarsCloseIneligibilityReason[];
+  };
 }
 
 export interface ContractTarsResponseDto {

@@ -8,7 +8,12 @@ import { CompanyIdentity } from "@/shared/components/company-identity";
 import { IntegrationStatusRow } from "@/shared/components/integration-status-row";
 import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useContractTars } from "../../hooks/use-contract-tars";
-import { TARS_OFFICIAL_OPERATION_ORDER, getTarsSectionView } from "../../utils/tars-status";
+import { Dialog } from "@/shared/components/ui/dialog";
+import {
+  TARS_STAFF_VISIBLE_OPERATIONS,
+  getTarsSectionView,
+} from "../../utils/tars-status";
+import type { TarsCloseIneligibilityReason } from "../../types/tars.types";
 import { contractTarsEvidenceUrl } from "../../api/tars.api";
 import { portalLabel, isRetryablePortalDetail } from "../../utils/tars-operation-api";
 import type { TarsOfficialOperationKey } from "../../types/tars.types";
@@ -24,9 +29,12 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
   const { hasPermission } = usePermissions();
   const canOperate = hasPermission("tars.operate");
   const canManage = hasPermission("tars.manage");
-  const { tars, status, resume } = useContractTars(contractId);
+  const { tars, status, resume, closeTarsAgreement } = useContractTars(contractId);
   const view = getTarsSectionView(status, tars);
   const [retryBusy, setRetryBusy] = useState<string | null>(null);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeFailed, setCloseFailed] = useState(false);
 
   const [employee, setEmployee] = useState<{ job: string; name: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -110,8 +118,47 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
             </div>
           ) : null}
 
+          {tars?.diamondContractStatus ? (
+            <div className={styles.kv}>
+              <span>{t("diamondStatus")}</span>
+              <b>{tars.diamondContractStatus}</b>
+            </div>
+          ) : null}
+
+          {tars?.externalAgreementStatus ? (
+            <div className={styles.kv}>
+              <span>{t("externalAgreement")}</span>
+              <b>{t(`externalAgreementStatus.${tars.externalAgreementStatus}`)}</b>
+            </div>
+          ) : null}
+
+          <p className={styles.hint}>{t("financialSeparateHint")}</p>
+
+          {canOperate && tars?.closeAction?.eligible ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setCloseFailed(false);
+                setCloseOpen(true);
+              }}
+            >
+              {t("closeTarsAgreement")}
+            </Button>
+          ) : null}
+
+          {canOperate && tars?.closeAction && !tars.closeAction.eligible ? (
+            <p className={styles.meta} role="status">
+              {t("closeIneligible")}{" "}
+              {tars.closeAction.ineligibleReasons
+                .map((code: TarsCloseIneligibilityReason) => t(`ineligibleReason.${code}`))
+                .join(" · ")}
+            </p>
+          ) : null}
+
           <div className={styles.rows}>
-            {TARS_OFFICIAL_OPERATION_ORDER.map((key) => {
+            {TARS_STAFF_VISIBLE_OPERATIONS.map((key) => {
               const row = view.summary.rows.find((r) => r.key === key);
               if (!row) return null;
               const detail = tars?.operationDetails?.[key];
@@ -193,6 +240,51 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           </div>
         </>
       ) : null}
+
+      <Dialog
+        open={closeOpen}
+        onClose={() => !closeBusy && setCloseOpen(false)}
+        title={t("closeTarsConfirmTitle")}
+        description={t("closeTarsConfirmBody")}
+        closeLabel={t("cancel")}
+      >
+        {closeFailed ? (
+          <p role="alert" className={styles.error}>
+            {t("closeTarsFailed")}
+          </p>
+        ) : null}
+        <div className={styles.rowActions}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={closeBusy}
+            onClick={() => setCloseOpen(false)}
+          >
+            {t("cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            loading={closeBusy}
+            onClick={() => {
+              void (async () => {
+                setCloseBusy(true);
+                setCloseFailed(false);
+                try {
+                  await closeTarsAgreement();
+                  setCloseOpen(false);
+                } catch {
+                  setCloseFailed(true);
+                } finally {
+                  setCloseBusy(false);
+                }
+              })();
+            }}
+          >
+            {t("closeTarsConfirm")}
+          </Button>
+        </div>
+      </Dialog>
     </section>
   );
 }

@@ -1404,8 +1404,8 @@
       "operation": {
         "createRental": "Create Rental",
         "updateRental": "Update Rental",
-        "returnRental": "Return Rental",
-        "settleRental": "Settle Rental",
+        "returnRental": "Close on TARS",
+        "settleRental": "Settle Rental (not used)",
         "registerContract": "Contract Registration (legacy)",
         "contractAcceptance": "Contract Acceptance (legacy)",
         "handover": "Vehicle Handover (legacy)",
@@ -1447,7 +1447,32 @@
       "retry": "Retry TARS sync",
       "evidenceLink": "View evidence",
       "attempt": "Attempt {count}",
-      "lastError": "Error: {code}"
+      "lastError": "Error: {code}",
+      "diamondStatus": "Diamond contract status",
+      "externalAgreement": "External TARS agreement",
+      "externalAgreementStatus": {
+        "UNKNOWN": "Unknown",
+        "OPEN": "Open on TARS",
+        "CLOSED": "Closed on TARS"
+      },
+      "financialSeparateHint": "Diamond financial closure and reconciliation are separate from closing the agreement on TARS.",
+      "closeTarsAgreement": "Close TARS agreement",
+      "closeTarsConfirmTitle": "Close TARS agreement?",
+      "closeTarsConfirmBody": "This submits Car-In data to TARS only. It does not change Diamond payments or contract financial status.",
+      "closeTarsConfirm": "Close on TARS",
+      "cancel": "Cancel",
+      "closeTarsFailed": "Unable to start TARS closure. Check eligibility and try again.",
+      "closeIneligible": "Close on TARS is not available for this contract.",
+      "ineligibleReason": {
+        "PORTAL_DISABLED": "Portal automation is disabled",
+        "NOT_CONFIGURED": "TARS is not configured for this company",
+        "CAR_IN_REQUIRED": "Complete Car-In first",
+        "CREATE_NOT_SUCCEEDED": "TARS create rental has not succeeded",
+        "EXTERNAL_DID_MISSING": "No external rental identifier",
+        "ALREADY_CLOSED": "Already closed on TARS",
+        "CLOSE_IN_PROGRESS": "A close operation is already in progress",
+        "UNCERTAIN_OUTCOME": "A previous attempt has an uncertain outcome — reconcile first"
+      }
     },
     "actions": {
       "rentalLink": "Generate rental link",

@@ -13,6 +13,14 @@ export async function getContractTarsState(id: string): Promise<ContractTarsStat
   return response.data.tars;
 }
 
+export async function closeContractTarsAgreement(contractId: string): Promise<unknown> {
+  return apiRequest(`${CONTRACTS_PATH}/${contractId}/tars/close`, {
+    method: "POST",
+    body: { confirmed: true as const },
+    headers: { "Idempotency-Key": createIdempotencyKey() },
+  });
+}
+
 export async function retryContractTarsOperation(
   contractId: string,
   operation: TarsOfficialOperationKey,
