@@ -25,6 +25,7 @@ A GPS gate crossing is an observation, not a charge.
 | --- | --- | --- | --- |
 | `GPS_INFERENCE` | always `false` | `PENDING_CONFIRMATION` | `NOT_READY` — never confirmed debt |
 | `SALIK` / `RTA` | `true` | `CONFIRMED` | `OPEN` when matched + valid amount |
+| `SALIK_MONITOR` | `true` | observation only in 15C | no liability, no collection |
 
 `sourceKey` is provenance, not financial authority. Authority is the explicit `authoritative` flag.
 

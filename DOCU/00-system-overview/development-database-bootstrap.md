@@ -101,3 +101,5 @@ New required development data:
 - Verification in `dev:check`
 
 A feature that needs new models, permissions, or seed data is not environment-ready until a clean local database can reproduce that state via `npm run dev:bootstrap`.
+
+Phase 15C adds migration `20261226010000_salik_financial_ingest` (`salik_canonical_events`, appearances, runs, cursors, exceptions, per-company `salik_financial_policies`). Bootstrap applies it with the other migrations. No seed rows are required; `financialEffectiveAt` stays unset until an owner sets it.

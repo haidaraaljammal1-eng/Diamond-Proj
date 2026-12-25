@@ -53,4 +53,20 @@ Verified on disposable `127.0.0.1:5435/haidara_test`:
 - Integration: 24 files, 226/226 pass, including fils financial, migration, finance, invoices, road liabilities, cash/electronic collection, post-close, archive, company isolation, and duplicate protection.
 - Backend/frontend typecheck and sequential production builds succeeded.
 
-Exact values `0, 1, 50, 275, 400, 420, 600, 630, 1250` fils and `630 + 420 + 1250 = 2300` stayed integer throughout. Manual damage/fuel remains whole AED; fractional damage/fuel input is rejected. TARS fines worker still accepts whole-AED integers only and is unchanged. Phase 15C automatic ingestion is not started. Phase 15B is ready for 15C on the fils financial path.
+Exact values `0, 1, 50, 275, 400, 420, 600, 630, 1250` fils and `630 + 420 + 1250 = 2300` stayed integer throughout. Manual damage/fuel remains whole AED; fractional damage/fuel input is rejected. TARS fines worker still accepts whole-AED integers only and is unchanged. Phase 15B is ready for 15C on the fils financial path.
+
+## Phase 15C — Salik financial ingestion, identity and deduplication
+
+Worktree `.worktrees/phase15-salik-financial`, branch `phase15/salik-financial-integration`, starting from Phase 15B `0620ef210ba2e659476223854e063b3f794b4ff8`. `SALIK_FINANCIAL_INGEST_ENABLED=false` by default. No live portal calls, no customer charging, no reconciliation attachment, no post-close receivables, no payment collection, and no financial notifications.
+
+Verified `finish()` snapshots feed `ingestVerifiedSalikSnapshot`. PARTIAL reads ingest independently verified, complete, fresh feeds. Failed, missing, stale, unverified, `COUNT_MISMATCH`, dry-run, and retained merged rows are skipped. Account or company mismatch rejects the batch. Violations stay excluded. Canonical identity is `companyId|accountId|kind|officialRef`. Pending and posted appearances of the same ref remain one event. Pending cards currently expose `رقم العملية` and posted Excel trips expose `رقم الرحلة`; if a disappeared pending ref later meets a different posted ref for the same plate and time, both events stay `REVIEW` with `CROSS_FEED_IDENTITY_UNRESOLVED` rather than becoming two eligible charges. Distinct trips with different refs are not merged by vehicle, amount, or time.
+
+Ingest writes `SALIK_MONITOR` observations with `liabilityId` null. It does not call `ingestRoadObservation`. Positive official tolls and parking, including pending, become `ELIGIBLE_FOR_15D` only after `SalikFinancialPolicy.financialEffectiveAt` and only when occurrence time is on or after that timestamp. Zero stays informational. Missing amounts stay distinct from zero. Office paid/due updates do not settle the customer. Amount corrections keep the first official amount and open a review exception. Disappeared pending rows are not treated as paid. Legacy `PULL_SALIK` ingest is refused while the monitor or ingest flag is on.
+
+Verified on disposable `127.0.0.1:5435/haidara_test`:
+- Backend unit: 1272 tests, 1268 pass, 0 fail, 4 skipped.
+- Frontend unit: 1057/1057 pass.
+- Targeted integration: 10 files, 68/68 pass, including 15C ingest 9/9, Salik read pipeline, fils financial, road liabilities, TARS fines ingest/cycle, cross-source ingest, charge review, finance, and fils migration.
+- Backend/frontend typecheck and sequential production builds succeeded.
+
+Phase 15D automatic charging is not started.
