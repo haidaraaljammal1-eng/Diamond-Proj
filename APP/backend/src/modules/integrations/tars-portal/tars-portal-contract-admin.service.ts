@@ -62,6 +62,7 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
         status: true,
         carIn: { select: { id: true } },
         contractNumber: true,
+        manualTarsReference: true,
       },
     });
     const jobs = await prisma.tarsPortalJob.findMany({
@@ -142,6 +143,7 @@ export function createTarsPortalContractAdminService(app: FastifyInstance) {
       portalConfigured: base.configured,
       carInId: contractRow?.carIn?.id ?? null,
       externalRentalDid: base.externalRentalDid,
+      manualTarsReference: contractRow?.manualTarsReference ?? null,
       returnRentalStatus: base.operations[returnKey],
       createRentalStatus: base.operations[createKey],
       returnInFlight,

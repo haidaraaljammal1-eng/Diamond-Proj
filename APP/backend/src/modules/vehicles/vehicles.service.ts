@@ -49,6 +49,7 @@ import type {
   VehiclePublic,
 } from "src/modules/vehicles/vehicles.schema";
 import { env } from "src/config/env";
+import { findVehicleOpenTarsAgreement } from "src/modules/integrations/tars/tars-vehicle-custody-warning";
 
 const VEHICLE_SORTABLE = [
   "vin",
@@ -562,5 +563,26 @@ export function createVehiclesService(fastify: FastifyInstance) {
     return fleet;
   }
 
-  return { list, listFilterOptions, get, create, update, setActive, activeFleetStatusCounts };
+  async function getTarsOpenAgreement(
+    id: number,
+    options: { excludeContractId?: string },
+  ) {
+    const vehicle = await loadOrThrow(id);
+    return findVehicleOpenTarsAgreement(prisma, {
+      companyId: vehicle.companyId,
+      vehicleId: id,
+      excludeContractId: options.excludeContractId,
+    });
+  }
+
+  return {
+    list,
+    listFilterOptions,
+    get,
+    create,
+    update,
+    setActive,
+    activeFleetStatusCounts,
+    getTarsOpenAgreement,
+  };
 }

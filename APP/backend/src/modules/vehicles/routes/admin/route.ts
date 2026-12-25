@@ -18,6 +18,8 @@ import {
   VehiclePublicSchema,
   VehicleWhatsAppShareBodySchema,
   VehicleWhatsAppShareResponseSchema,
+  VehicleTarsOpenAgreementQuerySchema,
+  VehicleTarsOpenAgreementSchema,
 } from "src/modules/vehicles/vehicles.schema";
 import { createVehicleWhatsAppShareService } from "src/modules/vehicles/vehicle-whatsapp-share.service";
 import { WhatsAppIdempotencyHeadersSchema } from "src/modules/whatsapp/whatsapp.schema";
@@ -89,6 +91,34 @@ export default async function vehiclesRoutes(fastify: FastifyInstance) {
       },
     },
     async (request) => ({ data: await vehicles.get(request.params.id) }),
+  );
+
+  app.get(
+    "/:id/tars-open-agreement",
+    {
+      schema: {
+        summary: "Open external TARS agreement warning for fleet custody",
+        operationId: "getVehicleTarsOpenAgreement",
+        tags: ["Vehicles"],
+        permissions: [PERMISSIONS.VEHICLES_READ],
+        params: NumericIdParam,
+        querystring: VehicleTarsOpenAgreementQuerySchema,
+        response: { 200: dataResponse(VehicleTarsOpenAgreementSchema), ...commonErrorResponses },
+      },
+    },
+    async (request) => {
+      const warning = await vehicles.getTarsOpenAgreement(request.params.id, {
+        excludeContractId: request.query.excludeContractId,
+      });
+      if (!warning) return { data: null };
+      const canViewContract = hasPermission(requireAuth(request), PERMISSIONS.CONTRACTS_READ);
+      return {
+        data: {
+          ...warning,
+          canViewContract,
+        },
+      };
+    },
   );
 
   app.post(

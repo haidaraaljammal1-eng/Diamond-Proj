@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { buildCancelRentalJobPayload } from "src/modules/integrations/tars/tars-cancel-rental.payload";
 import { withTransaction, type Tx } from "src/lib/db/transaction";
 import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import {
@@ -157,8 +158,31 @@ async function enqueueTarsCancelIfNeeded(
   });
   if (!externalRentalDid && !succeededCreate) return;
 
+  const integration = await tx.tarsContractIntegration.upsert({
+    where: { contractId: contract.id },
+    update: {},
+    create: { contractId: contract.id },
+  });
+  const inFlightCancel = await tx.tarsOperation.findFirst({
+    where: {
+      contractId: contract.id,
+      operationType: "CANCEL_RENTAL",
+      status: { in: ["SUBMITTING", "PENDING_PROVIDER", "PROCESSING", "PENDING"] },
+    },
+    select: { id: true },
+  });
+  if (inFlightCancel) return;
+
+  const payload = buildCancelRentalJobPayload({
+    companyId: contract.companyId,
+    contractId: contract.id,
+    contractNumber: contract.contractNumber,
+    externalRentalDid,
+    reason: "PENDING_RENTAL_DELETE",
+  });
+
   try {
-    await tx.tarsPortalJob.create({
+    const job = await tx.tarsPortalJob.create({
       data: {
         companyId: contract.companyId,
         portal: "TARS",
@@ -167,12 +191,26 @@ async function enqueueTarsCancelIfNeeded(
         contractId: null,
         contractNumber: contract.contractNumber,
         externalRentalDid,
-        payload: {
-          contractNumber: contract.contractNumber,
-          externalRentalDid,
-          sourceContractId: contract.id,
-        },
+        payload,
       },
+    });
+    const priorCancel = await tx.tarsOperation.count({
+      where: { contractId: contract.id, operationType: "CANCEL_RENTAL" },
+    });
+    const operation = await tx.tarsOperation.create({
+      data: {
+        integrationId: integration.id,
+        contractId: contract.id,
+        operationType: "CANCEL_RENTAL",
+        status: "PENDING_PROVIDER",
+        providerRequestId: job.id,
+        attemptNumber: priorCancel + 1,
+        startedAt: new Date(),
+      },
+    });
+    await tx.tarsPortalJob.update({
+      where: { id: job.id },
+      data: { operationId: operation.id },
     });
   } catch (error) {
     if (!isPortalJobDedupeConflict(error)) throw error;

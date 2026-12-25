@@ -119,6 +119,13 @@ export interface TarsReturnRentalInput {
   vehicleUndamaged?: boolean;
 }
 
+export interface TarsCancelRentalInput {
+  company: TarsCompanyRef;
+  contract: TarsContractRef;
+  externalRentalDid: string | null;
+  reason: "PENDING_RENTAL_DELETE";
+}
+
 export interface TarsSettleRentalInput {
   company: TarsCompanyRef;
   contract: TarsContractRef;
@@ -193,6 +200,7 @@ export type TarsOperationInput =
   | { operationType: "CREATE_RENTAL"; payload: TarsCreateRentalInput }
   | { operationType: "UPDATE_RENTAL"; payload: TarsUpdateRentalInput }
   | { operationType: "RETURN_RENTAL"; payload: TarsReturnRentalInput }
+  | { operationType: "CANCEL_RENTAL"; payload: TarsCancelRentalInput }
   | { operationType: "SETTLE_RENTAL"; payload: TarsSettleRentalInput }
   | { operationType: "REGISTER_CONTRACT"; payload: TarsRegisterContractInput }
   | { operationType: "CONTRACT_ACCEPTANCE"; payload: TarsContractAcceptanceInput }
@@ -327,6 +335,7 @@ export interface TarsProvider {
   createRental(input: TarsCreateRentalInput): Promise<TarsProviderResult>;
   updateRental(input: TarsUpdateRentalInput): Promise<TarsProviderResult>;
   returnRental(input: TarsReturnRentalInput): Promise<TarsProviderResult>;
+  cancelRental(input: TarsCancelRentalInput): Promise<TarsProviderResult>;
   settleRental(input: TarsSettleRentalInput): Promise<TarsProviderResult>;
   /** Poll authoritative async status for a prior 202 acceptance. */
   getAsyncRequestStatus(providerRequestId: string): Promise<TarsAsyncStatusResult>;

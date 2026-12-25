@@ -46,7 +46,10 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
     const base = await integration.getIntegrationState(contractId);
     const row = await prisma.contract.findUnique({
       where: { id: contractId },
-      select: { carIn: { select: { id: true } } },
+      select: {
+        carIn: { select: { id: true } },
+        manualTarsReference: true,
+      },
     });
     const returnKey = TARS_PROJECTION_KEYS.RETURN_RENTAL;
     const createKey = TARS_PROJECTION_KEYS.CREATE_RENTAL;
@@ -73,6 +76,7 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
       portalConfigured: ctx.provider.configured,
       carInId: row?.carIn?.id ?? null,
       externalRentalDid: base.externalRentalDid,
+      manualTarsReference: row?.manualTarsReference ?? null,
       returnRentalStatus: returnStatus,
       createRentalStatus: createStatus,
       returnInFlight,
@@ -80,7 +84,10 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
     });
     if (!eligibility.eligible) throw tarsError.closeNotEligible(eligibility.reasons);
 
-    return executeOperation(contractId, "RETURN_RENTAL", { idempotencyKey });
+    return integration.execute(contractId, "RETURN_RENTAL", {
+      idempotencyKey,
+      staffInitiatedClose: true,
+    });
   }
 
   async function executeOperation(

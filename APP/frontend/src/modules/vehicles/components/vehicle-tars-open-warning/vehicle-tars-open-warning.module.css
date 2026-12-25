@@ -1,0 +1,29 @@
+.banner {
+  border: 1px solid var(--diamond-gold-muted, #c9a962);
+  background: color-mix(in srgb, var(--diamond-champagne, #f5f0e6) 88%, #fff8e8);
+  border-radius: var(--radius-md, 8px);
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  color: var(--diamond-ink, #1a1408);
+}
+
+.body {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--diamond-ink-soft, #3d3420);
+}
+
+.link {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+  color: var(--diamond-gold-dark, #8a6b1f);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

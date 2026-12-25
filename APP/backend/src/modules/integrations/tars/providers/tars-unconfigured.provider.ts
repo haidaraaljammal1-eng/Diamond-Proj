@@ -66,6 +66,10 @@ export class TarsUnconfiguredProvider implements TarsProvider {
     return this.notConfigured();
   }
 
+  async cancelRental(_input: import("src/modules/integrations/tars/tars.types").TarsCancelRentalInput): Promise<TarsProviderResult> {
+    return this.notConfigured();
+  }
+
   async settleRental(_input: TarsSettleRentalInput): Promise<TarsProviderResult> {
     return this.notConfigured();
   }

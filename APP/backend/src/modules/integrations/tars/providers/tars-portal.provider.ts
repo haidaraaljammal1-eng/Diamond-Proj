@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient, TarsPortalJobKind } from "@prisma/client";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
 import { CREATE_RENTAL_STAGE } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { buildReturnRentalJobPayload } from "src/modules/integrations/tars/tars-return-rental.payload";
+import { buildCancelRentalJobPayload } from "src/modules/integrations/tars/tars-cancel-rental.payload";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import type {
   TarsAsyncStatusResult,
@@ -23,6 +24,7 @@ import type {
   TarsRegisterContractInput,
   TarsReturnEvidenceInput,
   TarsReturnInput,
+  TarsCancelRentalInput,
   TarsReturnRentalInput,
   TarsSettleRentalInput,
   TarsUpdateRentalInput,
@@ -67,6 +69,7 @@ const OFFICIAL_KIND = {
   UPDATE_RENTAL: "UPDATE_RENTAL",
   RETURN_RENTAL: "RETURN_RENTAL",
   SETTLE_RENTAL: "SETTLE_RENTAL",
+  CANCEL_RENTAL: "CANCEL_RENTAL",
 } as const satisfies Record<string, TarsPortalJobKind>;
 
 type OfficialPortalOp = keyof typeof OFFICIAL_KIND;
@@ -161,6 +164,20 @@ export class PortalTarsProvider implements TarsProvider {
       buildReturnRentalJobPayload(input, {
         damageIn: input.carInDamage,
         vehicleUndamaged: input.vehicleUndamaged,
+      }),
+    );
+  }
+
+  async cancelRental(input: TarsCancelRentalInput): Promise<TarsProviderResult> {
+    return this.enqueueOfficial(
+      "CANCEL_RENTAL",
+      input,
+      buildCancelRentalJobPayload({
+        companyId: input.company.companyId,
+        contractId: input.contract.contractId,
+        contractNumber: input.contract.contractNumber,
+        externalRentalDid: input.externalRentalDid,
+        reason: input.reason,
       }),
     );
   }

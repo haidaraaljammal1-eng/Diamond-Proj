@@ -7,6 +7,7 @@ import type {
   UpdateVehicleRatesPayload,
   VehicleCardDto,
   VehicleDetailDto,
+  VehicleTarsOpenAgreementDto,
   VehicleImageDto,
   VehicleVideoDto,
   VehicleVideoPlayAccessDto,
@@ -68,6 +69,20 @@ export async function getVehicles(
 /** `GET /vehicles/:id` (Backend permission: `vehicles.read`). */
 export async function getVehicle(id: number): Promise<VehicleDetailDto> {
   const response = await apiRequest<VehicleDetailDto>(`${VEHICLES_PATH}/${id}`);
+  return response.data;
+}
+
+/** `GET /vehicles/:id/tars-open-agreement` (Backend permission: `vehicles.read`). */
+export async function getVehicleTarsOpenAgreement(
+  id: number,
+  excludeContractId?: string,
+): Promise<VehicleTarsOpenAgreementDto | null> {
+  const query = excludeContractId
+    ? `?excludeContractId=${encodeURIComponent(excludeContractId)}`
+    : "";
+  const response = await apiRequest<VehicleTarsOpenAgreementDto | null>(
+    `${VEHICLES_PATH}/${id}/tars-open-agreement${query}`,
+  );
   return response.data;
 }
 

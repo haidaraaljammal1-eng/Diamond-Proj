@@ -89,6 +89,18 @@ export const tarsError = {
       "TARS financial settlement does not submit an external portal close; use Close TARS agreement",
       "TARS_SETTLE_EXTERNAL_CLOSE_DISABLED",
     ),
+  closeStaffOnly: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "External TARS closure must use the staff Close TARS agreement action",
+      "TARS_CLOSE_STAFF_ONLY",
+    ),
+  cancelEnqueueOnly: () =>
+    err(
+      ErrorCode.CONFLICT,
+      "TARS cancellation is only enqueued for eligible pre-payment rental deletes",
+      "TARS_CANCEL_ENQUEUE_ONLY",
+    ),
 };
 
 export const TARS_ERROR_REASONS = {
@@ -107,4 +119,6 @@ export const TARS_ERROR_REASONS = {
   EXTERNAL_ID_COMPANY_MISMATCH: "TARS_EXTERNAL_ID_COMPANY_MISMATCH",
   CLOSE_NOT_ELIGIBLE: "TARS_CLOSE_NOT_ELIGIBLE",
   SETTLE_EXTERNAL_CLOSE_DISABLED: "TARS_SETTLE_EXTERNAL_CLOSE_DISABLED",
+  CLOSE_STAFF_ONLY: "TARS_CLOSE_STAFF_ONLY",
+  CANCEL_ENQUEUE_ONLY: "TARS_CANCEL_ENQUEUE_ONLY",
 } as const;

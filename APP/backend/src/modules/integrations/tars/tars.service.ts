@@ -40,6 +40,8 @@ function callProvider(
       return provider.updateRental(input.payload);
     case "RETURN_RENTAL":
       return provider.returnRental(input.payload);
+    case "CANCEL_RENTAL":
+      return provider.cancelRental(input.payload);
     case "SETTLE_RENTAL":
       return provider.settleRental(input.payload);
     case "REGISTER_CONTRACT":
@@ -353,10 +355,17 @@ export function createTarsIntegrationService(fastify: FastifyInstance) {
     options: {
       idempotencyKey?: string;
       correlationSubject?: string;
+      staffInitiatedClose?: boolean;
     } = {},
   ): Promise<TarsExecutionResult> {
     if (operationType === "SETTLE_RENTAL") {
       throw tarsError.settleStaffDisabled();
+    }
+    if (operationType === "RETURN_RENTAL" && !options.staffInitiatedClose) {
+      throw tarsError.closeStaffOnly();
+    }
+    if (operationType === "CANCEL_RENTAL") {
+      throw tarsError.cancelEnqueueOnly();
     }
     const routing = await prisma.contract.findUnique({
       where: { id: contractId },

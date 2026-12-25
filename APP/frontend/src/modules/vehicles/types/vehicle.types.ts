@@ -36,6 +36,14 @@ export interface VehicleWhatsAppSharePhotoResultDto {
   reason?: string;
 }
 
+export interface VehicleTarsOpenAgreementDto {
+  contractId: string;
+  contractNumber: string;
+  externalRentalDid: string | null;
+  manualTarsReference: string | null;
+  canViewContract: boolean;
+}
+
 export interface VehicleWhatsAppShareResultDto {
   conversationId: string;
   results: VehicleWhatsAppSharePhotoResultDto[];

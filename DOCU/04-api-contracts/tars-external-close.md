@@ -19,6 +19,18 @@ Real portal close UI is driven from `return-rental.flow.ts` (RC6 close-contract 
 
 Live mutations remain policy-blocked (`reviewedProfiles` empty, `portalConfirmationReady()` false).
 
+## Vehicle custody warning
+
+`GET /vehicles/:id/tars-open-agreement?excludeContractId=` (`vehicles.read`) returns a non-blocking warning when another contract on the same company vehicle still has an external agreement open (`RETURN_RENTAL` not succeeded) and a verified DID exists (CREATE succeeded or staff manual reference + DID). Contract link visibility requires `contracts.read`.
+
+## Manual registration close
+
+Staff close eligibility treats a verified external DID plus `manualTarsReference` as registration-confirmed when automated `CREATE_RENTAL` did not succeed. Diamond never fabricates a DID.
+
+## CANCEL_RENTAL
+
+Pre-payment rental delete enqueues `CANCEL_RENTAL` with `TarsOperation` tracking (`PENDING_PROVIDER`). Direct `execute(CANCEL_RENTAL)` is rejected (`TARS_CANCEL_ENQUEUE_ONLY`). Live portal cancel remains policy-blocked; synthetic worker flow only.
+
 ## Phase 15 compatibility
 
 Salik/parking auto-attribution to historical contracts must not infer TARS closure from Diamond `CLOSED` status. Use custody windows and authoritative ingest only.

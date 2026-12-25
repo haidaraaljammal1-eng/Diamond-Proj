@@ -52,9 +52,11 @@ export async function searchAgreementsOnPage(input: {
     return { kind: "unresolved", missing: [searchKey], note: "search_not_unique" };
   }
   await search.fill("");
+  await humanPause();
   await search.fill(input.agreement);
   await humanPause();
   await search.press("Enter");
+  await humanPause();
 
   const links = input.page.locator(RENTAL_LINK);
   try {

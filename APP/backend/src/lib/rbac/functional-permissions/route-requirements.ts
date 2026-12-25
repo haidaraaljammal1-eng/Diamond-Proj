@@ -30,6 +30,7 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   listVehicles: all(FN.vehicles.viewPage),
   listVehicleFilterOptions: all(FN.vehicles.viewPage),
   getVehicle: all(FN.vehicles.viewPage),
+  getVehicleTarsOpenAgreement: all(FN.vehicles.viewPage),
   streamVehiclePhoto: all(FN.vehicles.viewPage),
   streamVehicleVideo: all(FN.vehicles.viewPage),
   accessVehicleVideoPlayback: all(FN.vehicles.viewPage),
@@ -142,6 +143,7 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   requestContractTarsRenterOtp: all(FN.contracts.rentalLink),
   verifyContractTarsRenterOtp: all(FN.contracts.rentalLink),
   retryContractTarsOperation: all(FN.contracts.rentalLink),
+  closeContractTarsAgreement: all(FN.contracts.operationsClosure),
 
   // Delivery, return, reconciliation, collection & closure (not post-close receivable)
   contractCarOut: all(FN.contracts.operationsClosure),

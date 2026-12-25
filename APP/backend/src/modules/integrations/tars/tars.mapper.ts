@@ -27,6 +27,7 @@ import type {
   TarsRegisterContractInput,
   TarsRentalData,
   TarsReturnInput,
+  TarsCancelRentalInput,
   TarsReturnRentalInput,
   TarsSettleRentalInput,
   TarsUpdateRentalInput,
@@ -372,6 +373,18 @@ function uploadRefs(
   }));
 }
 
+export function mapCancelRentalInput(
+  row: TarsContractRow,
+  externalRentalDid: string | null,
+): TarsCancelRentalInput {
+  return {
+    company: companyRef(row),
+    contract: contractRef(row),
+    externalRentalDid,
+    reason: "PENDING_RENTAL_DELETE",
+  };
+}
+
 export function mapReturnRentalInput(
   row: TarsContractRow,
   externalRentalDid: string | null,
@@ -528,7 +541,7 @@ export function buildTarsOperationInput(
     case "SETTLE_RENTAL":
       return { operationType, payload: mapSettleRentalInput(row, rentalDid) };
     case "CANCEL_RENTAL":
-      throw tarsError.mappingIncomplete("CANCEL_RENTAL", ["tars.portal.cancel"]);
+      return { operationType, payload: mapCancelRentalInput(row, rentalDid) };
     case "REGISTER_CONTRACT":
       return { operationType, payload: mapRegisterContractInput(row) };
     case "CONTRACT_ACCEPTANCE":

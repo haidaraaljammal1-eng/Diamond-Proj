@@ -245,3 +245,20 @@ export const UpdateVehicleSchema = z
     externalId: ExternalId.nullable(),
   })
   .partial();
+
+export const VehicleTarsOpenAgreementQuerySchema = z
+  .object({
+    excludeContractId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export const VehicleTarsOpenAgreementSchema = z
+  .object({
+    contractId: z.string().uuid(),
+    contractNumber: z.string(),
+    externalRentalDid: z.string().nullable(),
+    manualTarsReference: z.string().nullable(),
+    canViewContract: z.boolean(),
+  })
+  .nullable();
+export type VehicleTarsOpenAgreement = z.infer<typeof VehicleTarsOpenAgreementSchema>;

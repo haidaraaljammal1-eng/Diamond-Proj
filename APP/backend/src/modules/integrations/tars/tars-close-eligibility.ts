@@ -8,6 +8,7 @@ export type TarsCloseIneligibilityReason =
   | "NOT_CONFIGURED"
   | "CAR_IN_REQUIRED"
   | "CREATE_NOT_SUCCEEDED"
+  | "MANUAL_REFERENCE_WITHOUT_DID"
   | "EXTERNAL_DID_MISSING"
   | "ALREADY_CLOSED"
   | "CLOSE_IN_PROGRESS"
@@ -39,6 +40,7 @@ export function evaluateTarsCloseEligibility(input: {
   portalConfigured: boolean;
   carInId: string | null;
   externalRentalDid: string | null;
+  manualTarsReference: string | null;
   returnRentalStatus: TarsProjectionStatus | undefined;
   createRentalStatus: TarsProjectionStatus | undefined;
   returnInFlight: boolean;
@@ -46,12 +48,20 @@ export function evaluateTarsCloseEligibility(input: {
 }): TarsCloseEligibility {
   const reasons: TarsCloseIneligibilityReason[] = [];
   const externalAgreementStatus = agreementStatusFromReturn(input.returnRentalStatus);
+  const did = input.externalRentalDid?.trim() ?? "";
+  const manualRef = input.manualTarsReference?.trim() ?? "";
+  const registrationConfirmed =
+    input.createRentalStatus === "SUCCEEDED" || (Boolean(manualRef) && Boolean(did));
 
   if (!input.portalEnabled) reasons.push("PORTAL_DISABLED");
   if (!input.portalConfigured) reasons.push("NOT_CONFIGURED");
   if (!input.carInId) reasons.push("CAR_IN_REQUIRED");
-  if (input.createRentalStatus !== "SUCCEEDED") reasons.push("CREATE_NOT_SUCCEEDED");
-  if (!input.externalRentalDid?.trim()) reasons.push("EXTERNAL_DID_MISSING");
+  if (!did) {
+    if (manualRef) reasons.push("MANUAL_REFERENCE_WITHOUT_DID");
+    else reasons.push("EXTERNAL_DID_MISSING");
+  } else if (!registrationConfirmed) {
+    reasons.push("CREATE_NOT_SUCCEEDED");
+  }
   if (input.returnRentalStatus === "SUCCEEDED") reasons.push("ALREADY_CLOSED");
   if (input.returnInFlight) reasons.push("CLOSE_IN_PROGRESS");
   if (input.returnUncertain) reasons.push("UNCERTAIN_OUTCOME");

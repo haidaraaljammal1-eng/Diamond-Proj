@@ -1064,6 +1064,11 @@
         "pricingHint": "The customer will not see an online payment step in the rental link."
       }
     },
+    "tarsOpenAgreement": {
+      "title": "Unresolved TARS agreement on this vehicle",
+      "body": "Contract {contractNumber} still has an open or unresolved TARS agreement (ref. {reference}). Diamond operations can continue; close the agreement on TARS when appropriate.",
+      "viewContract": "View contract"
+    },
     "setPrice": {
       "title": "Set rental price — {name}",
       "description": "Choose a pricing mode. Standard modes use the vehicle default rates (read-only). · {plate}",

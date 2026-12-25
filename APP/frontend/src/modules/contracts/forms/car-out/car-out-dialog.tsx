@@ -21,6 +21,8 @@ import type { CarOutAngle, FuelLevel } from "../../types/contract.types";
 import { createIdempotencyKey } from "../../utils/contract-link";
 import { resolveContractsErrorMessage } from "../../utils/resolve-contracts-error";
 import { signedContractFromSnapshot } from "../../utils/signed-contract-snapshot";
+import { useVehicleTarsOpenAgreement } from "@/modules/vehicles/hooks/use-vehicle-tars-open-agreement";
+import { VehicleTarsOpenWarning } from "@/modules/vehicles/components/vehicle-tars-open-warning/vehicle-tars-open-warning";
 import styles from "../custody/custody-dialog.module.css";
 
 const REQUIRED = CUSTODY_REQUIRED_ANGLES;
@@ -61,6 +63,9 @@ function CarOutHandover({ contractId, onClose }: { contractId: string; onClose: 
   const locale = useLocale();
   const format = useFormatter();
   const { detail, detailStatus, carOutHandover, carOutPending, carOutError, loadContract, loadCarOut, saveCarOutDraft, uploadCarOutPhoto, uploadCarOutSignature, deleteCarOutPhoto, completeCarOut } = useContract();
+  const vehicleIdForTars =
+    detail?.id === contractId ? (detail.vehicleId ?? detail.vehicle?.id ?? null) : null;
+  const { warning: tarsOpenWarning } = useVehicleTarsOpenAgreement(vehicleIdForTars, contractId);
   const { companies } = useOperatingCompanies();
   const [step, setStep] = useState<1 | 2>(1);
   const [loaded, setLoaded] = useState(false);
@@ -200,6 +205,7 @@ function CarOutHandover({ contractId, onClose }: { contractId: string; onClose: 
           {t("carOut.savedCardAuthorizationWarning")}
         </p>
       ) : null}
+      <VehicleTarsOpenWarning warning={tarsOpenWarning} data-testid="car-out-tars-open-warning" />
       <header className={styles.context}>
         <div className={styles.vehicle}>
           <div className={styles.vehicleTitleLine}>

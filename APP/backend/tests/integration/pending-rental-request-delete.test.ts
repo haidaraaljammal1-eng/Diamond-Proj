@@ -203,8 +203,15 @@ if (!RUN) {
         (cancelJob?.payload as { sourceContractId?: string }).sourceContractId,
         contract.id,
       );
+      const cancelOp = await prisma.tarsOperation.findFirst({
+        where: { contractId: contract.id, operationType: "CANCEL_RENTAL" },
+      });
+      assert.ok(cancelOp);
+      assert.equal(cancelOp?.providerRequestId, cancelJob?.id);
+      assert.equal(cancelOp?.status, "PENDING_PROVIDER");
 
       await prisma.tarsPortalJob.deleteMany({ where: { id: cancelJob!.id } });
+      await prisma.tarsOperation.deleteMany({ where: { id: cancelOp!.id } });
       await prisma.customer.delete({ where: { id: customer.id } });
       await prisma.vehicle.delete({ where: { id: vehicle.id } });
     });

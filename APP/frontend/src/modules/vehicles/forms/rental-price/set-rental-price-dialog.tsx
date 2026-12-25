@@ -26,6 +26,8 @@ import {
   toCustomRentalPricePayload,
   type CustomRentalPriceFormValues,
 } from "./set-rental-price.schema";
+import { useVehicleTarsOpenAgreement } from "../../hooks/use-vehicle-tars-open-agreement";
+import { VehicleTarsOpenWarning } from "../../components/vehicle-tars-open-warning/vehicle-tars-open-warning";
 import styles from "./set-rental-price-dialog.module.css";
 
 export interface SetRentalPriceDialogProps {
@@ -64,6 +66,7 @@ function SetRentalPriceForm({
   const format = useFormatter();
   const [priceType, setPriceType] = useState<ContractPriceType>("DAILY");
   const { createOffer, offerPending, offerError, permissions } = useContract();
+  const { warning: tarsOpenWarning } = useVehicleTarsOpenAgreement(vehicle.id);
 
   const isCustom = priceType === "CUSTOM";
   const standardAmount = useMemo(
@@ -162,6 +165,8 @@ function SetRentalPriceForm({
           {t("collectionMode.cash.pricingHint")}
         </p>
       ) : null}
+
+      <VehicleTarsOpenWarning warning={tarsOpenWarning} />
 
       <div className={styles.periods}>
         {PRICE_TYPES.map((type) => (

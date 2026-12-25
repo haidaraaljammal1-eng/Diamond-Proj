@@ -22,6 +22,9 @@ logs/
 uploads/
 !uploads/.gitkeep
 
+# Phase review artifacts (outside versioned deliverables)
+_review/
+
 # Temporary files
 .tmp/
 tmp/
