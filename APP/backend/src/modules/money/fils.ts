@@ -95,10 +95,9 @@ export function parseAedDecimalToFils(raw: string): number | null {
  * Uses integer math on the decimal string form to avoid binary float drift.
  */
 export function aedNumberToFilsExact(amountAed: number): number | null {
-  if (!Number.isFinite(amountAed)) return null;
-  return parseAedDecimalToFils(amountAed.toFixed(2) === amountAed.toString() || Number.isInteger(amountAed)
-    ? String(amountAed)
-    : amountAed.toFixed(2));
+  if (!Number.isFinite(amountAed) || amountAed < 0) return null;
+  if (Number.isInteger(amountAed)) return parseAedDecimalToFils(String(amountAed));
+  return parseAedDecimalToFils(String(amountAed));
 }
 
 export function filsToAedDecimal(fils: number): string {

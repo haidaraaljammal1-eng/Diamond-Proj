@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { dubaiLocalPartsToUtc } from "src/modules/integrations/tars-portal/fines/dubai-time";
-import { parseAedDecimalToFils } from "src/modules/money/fils";
+import { aedNumberToFilsExact, parseAedDecimalToFils } from "src/modules/money/fils";
 
 export interface ParsedSalikTripRow {
   plate: string;
@@ -55,7 +55,7 @@ function parseAmount(raw: unknown): number | null {
   if (raw == null || raw === "") return null;
   if (typeof raw === "number") {
     if (!Number.isFinite(raw) || raw < 0) return null;
-    return parseAedDecimalToFils(raw.toFixed(2));
+    return aedNumberToFilsExact(raw);
   }
   const fils = parseAedDecimalToFils(String(raw));
   if (fils == null || fils < 0) return null;

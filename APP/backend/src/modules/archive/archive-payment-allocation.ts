@@ -54,10 +54,10 @@ export function rentalLedgerSplit(
   if (paidCard === 0) return { rentalCash: effectiveRentalTotal, rentalVisa: 0 };
   if (paidCash === 0) return { rentalCash: 0, rentalVisa: effectiveRentalTotal };
 
-  const scale = effectiveRentalTotal / paidTotal;
+  const rentalCash = Number((BigInt(paidCash) * BigInt(effectiveRentalTotal)) / BigInt(paidTotal));
   return {
-    rentalCash: Math.round(paidCash * scale),
-    rentalVisa: Math.round(paidCard * scale),
+    rentalCash,
+    rentalVisa: effectiveRentalTotal - rentalCash,
   };
 }
 
