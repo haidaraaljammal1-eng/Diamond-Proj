@@ -25,17 +25,20 @@ import type {
   RoadLiabilityWorkStateDto,
 } from "src/modules/road-liabilities/road-liability.schema";
 import type { ChargeableRoadLiability } from "src/modules/road-liabilities/road-liability.types";
+import { normalizeRoadAmountFils } from "src/modules/money/fils";
 
 const TYPE_TO_DTO: Record<RoadLiabilityType, RoadLiabilityTypeDto> = {
   RTA_VIOLATION: "rta_violation",
   SALIK_TOLL: "salik_toll",
   SALIK_VIOLATION: "salik_violation",
+  SALIK_PARKING: "salik_parking",
 };
 
 const TYPE_FROM_DTO: Record<RoadLiabilityTypeDto, RoadLiabilityType> = {
   rta_violation: "RTA_VIOLATION",
   salik_toll: "SALIK_TOLL",
   salik_violation: "SALIK_VIOLATION",
+  salik_parking: "SALIK_PARKING",
 };
 
 const CONFIRMATION_TO_DTO: Record<RoadLiabilityConfirmationStatus, RoadLiabilityConfirmationDto> = {
@@ -303,9 +306,10 @@ export function deriveCollectionStatus(input: {
 }
 
 export function normalizeWholeAedAmount(amount: number | null | undefined): number | null {
-  if (amount == null || !Number.isFinite(amount) || amount <= 0) return null;
-  return Math.round(amount);
+  return normalizeRoadAmountFils(amount);
 }
+
+export { normalizeRoadAmountFils } from "src/modules/money/fils";
 
 export const ROAD_LIABILITY_VEHICLE_INCLUDE = {
   model: { select: { name: true } },

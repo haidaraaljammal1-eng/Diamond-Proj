@@ -8,6 +8,7 @@ import {
 import { withTransaction, type Tx } from "src/lib/db/transaction";
 import { runIdempotent, fingerprintIdempotentPayload } from "src/lib/db/idempotency";
 import { assertPositiveAedAmount } from "src/modules/contracts/payment/money";
+import { wholeAedToFils } from "src/modules/money/fils";
 import { contractError } from "src/modules/contracts/contracts.errors";
 import { STAFF_MANUAL_SOURCE_KEY } from "src/modules/road-liabilities/road-liability.constants";
 import {
@@ -115,6 +116,7 @@ async function createDeferredLiability(
   now: Date,
 ): Promise<string> {
   assertPositiveAedAmount(input.amountAed);
+  const amountFils = wholeAedToFils(input.amountAed);
   await acquireRoadChargeReferenceLock(tx, input.chargeCategory, input.referenceNumber);
   const fingerprint = staffDeferredObservationFingerprint(contract.id, idempotencyKey);
   const externalEventId = `staff-deferred:${idempotencyKey}`;
@@ -140,7 +142,7 @@ async function createDeferredLiability(
       type: mapCategoryToLiabilityType(input.chargeCategory),
       vehicleId: contract.vehicleId,
       occurredAt,
-      amount: input.amountAed,
+      amount: amountFils,
       currency: "AED",
       authoritativeSourceKey: STAFF_MANUAL_SOURCE_KEY,
       authoritativeExternalReference: input.referenceNumber,
@@ -165,7 +167,7 @@ async function createDeferredLiability(
       eventType: mapCategoryToLiabilityType(input.chargeCategory),
       vehicleId: contract.vehicleId,
       occurredAt,
-      amount: input.amountAed,
+      amount: amountFils,
       currency: "AED",
       externalReference: input.referenceNumber,
       liabilityId: liability.id,
@@ -205,7 +207,7 @@ async function createDeferredLiability(
     payload: {
       liabilityId: liability.id,
       contractId: contract.id,
-      amount: input.amountAed,
+      amount: amountFils,
       type: liability.type,
     },
   });
@@ -263,7 +265,7 @@ export function createStaffDeferredRoadChargeService(fastify: FastifyInstance) {
         if (contract?.status === "REVIEW" || contract?.status === "CLOSED") {
           await customerCharges.confirmWithIdempotency(
             roadLiabilityId,
-            { customerChargeAmount: input.amountAed },
+            { customerChargeAmount: wholeAedToFils(input.amountAed) },
             actorUserId,
             `${idempotencyKey}:attach`,
           );

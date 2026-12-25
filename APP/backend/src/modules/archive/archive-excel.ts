@@ -11,6 +11,7 @@ import {
 } from "src/modules/archive/archive-export.constants";
 import type { ArchiveSheetVehicleInput } from "src/modules/archive/archive-sheet-names";
 import { archiveDateOnlyToExcelValue } from "src/modules/archive/archive-date-only";
+import { filsToAedDecimal } from "src/modules/money/fils";
 
 const HEADER_FILL = {
   type: "pattern" as const,
@@ -41,6 +42,7 @@ function writeArchiveCell(
   cell: ExcelJS.Cell,
   kind: (typeof ARCHIVE_EXPORT_COLUMNS)[number]["kind"],
   value: unknown,
+  field: (typeof ARCHIVE_EXPORT_COLUMNS)[number]["field"],
 ): void {
   if (value === null || value === undefined) {
     cell.value = null;
@@ -52,7 +54,11 @@ function writeArchiveCell(
       cell.value = value;
       return;
     }
-    cell.value = typeof value === "number" ? value : null;
+    if (typeof value !== "number") {
+      cell.value = null;
+      return;
+    }
+    cell.value = kind === "money" && field !== "dollar" ? filsToAedDecimal(value) : value;
     return;
   }
 
@@ -124,7 +130,7 @@ export function addArchiveVehicleWorksheet(
     nextDataRow += 1;
     ARCHIVE_EXPORT_COLUMNS.forEach((column, index) => {
       const cell = dataRow.getCell(index + 1);
-      writeArchiveCell(cell, column.kind, readArchiveFieldValue(archiveRow, column.field));
+      writeArchiveCell(cell, column.kind, readArchiveFieldValue(archiveRow, column.field), column.field);
       cell.alignment = {
         vertical: "middle",
         horizontal: column.alignment,

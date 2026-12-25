@@ -10,8 +10,8 @@ const ArchiveTime = z
 
 const Mileage = z.number().int().nonnegative().max(9_999_999);
 const Days = z.number().int().nonnegative().max(9_999);
-const Money = z.number().int().nonnegative().max(999_999_999);
-/** Damage amount (stored in `blackPoints` column). Same whole-AED bounds as other money fields. */
+const Money = z.number().int().nonnegative().max(2_147_483_647);
+/** Damage amount (stored in `blackPoints` column). Same integer-fils bounds as other money fields. */
 const BlackPoints = Money;
 const CustomerName = z.string().trim().min(1).max(200);
 const CustomerPhone = z.string().trim().min(1).max(40);

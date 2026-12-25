@@ -129,6 +129,7 @@ import { isElectronicRenewalCancellable } from "src/modules/contracts/contracts-
 import {
   isManualExternalReconLineType,
 } from "src/modules/contracts/contracts-road-liability-charge";
+import { wholeAedToFils } from "src/modules/money/fils";
 import {
   assertManualReconciliationLineType,
   assertReconciliationLinesEditable,
@@ -1486,16 +1487,16 @@ export function createContractsService(fastify: FastifyInstance) {
         await tx.contractReconciliation.create({
           data: {
             contractId,
-            chargesTotal: input.amount,
-            finalAmount: input.amount,
+            chargesTotal: wholeAedToFils(input.amount),
+            finalAmount: wholeAedToFils(input.amount),
             depositAmount: 0,
             deductions: 0,
-            lines: { create: input },
+            lines: { create: { ...input, amount: wholeAedToFils(input.amount) } },
           },
         });
       } else {
         await tx.contractReconciliationLine.create({
-          data: { reconciliationId: contract.reconciliation.id, ...input },
+          data: { reconciliationId: contract.reconciliation.id, ...input, amount: wholeAedToFils(input.amount) },
         });
         await recalculateReconciliationTotalsInTx(tx, contract.reconciliation.id);
       }
@@ -1522,7 +1523,7 @@ export function createContractsService(fastify: FastifyInstance) {
 
       await tx.contractReconciliationLine.update({
         where: { id: lineId },
-        data: input,
+        data: { ...input, amount: wholeAedToFils(input.amount) },
       });
       await recalculateReconciliationTotalsInTx(tx, line.reconciliationId);
       return detailFromTx(tx, contractId);

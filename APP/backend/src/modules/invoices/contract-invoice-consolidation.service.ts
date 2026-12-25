@@ -10,6 +10,7 @@ import type {
 import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import { isUniqueViolation } from "src/lib/db/prisma-error";
 import { withTransaction, type Tx } from "src/lib/db/transaction";
+import { paymentStoredAmountToLedgerFils, wholeAedToFils } from "src/modules/money/fils";
 import { invoiceBrandingForCompany } from "src/modules/invoices/invoice-company-branding";
 import { auditInvoiceIssued } from "src/modules/invoices/invoice-audit";
 import {
@@ -113,9 +114,12 @@ async function sumConfirmedContractCollections(tx: Tx, contractId: string): Prom
         in: ["RENTAL", "RENEWAL", "RECONCILIATION", "ROAD_LIABILITY", "POST_CLOSE_RECEIVABLE"],
       },
     },
-    select: { amount: true },
+    select: { amount: true, purpose: true },
   });
-  return payments.reduce((sum, p) => sum + p.amount, 0);
+  return payments.reduce(
+    (sum, p) => sum + paymentStoredAmountToLedgerFils(p.purpose, p.amount),
+    0,
+  );
 }
 
 export async function buildConsolidatedInvoiceLines(
@@ -153,7 +157,7 @@ export async function buildConsolidatedInvoiceLines(
         durationValue: contract.durationValue,
         durationUnit: contract.durationUnit,
         priceType: contract.priceType,
-        agreedAmount: rentalPayment.amount,
+        agreedAmount: wholeAedToFils(rentalPayment.amount),
       });
       lines.push({
         lineType: "RENTAL",
@@ -161,7 +165,7 @@ export async function buildConsolidatedInvoiceLines(
         description: `Rental income from ${formatInvoiceDateDdMmYyyy(toUtcDateOnly(rentalDate))}`,
         quantity,
         unitRate,
-        amount: rentalPayment.amount,
+        amount: wholeAedToFils(rentalPayment.amount),
         sourceType: "CONTRACT_RENTAL",
         sourceId: contract.id,
       });
@@ -175,8 +179,8 @@ export async function buildConsolidatedInvoiceLines(
       serviceLabel: "Contract Renewal",
       description: `Renewal extension through ${formatInvoiceDateDdMmYyyy(toUtcDateOnly(renewal.newEndAt))}`,
       quantity: 1,
-      unitRate: renewal.additionalAmount,
-      amount: renewal.additionalAmount,
+      unitRate: wholeAedToFils(renewal.additionalAmount),
+      amount: wholeAedToFils(renewal.additionalAmount),
       sourceType: "CONTRACT_RENEWAL",
       sourceId: renewal.id,
     });

@@ -1,6 +1,10 @@
 import Stripe from "stripe";
 import { env } from "src/config/env";
-import { aedToStripeMinorUnits, assertAedCurrency } from "src/modules/contracts/payment/money";
+import {
+  assertAedCurrency,
+  filsAmountToStripeMinorUnits,
+  storedPaymentAmountToStripeMinorUnits,
+} from "src/modules/contracts/payment/money";
 import type {
   CreateCheckoutInput,
   CreateCheckoutResult,
@@ -153,7 +157,7 @@ export class StripePaymentProvider implements PaymentProvider {
       return { ok: false, reason: "NOT_CONFIGURED", provider: this.name };
     }
     assertAedCurrency(input.currency);
-    const unitAmount = aedToStripeMinorUnits(input.amount);
+    const unitAmount = storedPaymentAmountToStripeMinorUnits(input.purpose, input.amount);
     const params = buildStripePaymentCheckoutParams(input, unitAmount);
     const session = await this.client().checkout.sessions.create(params, {
       idempotencyKey: input.idempotencyKey,
@@ -305,7 +309,7 @@ export class StripePaymentProvider implements PaymentProvider {
       };
     }
     assertAedCurrency(input.currency);
-    const unitAmount = aedToStripeMinorUnits(input.amount);
+    const unitAmount = filsAmountToStripeMinorUnits(input.amount);
     const paymentIntent = await this.client().paymentIntents.create(
       {
         amount: unitAmount,

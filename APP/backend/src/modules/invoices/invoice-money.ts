@@ -1,11 +1,8 @@
-/** Format whole AED for invoice PDF/display (e.g. AED1,950.00). */
-export function formatInvoiceAed(amountWhole: number): string {
-  const safe = Math.trunc(amountWhole);
-  const negative = safe < 0;
-  const abs = Math.abs(safe);
-  const whole = Math.floor(abs);
-  const formatted = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${negative ? "-" : ""}AED${formatted}.00`;
+import { formatFilsAsInvoiceAed } from "src/modules/money/fils";
+
+/** Format integer fils for invoice PDF/display (e.g. AED1,950.00 or AED12.50). */
+export function formatInvoiceAed(amountFils: number): string {
+  return formatFilsAsInvoiceAed(amountFils);
 }
 
 export function addCalendarDaysUtc(date: Date, days: number): Date {

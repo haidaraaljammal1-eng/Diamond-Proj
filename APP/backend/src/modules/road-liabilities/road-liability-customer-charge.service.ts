@@ -150,7 +150,7 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
     input: {
       liability: {
         id: string;
-        type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+        type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
         amount: number;
         attributedContractId: string;
         authoritativeExternalReference: string | null;

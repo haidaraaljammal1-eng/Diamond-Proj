@@ -5,6 +5,10 @@ import {
   FINANCE_CURRENCY,
   PAYMENT_PURPOSE_TO_LEDGER_KIND,
 } from "src/modules/finance/finance.constants";
+import {
+  paymentStoredAmountToLedgerFils,
+  wholeAedExpenseToLedgerFils,
+} from "src/modules/money/fils";
 
 export function isTrustedStripeCollection(
   payment: Pick<ContractPayment, "status" | "method" | "provider" | "confirmedAt">,
@@ -73,7 +77,7 @@ export async function recordTrustedCollectionLedger(tx: Tx, payment: ContractPay
     sourceType: "CONTRACT_PAYMENT",
     sourceId: payment.id,
     dedupeKey: `payment:${payment.id}`,
-    amount: payment.amount,
+    amount: paymentStoredAmountToLedgerFils(payment.purpose, payment.amount),
     currency: payment.currency,
     occurredAt: payment.confirmedAt!,
     // The Contract's frozen company, never the Vehicle's current owner.
@@ -140,7 +144,7 @@ export async function recordMaintenanceExpenseLedger(tx: Tx, maintenanceOrderId:
     sourceType: "MAINTENANCE_ORDER",
     sourceId: String(maintenanceOrderId),
     dedupeKey: `maintenance:${maintenanceOrderId}`,
-    amount: order.cost,
+    amount: wholeAedExpenseToLedgerFils(order.cost),
     currency: FINANCE_CURRENCY,
     occurredAt: order.completedAt,
     // MaintenanceOrder carries no company of its own; it derives from its Vehicle.
@@ -175,7 +179,7 @@ export async function recordManualExpenseLedger(
     sourceType: "MANUAL_EXPENSE",
     sourceId: expense.id,
     dedupeKey: manualExpenseCreateDedupeKey(expense.id),
-    amount: expense.amount,
+    amount: wholeAedExpenseToLedgerFils(expense.amount),
     currency: FINANCE_CURRENCY,
     occurredAt: expense.recognizedAt,
     companyId: expense.companyId,
@@ -195,7 +199,7 @@ export async function reprojectManualExpenseLedger(
       kind: "MANUAL_EXPENSE",
     },
     data: {
-      amount: expense.amount,
+      amount: wholeAedExpenseToLedgerFils(expense.amount),
       occurredAt: expense.recognizedAt,
       vehicleId: expense.vehicleId,
       companyId: expense.companyId,
@@ -247,7 +251,7 @@ export async function recordManualExpenseReversalLedger(
     sourceType: "MANUAL_EXPENSE",
     sourceId: expense.id,
     dedupeKey: `manual-expense:${expense.id}:void`,
-    amount: expense.amount,
+    amount: wholeAedExpenseToLedgerFils(expense.amount),
     currency: FINANCE_CURRENCY,
     occurredAt: expense.voidedAt,
     companyId: expense.companyId,

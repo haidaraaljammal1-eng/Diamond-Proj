@@ -7,6 +7,7 @@ import type { FinanceStatementDayGroup, FinanceStatementLine, FinanceStatementSn
 import { invoiceLogoAssetPath } from "src/modules/invoices/invoice-logo";
 import { formatStatementPeriodDisplayRange } from "src/modules/finance/finance-statement-period";
 import { formatDate } from "src/modules/reports/report-format";
+import { filsToAedDecimal } from "src/modules/money/fils";
 import { registerReportFonts, REPORT_FONT_BOLD, REPORT_FONT_REGULAR } from "src/modules/reports/report-fonts";
 import {
   measureLine,
@@ -30,8 +31,12 @@ const FONT_BODY = 8.5;
 const FONT_LABEL = 7;
 const CELL_LINE_GAP = 1;
 
-function formatAed(amount: number): string {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(amount);
+function formatAed(amountFils: number): string {
+  const decimal = filsToAedDecimal(amountFils);
+  const negative = decimal.startsWith("-");
+  const [whole, frac] = (negative ? decimal.slice(1) : decimal).split(".");
+  const grouped = Number(whole).toLocaleString("en-US");
+  return `${negative ? "-" : ""}${grouped}.${frac}`;
 }
 
 function formatAmountCell(value: number): string {

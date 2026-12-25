@@ -11,6 +11,11 @@ export function reconciliationLineToInvoiceLineType(
       return "RECONCILIATION_FUEL";
     case "LATE":
       return "RECONCILIATION_LATE";
+    case "SALIK":
+    case "SALIK_PARKING":
+    case "VIOLATION":
+    case "OTHER":
+      return "RECONCILIATION_OTHER";
     default:
       return "RECONCILIATION_OTHER";
   }
@@ -26,6 +31,8 @@ export function reconciliationServiceLabel(type: ContractReconciliationLineType)
       return "Late Return Charge";
     case "SALIK":
       return "Salik";
+    case "SALIK_PARKING":
+      return "Salik Parking";
     case "VIOLATION":
       return "Traffic Fines";
     default:
@@ -40,6 +47,8 @@ export function roadLiabilityToInvoiceLineType(type: RoadLiabilityType): Invoice
     case "SALIK_TOLL":
     case "SALIK_VIOLATION":
       return "ROAD_LIABILITY_SALIK";
+    case "SALIK_PARKING":
+      return "ROAD_LIABILITY_PARKING";
     default:
       return "ROAD_LIABILITY_OTHER";
   }
@@ -51,6 +60,8 @@ export function roadLiabilityServiceLabel(type: RoadLiabilityType): string {
       return "Traffic Fines";
     case "SALIK_TOLL":
       return "Salik";
+    case "SALIK_PARKING":
+      return "Salik Parking";
     case "SALIK_VIOLATION":
       return "Salik Violation";
     default:

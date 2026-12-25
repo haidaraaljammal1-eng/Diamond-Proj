@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { dubaiLocalPartsToUtc } from "src/modules/integrations/tars-portal/fines/dubai-time";
+import { parseAedDecimalToFils } from "src/modules/money/fils";
 
 export interface ParsedSalikTripRow {
   plate: string;
@@ -52,9 +53,13 @@ function isTotalRow(values: string[]): boolean {
 
 function parseAmount(raw: unknown): number | null {
   if (raw == null || raw === "") return null;
-  const n = typeof raw === "number" ? raw : Number(String(raw).replace(/,/g, "").trim());
-  if (!Number.isFinite(n)) return null;
-  return Math.round(n);
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    return parseAedDecimalToFils(raw.toFixed(2));
+  }
+  const fils = parseAedDecimalToFils(String(raw));
+  if (fils == null || fils < 0) return null;
+  return fils;
 }
 
 function excelSerialToUtc(serial: number): Date | null {
@@ -193,7 +198,7 @@ export async function parseSalikExcelBuffer(buffer: Buffer): Promise<SalikExcelP
       rejected.push({ row: r, reason: "MISSING_TIME" });
       continue;
     }
-    if (amountAed == null || amountAed <= 0) {
+    if (amountAed == null || amountAed < 0) {
       rejected.push({ row: r, reason: "MISSING_AMOUNT" });
       continue;
     }

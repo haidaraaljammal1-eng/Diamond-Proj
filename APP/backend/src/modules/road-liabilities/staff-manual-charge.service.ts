@@ -10,6 +10,7 @@ import { withTransaction } from "src/lib/db/transaction";
 import { writeOutboxEvent } from "src/lib/db/outbox";
 import { runIdempotent, fingerprintIdempotentPayload } from "src/lib/db/idempotency";
 import { assertPositiveAedAmount } from "src/modules/contracts/payment/money";
+import { wholeAedToFils } from "src/modules/money/fils";
 import { ErrorCode } from "src/constants/error-codes";
 import { AppError } from "src/lib/errors/app-error";
 import {
@@ -84,6 +85,7 @@ async function createStaffManualProvisionalLiability(
   idempotencyKey: string,
 ): Promise<string> {
   assertPositiveAedAmount(input.amountAed);
+  const amountFils = wholeAedToFils(input.amountAed);
   await acquireRoadChargeReferenceLock(tx, input.chargeCategory, input.referenceNumber);
 
   const contract = await assertReturnedContractEligible(tx, contractId);
@@ -111,7 +113,7 @@ async function createStaffManualProvisionalLiability(
       type: mapCategoryToLiabilityType(input.chargeCategory),
       vehicleId: contract.vehicleId,
       occurredAt: now,
-      amount: input.amountAed,
+      amount: amountFils,
       currency: "AED",
       authoritativeSourceKey: STAFF_MANUAL_SOURCE_KEY,
       confirmationStatus: "CONFIRMED",
@@ -133,7 +135,7 @@ async function createStaffManualProvisionalLiability(
       eventType: mapCategoryToLiabilityType(input.chargeCategory),
       vehicleId: contract.vehicleId,
       occurredAt: now,
-      amount: input.amountAed,
+      amount: amountFils,
       currency: "AED",
       externalReference: input.referenceNumber,
       liabilityId: liability.id,
@@ -361,7 +363,7 @@ export function createStaffManualChargeService(fastify: FastifyInstance) {
           );
           const collectResult = await collection.collectOffSession(
             roadLiabilityId,
-            { customerChargeAmount: input.amountAed },
+            { customerChargeAmount: wholeAedToFils(input.amountAed) },
             actorUserId,
             staffManualCollectIdempotencyKey(idempotencyKey),
           );
@@ -507,7 +509,7 @@ export function createStaffManualChargeService(fastify: FastifyInstance) {
           );
           const collectResult = await collection.collectOffSession(
             roadLiabilityId,
-            { customerChargeAmount: input.amountAed },
+            { customerChargeAmount: wholeAedToFils(input.amountAed) },
             actorUserId,
             staffManualCollectIdempotencyKey(idempotencyKey),
           );

@@ -15,6 +15,7 @@ import {
   businessDateToDbDate,
   businessWallClockFromUtc,
 } from "src/modules/archive/archive-sync-time";
+import { wholeAedToFils } from "src/modules/money/fils";
 
 export type ArchiveAutoFields = {
   customerName: string | null;
@@ -34,6 +35,7 @@ export type ArchiveAutoFields = {
   km: number | null;
   fuel: number | null;
   salik: number | null;
+  parking: number | null;
   /** Synced from reconciliation DAMAGE line amounts (DB column name kept for compatibility). */
   blackPoints: number | null;
   fines: number | null;
@@ -45,7 +47,7 @@ export function computeDailyRate(
   rentalDays: number,
 ): number | null {
   if (!Number.isFinite(rentalDays) || rentalDays <= 0) return null;
-  return Math.floor(agreedAmount / rentalDays);
+  return Math.floor(wholeAedToFils(agreedAmount) / rentalDays);
 }
 
 export function customerContactFromContract(input: {
@@ -156,9 +158,11 @@ type ChargeWithType = RoadLiabilityCustomerCharge & {
 export function sumRoadCharges(
   charges: ChargeWithType[],
   contractId: string,
-): { fines: number | null; salik: number | null; violationsCounted: number } {
+): { fines: number | null; salik: number | null; parking: number | null; violationsCounted: number } {
   let fines = 0;
   let salik = 0;
+  let parking = 0;
+  let hasParking = false;
   let count = 0;
   let hasFines = false;
   let hasSalik = false;
@@ -174,6 +178,9 @@ export function sumRoadCharges(
     if (liability.type === "RTA_VIOLATION") {
       fines += amount;
       hasFines = true;
+    } else if (liability.type === "SALIK_PARKING") {
+      parking += amount;
+      hasParking = true;
     } else if (
       liability.type === "SALIK_TOLL" ||
       liability.type === "SALIK_VIOLATION"
@@ -186,6 +193,7 @@ export function sumRoadCharges(
   return {
     fines: hasFines ? fines : null,
     salik: hasSalik ? salik : null,
+    parking: hasParking ? parking : null,
     violationsCounted: count,
   };
 }
@@ -211,7 +219,8 @@ export function recomputeArchiveAutoFields(input: {
     snapshot: input.snapshot,
     customer: input.customer,
   });
-  const rentalTotal = sumConfirmedRentalTotal(input.payments);
+  const rentalTotalRaw = sumConfirmedRentalTotal(input.payments);
+  const rentalTotal = rentalTotalRaw == null ? null : wholeAedToFils(rentalTotalRaw);
   const out = carOutFields(input.carOut, input.businessTimezoneOffsetMinutes);
   const inn = carInFields(input.carIn, input.businessTimezoneOffsetMinutes);
   const kmOut = out.kmOut;
@@ -223,10 +232,11 @@ export function recomputeArchiveAutoFields(input: {
   const fuel = sumFuel(input.reconciliationLines);
   const blackPoints = sumDamage(input.reconciliationLines);
   const road = sumRoadCharges(input.roadCharges, input.contractId);
+  const parking = road.parking ?? input.parkingForTotal;
   const total = computeArchiveExtrasTotal({
     fuel,
     salik: road.salik,
-    parking: input.parkingForTotal,
+    parking,
     blackPoints,
     fines: road.fines,
   });
@@ -250,6 +260,7 @@ export function recomputeArchiveAutoFields(input: {
     km,
     fuel,
     salik: road.salik,
+    parking,
     blackPoints,
     fines: road.fines,
     total,
@@ -277,6 +288,7 @@ const AUTO_COMPARE_KEYS = [
   "km",
   "fuel",
   "salik",
+  "parking",
   "blackPoints",
   "fines",
   "total",

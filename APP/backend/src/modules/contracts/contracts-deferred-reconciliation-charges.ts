@@ -6,7 +6,7 @@ type Db = PrismaClient | Tx;
 
 export type ContractDeferredReconciliationChargeRead = {
   id: string;
-  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   referenceNumber: string;
   amount: number;
   currency: string;

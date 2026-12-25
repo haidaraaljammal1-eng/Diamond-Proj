@@ -27,6 +27,7 @@ import {
   COLLECTIBLE_WHERE,
 } from "src/modules/road-liabilities/road-liability.mapper";
 import { vehicleDisplayName } from "src/modules/vehicles/vehicles.mapper";
+import { wholeAedToFils } from "src/modules/money/fils";
 import type { VehicleImageComparisonPair } from "src/modules/contracts/vehicle-image-comparison";
 
 type Db = PrismaClient | Tx;
@@ -45,7 +46,7 @@ export type ReconciliationImagePair = VehicleImageComparisonPair;
 
 export type ReconciliationRoadLiabilityRead = {
   id: string;
-  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   occurredAt: Date;
   officialAmount: number;
   adminFee: number;
@@ -280,6 +281,7 @@ export function computeTotalsBreakdown(
         totals.other += line.amount;
         break;
       case "SALIK":
+      case "SALIK_PARKING":
         totals.salik += line.amount;
         break;
       case "VIOLATION":
@@ -295,7 +297,7 @@ export function computeTotalsBreakdown(
 
 function mapRoadLiabilityRead(input: {
   id: string;
-  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   occurredAt: Date;
   amount: number | null;
   collectionStatus: string;
@@ -653,7 +655,10 @@ export async function assembleFullReconciliationRead(
   base.paymentLink = paymentLink;
   base.collection = collection;
   base.outstandingRenewals = outstandingRenewals.map(mapOutstandingRenewalRead);
-  base.outstandingRenewalAmount = outstandingRenewals.reduce((sum, row) => sum + row.additionalAmount, 0);
+  base.outstandingRenewalAmount = outstandingRenewals.reduce(
+    (sum, row) => sum + wholeAedToFils(row.additionalAmount),
+    0,
+  );
   const settlement = computeSettlementAmounts(base.totals.finalAmount, base.outstandingRenewalAmount);
   base.reconciliationChargesAmount = settlement.reconciliationChargesAmount;
   base.settlementAmountDue = settlement.settlementAmountDue;
@@ -722,7 +727,11 @@ export async function persistManualReconciliationLinesInTx(
         where: { reconciliationId: contract.reconciliation.id, roadLiabilityId: { not: null } },
       })
     : [];
-  const totals = reconciliationTotalsFromLines([...preservedLiabilityLines, ...manualLines]);
+  const manualLinesFils = manualLines.map((line) => ({
+    ...line,
+    amount: wholeAedToFils(line.amount),
+  }));
+  const totals = reconciliationTotalsFromLines([...preservedLiabilityLines, ...manualLinesFils]);
 
   if (contract.reconciliation) {
     await tx.contractReconciliationLine.deleteMany({
@@ -734,7 +743,7 @@ export async function persistManualReconciliationLinesInTx(
         ...totals,
         depositAmount: 0,
         deductions: 0,
-        lines: { create: [...manualLines] },
+        lines: { create: [...manualLinesFils] },
       },
     });
   } else {
@@ -744,7 +753,7 @@ export async function persistManualReconciliationLinesInTx(
         ...totals,
         depositAmount: 0,
         deductions: 0,
-        lines: { create: [...manualLines] },
+        lines: { create: [...manualLinesFils] },
       },
     });
   }

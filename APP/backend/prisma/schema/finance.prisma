@@ -43,6 +43,7 @@ model FinancialLedgerEntry {
   sourceType         FinancialLedgerSourceType
   sourceId           String
   dedupeKey          String                    @unique
+  /// Integer fils. AED sources convert at ledger write.
   amount             Int
   currency           String                    @default("AED")
   occurredAt         DateTime

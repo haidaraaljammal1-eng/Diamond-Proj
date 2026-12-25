@@ -68,7 +68,7 @@ export interface CarInMessageInput {
 
 export interface RoadLiabilityReceivedMessageInput {
   /** Prisma `RoadLiability.type` — used to distinguish Salik from traffic. */
-  liabilityType: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION";
+  liabilityType: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
   contractNumber: string | null;
   vehicleName: string | null;
   staffActor?: BusinessActor | null;
@@ -77,7 +77,7 @@ export interface RoadLiabilityReceivedMessageInput {
 function isSalikLiabilityType(
   type: RoadLiabilityReceivedMessageInput["liabilityType"],
 ): boolean {
-  return type === "SALIK_TOLL" || type === "SALIK_VIOLATION";
+  return type === "SALIK_TOLL" || type === "SALIK_VIOLATION" || type === "SALIK_PARKING";
 }
 
 export interface RoadLiabilityCollectedMessageInput {

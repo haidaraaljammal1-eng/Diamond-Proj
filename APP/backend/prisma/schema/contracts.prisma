@@ -141,6 +141,7 @@ enum ContractReconciliationLineType {
   FUEL
   LATE
   SALIK
+  SALIK_PARKING
   VIOLATION
   OTHER
 }
@@ -310,6 +311,7 @@ model ContractPayment {
   purpose                       ContractPaymentPurpose @default(RENTAL)
   /// Obligation target: contractId (RENTAL), renewalId, reconciliationId, or receivableId.
   targetId                      String
+  /// RENTAL/RENEWAL: whole AED. RECONCILIATION/ROAD_LIABILITY/POST_CLOSE_RECEIVABLE: integer fils.
   amount                        Int
   currency                      String                 @default("AED")
   method                        ContractPaymentMethod
@@ -365,6 +367,7 @@ model ContractPaymentOffSessionAttempt {
   provider                String
   providerAccountKey      String?
   livemode                Boolean
+  /// Integer fils (direct road-liability collection).
   amount                  Int
   currency                String
   idempotencyKey          String                               @unique
@@ -389,6 +392,7 @@ model ContractPaymentAttempt {
   provider                      String
   livemode                      Boolean
   providerAccountKey            String?
+  /// Same unit as the parent ContractPayment.amount for this purpose.
   amount                        Int
   currency                      String
   purpose                       ContractPaymentPurpose
@@ -780,10 +784,12 @@ model ContractReconciliation {
   id               String           @id @default(uuid())
   contractId       String           @unique
   contract         Contract         @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  /// Integer fils.
   chargesTotal     Int
   /// Legacy columns — Diamond V1 reconciliation uses finalAmount = chargesTotal only.
   depositAmount    Int              @default(0)
   deductions       Int              @default(0)
+  /// Integer fils.
   finalAmount      Int
   approvedAt       DateTime?
   approvedByUserId Int?
@@ -808,7 +814,7 @@ model ContractReconciliationLine {
   reconciliation         ContractReconciliation         @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
   type                   ContractReconciliationLineType
   description            String
-  /// Final customer charge. For RoadLiability-backed lines this is customerChargeAmount, not the official RTA/Salik amount.
+  /// Integer fils. For RoadLiability-backed lines this is customerChargeAmount, not the official RTA/Salik amount.
   amount                 Int
   /// Opaque reference into Salik/Violations/Finance — no engine lives here.
   externalReference      String?
@@ -816,7 +822,9 @@ model ContractReconciliationLine {
   /// Unique double-charge guard. One RoadLiability may back at most one line.
   roadLiabilityId        String?                        @unique
   roadLiability          RoadLiability?                 @relation(fields: [roadLiabilityId], references: [id], onDelete: Restrict)
+  /// Integer fils.
   officialAmountSnapshot Int?
+  /// Integer fils.
   adjustmentAmount       Int?
   adjustmentReason       String?
   adjustmentNote         String?
@@ -865,6 +873,7 @@ model ContractPaymentAllocation {
   contractPayment   ContractPayment                  @relation(fields: [contractPaymentId], references: [id], onDelete: Cascade)
   allocationPurpose ContractPaymentAllocationPurpose
   targetId          String
+  /// Integer fils. Renewal allocations are converted from whole AED at settlement.
   amount            Int
   createdAt         DateTime                         @default(now())
 

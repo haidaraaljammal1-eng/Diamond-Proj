@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { AWAITING_PAYMENT_RENEWAL_FILTER } from "src/modules/contracts/contracts-renewal-collection";
 import { COLLECTIBLE_WHERE } from "src/modules/road-liabilities/road-liability.mapper";
 import { STAFF_MANUAL_SOURCE_KEY } from "src/modules/road-liabilities/road-liability.constants";
+import { wholeAedToFils } from "src/modules/money/fils";
 
 /** Matches Finance Collected: trusted Stripe CARD or explicit CASH collections. */
 const TRUSTED_RENTAL_PAYMENT: Prisma.ContractPaymentWhereInput = {
@@ -101,10 +102,10 @@ export async function loadAttentionMonitorSnapshot(
     awaitingRenewalsCount: awaitingRenewals.length,
     awaitingRenewalsTotal,
     outstandingFinancialTotal:
-      unpaidContractsTotal +
+      wholeAedToFils(unpaidContractsTotal) +
       unpaidDeferredViolationsTotal +
       unpaidPostCloseViolationsTotal +
-      awaitingRenewalsTotal,
+      wholeAedToFils(awaitingRenewalsTotal),
     currency,
   };
 }

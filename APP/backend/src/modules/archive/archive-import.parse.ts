@@ -10,6 +10,7 @@ import type { ArchiveImportCellError } from "src/modules/archive/archive-import.
 import { ARCHIVE_EDITABLE_FIELDS } from "src/modules/archive/archive-manual-cell-values.fields";
 import { prismaDataFromImportFields } from "src/modules/archive/archive-manual-cell-values";
 import type { ArchiveImportRowData } from "src/modules/archive/archive-import.types";
+import { aedNumberToFilsExact, parseAedDecimalToFils } from "src/modules/money/fils";
 
 const VEHICLE_HEADER_SEPARATOR = " — ";
 const ISO_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -127,6 +128,7 @@ function calendarDateToApiDate(value: Date): string {
 function parseFieldValue(
   kind: (typeof ARCHIVE_EXPORT_COLUMNS)[number]["kind"],
   raw: unknown,
+  field: (typeof ARCHIVE_EXPORT_COLUMNS)[number]["field"],
 ): { ok: true; value: unknown } | { ok: false; reason: string } {
   if (raw === null || raw === undefined || raw === "") {
     return { ok: true, value: null };
@@ -153,7 +155,7 @@ function parseFieldValue(
     return { ok: true, value: text };
   }
 
-  if (kind === "integer" || kind === "money") {
+  if (kind === "integer" || (kind === "money" && field === "dollar")) {
     if (typeof raw === "number" && Number.isFinite(raw)) {
       if (!Number.isInteger(raw)) return { ok: true, value: cellToDisplayString(raw) };
       if (raw < 0) return { ok: false, reason: "Must be non-negative" };
@@ -164,6 +166,20 @@ function parseFieldValue(
     if (!/^\d+$/.test(text)) return { ok: true, value: text };
     const parsed = Number.parseInt(text, 10);
     return { ok: true, value: parsed };
+  }
+
+  if (kind === "money") {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      if (raw < 0) return { ok: false, reason: "Must be non-negative" };
+      const fils = aedNumberToFilsExact(raw);
+      if (fils == null) return { ok: true, value: cellToDisplayString(raw) };
+      return { ok: true, value: fils };
+    }
+    const text = cellToDisplayString(raw);
+    if (!text) return { ok: true, value: null };
+    const fils = parseAedDecimalToFils(text);
+    if (fils == null || fils < 0) return { ok: true, value: text };
+    return { ok: true, value: fils };
   }
 
   if (kind === "phone" || kind === "text" || kind === "description") {
@@ -220,7 +236,7 @@ export function parseArchiveImportSheetRows(
       }
 
       const raw = readCellRaw(cell);
-      const parsed = parseFieldValue(column.kind, raw);
+      const parsed = parseFieldValue(column.kind, raw, column.field);
       if (!parsed.ok) {
         errors.push({
           sheetName,

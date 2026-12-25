@@ -27,7 +27,12 @@ import { assertTransition } from "src/modules/contracts/contracts-status";
 import { completeRentalLinks, revokeReconciliationLinks } from "src/modules/contracts/contracts-links";
 import { contractError } from "src/modules/contracts/contracts.errors";
 import { assertVehicleFreeForRental } from "src/modules/contracts/vehicle-rental-guard";
-import { assertPositiveAedAmount, assertAedCurrency, aedToStripeMinorUnits } from "src/modules/contracts/payment/money";
+import {
+  assertPositiveAedAmount,
+  assertPositiveFilsAmount,
+  assertAedCurrency,
+  storedPaymentAmountToStripeMinorUnits,
+} from "src/modules/contracts/payment/money";
 import { createPaymentProvider, devPaymentSimulationEnabled } from "src/modules/contracts/payment/payment-provider.factory";
 import {
   markPaymentProviderReconciled,
@@ -207,7 +212,7 @@ async function loadObligation(
           currency: contract.currency,
         };
       }
-      assertPositiveAedAmount(settlementAmountDue);
+      assertPositiveFilsAmount(settlementAmountDue);
       return {
         contractId: reconciliation.contractId,
         purpose,
@@ -219,7 +224,7 @@ async function loadObligation(
     case "POST_CLOSE_RECEIVABLE": {
       const receivable = await tx.contractPostCloseReceivable.findUnique({ where: { id: targetId } });
       if (!receivable) throw contractError.notFound();
-      assertPositiveAedAmount(receivable.amount);
+      assertPositiveFilsAmount(receivable.amount);
       assertAedCurrency(receivable.currency);
       return {
         contractId: receivable.contractId,
@@ -236,7 +241,7 @@ async function loadObligation(
       });
       if (!charge) throw contractError.notFound();
       if (charge.destinationType !== "DIRECT_COLLECTION") throw contractError.paymentNotAllowed();
-      assertPositiveAedAmount(charge.customerChargeAmount);
+      assertPositiveFilsAmount(charge.customerChargeAmount);
       assertAedCurrency("AED");
       return {
         contractId: charge.contractId,
@@ -511,7 +516,7 @@ function verifyProviderAmount(
     throw contractError.paymentAmountMismatch();
   }
   if (amountMinor != null) {
-    const expected = aedToStripeMinorUnits(payment.amount);
+    const expected = storedPaymentAmountToStripeMinorUnits(payment.purpose, payment.amount);
     if (amountMinor !== expected) throw contractError.paymentAmountMismatch();
   }
 }

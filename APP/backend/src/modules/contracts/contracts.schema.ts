@@ -73,6 +73,7 @@ export const ReconciliationLineTypeSchema = z.enum([
   "FUEL",
   "LATE",
   "SALIK",
+  "SALIK_PARKING",
   "VIOLATION",
   "OTHER",
 ]);
@@ -202,7 +203,7 @@ export const ReconciliationImagePairSchema = z.object({
 
 export const ReconciliationRoadLiabilityReadSchema = z.object({
   id: z.string().uuid(),
-  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION"]),
+  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
   occurredAt: z.date(),
   officialAmount: z.number().int(),
   adminFee: z.number().int(),
@@ -357,7 +358,7 @@ export const ConfirmRoadLiabilityChargeSchema = z
 
 export const ReconciliationRoadLiabilityAvailableSchema = z.object({
   id: z.string().uuid(),
-  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION"]),
+  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
   sourceKey: z.string().nullable(),
   occurredAt: z.date(),
   officialAmount: z.number().int(),
@@ -379,7 +380,7 @@ export const ReconciliationRoadLiabilityAvailableSchema = z.object({
 export const ReconciliationRoadLiabilityAttachedSchema = z.object({
   roadLiabilityId: z.string().uuid(),
   reconciliationLineId: z.string().uuid(),
-  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION"]),
+  type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
   sourceKey: z.string().nullable(),
   occurredAt: z.date(),
   officialAmount: z.number().int(),
@@ -522,7 +523,7 @@ export const ContractPostCloseReceivableItemSchema = z.object({
   currency: z.string(),
   status: z.enum(["OPEN", "SETTLED", "VOID"]),
   settledAt: z.date().nullable().optional(),
-  roadLiabilityType: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION"]),
+  roadLiabilityType: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
   createdAt: z.date(),
 });
 
@@ -763,7 +764,7 @@ export const ContractDetailSchema = z.object({
   deferredReconciliationCharges: z.array(
     z.object({
       id: z.string().uuid(),
-      type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION"]),
+      type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
       referenceNumber: z.string(),
       amount: z.number().int(),
       currency: z.string(),

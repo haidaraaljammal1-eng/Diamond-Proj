@@ -22,6 +22,7 @@ enum InvoiceLineType {
   RECONCILIATION_OTHER
   ROAD_LIABILITY_TRAFFIC
   ROAD_LIABILITY_SALIK
+  ROAD_LIABILITY_PARKING
   ROAD_LIABILITY_OTHER
   RENEWAL
 }
@@ -78,8 +79,11 @@ model Invoice {
   companyEmailSnapshot     String?
   companyBrandKeySnapshot  String
 
+  /// Integer fils.
   subtotalAmount      Int
+  /// Integer fils.
   totalAmount         Int
+  /// Integer fils.
   balanceDueSnapshot  Int
 
   templateVersion String @default("v1")
@@ -132,8 +136,9 @@ model InvoiceLine {
   description  String
 
   quantity Int @default(1)
-  /// Whole AED per unit when quantity > 1; otherwise equals amount.
+  /// Integer fils per unit when quantity > 1; otherwise equals amount.
   unitRate Int
+  /// Integer fils.
   amount   Int
 
   sourceType InvoiceSourceType

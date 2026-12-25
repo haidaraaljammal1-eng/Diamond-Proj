@@ -24,6 +24,7 @@ export const ARCHIVE_SYNC_AUTO_FIELDS = [
   "rentalTotal",
   "fuel",
   "salik",
+  "parking",
   "blackPoints",
   "fines",
   "total",
@@ -66,7 +67,6 @@ export function parseManualOverrides(value: unknown): ArchiveManualOverrides {
   const out: ArchiveManualOverrides = {};
   for (const [key, flag] of Object.entries(value)) {
     if (!AUTO_FIELD_SET.has(key) || typeof flag !== "boolean") continue;
-    if (key === "parking") continue;
     out[key as ArchiveSyncAutoField] = flag;
   }
   return out;
@@ -145,7 +145,7 @@ export function buildSyncArchiveRowUpdate(
     salik: pickSyncValue(existing, overrides, "salik", auto.salik),
     blackPoints: pickSyncValue(existing, overrides, "blackPoints", auto.blackPoints),
     fines: pickSyncValue(existing, overrides, "fines", auto.fines),
-    parking: existing?.parking ?? null,
+    parking: pickSyncValue(existing, overrides, "parking", auto.parking),
   };
 
   const chargeRow = {

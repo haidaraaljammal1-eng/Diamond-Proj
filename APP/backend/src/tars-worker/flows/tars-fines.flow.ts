@@ -48,11 +48,11 @@ export async function runTarsFinesFlow(
       .map((r) => ({
         ticketNumber: r.ticketNumber,
         plate: r.plate || payload.plateNumber!,
-        amountAed: Math.round(r.amountAed),
+        amountAed: r.amountAed,
         occurredAt: new Date(r.occurredAt),
         externalReference: r.externalReference || r.ticketNumber,
       }))
-      .filter((r) => r.amountAed > 0 && !Number.isNaN(r.occurredAt.getTime()));
+      .filter((r) => Number.isInteger(r.amountAed) && r.amountAed > 0 && !Number.isNaN(r.occurredAt.getTime()));
 
     const observations = parsed
       .map((row) => mapTarsFineRow(row))

@@ -3,6 +3,7 @@ import type { RoadLiabilityType } from "@prisma/client";
 import { parsePortalPlate } from "src/modules/integrations/tars-portal/plate";
 import type { NormalizedRoadObservationInput } from "src/modules/road-liabilities/road-liability.types";
 import type { ParsedSalikTripRow } from "src/modules/integrations/tars-portal/fines/salik-excel.parser";
+import { wholeAedToFils } from "src/modules/money/fils";
 
 export interface ParsedTarsFineRow {
   ticketNumber: string;
@@ -55,7 +56,7 @@ export function mapTarsFineRow(row: ParsedTarsFineRow): NormalizedRoadObservatio
     externalEventId: ticket,
     plateNumber,
     occurredAt: row.occurredAt,
-    amount: row.amountAed,
+    amount: wholeAedToFils(row.amountAed),
     currency: "AED",
     externalReference: row.externalReference?.trim() || ticket,
   };

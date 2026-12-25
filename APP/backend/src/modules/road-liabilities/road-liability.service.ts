@@ -26,7 +26,7 @@ import {
   deriveCollectionStatus,
   isChargeableRoadLiability,
   NEEDS_ATTENTION_WHERE,
-  normalizeWholeAedAmount,
+  normalizeRoadAmountFils,
   ROAD_LIABILITY_LIST_INCLUDE,
   roadLiabilityTypeFromDto,
   SETTLED_WHERE,
@@ -195,7 +195,8 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
     const sourceKey = raw.sourceKey.trim();
     const gpsInference = sourceKey === "GPS_INFERENCE";
     const authoritative = gpsInference ? false : Boolean(raw.authoritative);
-    const amount = gpsInference ? null : normalizeWholeAedAmount(raw.amount);
+    const amount = gpsInference ? null : normalizeRoadAmountFils(raw.amount);
+    const zeroHistoryOnly = !gpsInference && amount === 0;
     const currency = amount != null ? (raw.currency?.trim() || "AED") : null;
     const externalEventId = raw.externalEventId?.trim() || null;
 
@@ -277,7 +278,9 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
 
       let liabilityId: string | null = null;
 
-      if (authoritative) {
+      if (zeroHistoryOnly) {
+        liabilityId = null;
+      } else if (authoritative) {
         const prediction = await observationMatch.findGpsPredictionCandidate({
           vehicleId: vehicleIdForAttribution,
           gateId: raw.gateId ?? null,
@@ -316,7 +319,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
         }
       }
 
-      if (!liabilityId) {
+      if (!liabilityId && !zeroHistoryOnly) {
         const confirmationStatus = authoritative ? "CONFIRMED" : "PENDING_CONFIRMATION";
         const collectionStatus = deriveCollectionStatus({
           confirmationStatus,
@@ -435,7 +438,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
     if (query.channel === "RTA") {
       and.push({ type: "RTA_VIOLATION" });
     } else if (query.channel === "SALIK") {
-      and.push({ type: { in: ["SALIK_TOLL", "SALIK_VIOLATION"] } });
+      and.push({ type: { in: ["SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"] } });
     }
     if (query.queue === "collectible") {
       and.push(COLLECTIBLE_WHERE);
@@ -492,6 +495,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       needsAttentionCount,
       rtaViolations,
       salikTolls,
+      salikParking,
       salikViolations,
     ] = await Promise.all([
       prisma.roadLiability.count(),
@@ -508,6 +512,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       prisma.roadLiability.count({ where: NEEDS_ATTENTION_WHERE }),
       prisma.roadLiability.count({ where: { type: "RTA_VIOLATION" } }),
       prisma.roadLiability.count({ where: { type: "SALIK_TOLL" } }),
+      prisma.roadLiability.count({ where: { type: "SALIK_PARKING" } }),
       prisma.roadLiability.count({ where: { type: "SALIK_VIOLATION" } }),
     ]);
 
@@ -521,7 +526,7 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       ambiguousCount,
       settledCount,
       needsAttentionCount,
-      byType: { rtaViolations, salikTolls, salikViolations },
+      byType: { rtaViolations, salikTolls, salikParking, salikViolations },
       providers: {
         rtaConfigured: createRtaProvider().configured,
         salikConfigured: createSalikProvider().configured,

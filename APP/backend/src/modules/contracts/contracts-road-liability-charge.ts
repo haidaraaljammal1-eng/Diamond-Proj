@@ -4,7 +4,7 @@ import type { ContractReconciliationLineType, RoadLiabilityType } from "@prisma/
 export const ROAD_LIABILITY_RECON_SOURCE_DOMAIN = "road_liability";
 
 /** New manual lines of these types must originate from a confirmed RoadLiability. */
-export const MANUAL_EXTERNAL_RECON_LINE_TYPES = ["SALIK", "VIOLATION"] as const;
+export const MANUAL_EXTERNAL_RECON_LINE_TYPES = ["SALIK", "SALIK_PARKING", "VIOLATION"] as const;
 
 export function isManualExternalReconLineType(type: string): boolean {
   return (MANUAL_EXTERNAL_RECON_LINE_TYPES as readonly string[]).includes(type);
@@ -13,8 +13,15 @@ export function isManualExternalReconLineType(type: string): boolean {
 export function mapRoadLiabilityTypeToReconLineType(
   type: RoadLiabilityType,
 ): ContractReconciliationLineType {
-  if (type === "SALIK_TOLL") return "SALIK";
-  return "VIOLATION";
+  switch (type) {
+    case "SALIK_TOLL":
+      return "SALIK";
+    case "SALIK_PARKING":
+      return "SALIK_PARKING";
+    case "RTA_VIOLATION":
+    case "SALIK_VIOLATION":
+      return "VIOLATION";
+  }
 }
 
 export function roadLiabilityReconDescription(type: RoadLiabilityType): string {
@@ -23,6 +30,8 @@ export function roadLiabilityReconDescription(type: RoadLiabilityType): string {
       return "RTA traffic violation";
     case "SALIK_TOLL":
       return "Salik toll";
+    case "SALIK_PARKING":
+      return "Salik parking";
     case "SALIK_VIOLATION":
       return "Salik violation";
   }
@@ -53,7 +62,7 @@ export type CustomerChargeAdjustment =
 
 /**
  * Server-derived adjustment. Never trust a frontend-supplied delta.
- * Whole AED integers only.
+ * Integer fils only. Zero official amounts are not chargeable.
  */
 export function deriveCustomerChargeAdjustment(input: {
   officialAmount: number;

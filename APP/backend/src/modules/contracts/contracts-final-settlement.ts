@@ -9,6 +9,7 @@ import { listOutstandingOfficeRenewals } from "./contracts-renewal-collection";
 import {
   recordTrustedCollectionAllocationLedgers,
 } from "src/modules/finance/finance-ledger.service";
+import { wholeAedToFils } from "src/modules/money/fils";
 
 type Db = PrismaClient | Tx;
 
@@ -49,7 +50,7 @@ export async function buildFinalSettlementAllocations(
     allocations.push({
       allocationPurpose: "RENEWAL",
       targetId: renewal.id,
-      amount: renewal.additionalAmount,
+      amount: wholeAedToFils(renewal.additionalAmount),
     });
   }
   const settlementAmountDue = allocations.reduce((sum, row) => sum + row.amount, 0);
@@ -152,7 +153,7 @@ export async function applyCombinedFinalSettlementInTx(
       if (!renewal || renewal.contractId !== payment.contractId) {
         throw contractError.notFound();
       }
-      if (renewal.additionalAmount !== row.amount) {
+      if (wholeAedToFils(renewal.additionalAmount) !== row.amount) {
         throw contractError.paymentAmountMismatch();
       }
       await linkRenewalSettlementFromFinalPayment(tx, renewal.id, payment.id);

@@ -4,7 +4,7 @@ import { createFinanceReceivablesService } from "src/modules/finance/finance-rec
 import { resolveFinanceCompanyScope } from "src/modules/finance/finance-company-scope";
 import type { DailyOperationsDigestSnapshot } from "src/modules/notification-delivery/daily-operations-digest.types";
 
-const SALIK_TYPES: ReadonlySet<RoadLiabilityType> = new Set(["SALIK_TOLL", "SALIK_VIOLATION"]);
+const SALIK_TYPES: ReadonlySet<RoadLiabilityType> = new Set(["SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]);
 
 /** Salik vs traffic split for open ROAD_LIABILITY finance rows (digest counts). */
 export function isSalikLiabilityForDigest(row: {

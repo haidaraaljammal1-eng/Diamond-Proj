@@ -1,4 +1,5 @@
 import type { ContractPayment } from "@prisma/client";
+import { wholeAedToFils } from "src/modules/money/fils";
 
 export function sumConfirmedRentalTotal(payments: ContractPayment[]): number | null {
   const lines = payments.filter(
@@ -45,8 +46,8 @@ export function rentalLedgerSplit(
   let paidCash = 0;
   let paidCard = 0;
   for (const p of lines) {
-    if (p.method === "CASH") paidCash += p.amount;
-    if (p.method === "CARD") paidCard += p.amount;
+    if (p.method === "CASH") paidCash += wholeAedToFils(p.amount);
+    if (p.method === "CARD") paidCard += wholeAedToFils(p.amount);
   }
   const paidTotal = paidCash + paidCard;
   if (paidTotal <= 0) return { rentalCash: 0, rentalVisa: 0 };

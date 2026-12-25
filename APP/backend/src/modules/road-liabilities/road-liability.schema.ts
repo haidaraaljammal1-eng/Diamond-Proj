@@ -6,6 +6,7 @@ export const RoadLiabilityTypeDtoSchema = z.enum([
   "rta_violation",
   "salik_toll",
   "salik_violation",
+  "salik_parking",
 ]);
 export type RoadLiabilityTypeDto = z.infer<typeof RoadLiabilityTypeDtoSchema>;
 
@@ -171,6 +172,7 @@ export const RoadLiabilitySummarySchema = z.object({
   byType: z.object({
     rtaViolations: z.number().int(),
     salikTolls: z.number().int(),
+    salikParking: z.number().int(),
     salikViolations: z.number().int(),
   }),
   providers: z.object({

@@ -17,6 +17,7 @@ import {
   OUTSTANDING_OFFICE_RENEWAL_FILTER,
 } from "src/modules/contracts/contracts-renewal-collection";
 import { COLLECTIBLE_WHERE } from "src/modules/road-liabilities/road-liability.mapper";
+import { wholeAedToFils } from "src/modules/money/fils";
 import { STAFF_MANUAL_SOURCE_KEY } from "src/modules/road-liabilities/road-liability.constants";
 import { resolveCollectionAuthorization } from "src/modules/road-liabilities/road-liability-collection.capability";
 
@@ -93,7 +94,7 @@ export function createFinanceReceivablesService(prisma: PrismaClient) {
 
     return contracts.map((contract) => {
       const paymentMeta = latestPaymentState(contract.payments);
-      const amountDue = contract.agreedAmount;
+      const amountDue = wholeAedToFils(contract.agreedAmount);
       return {
         sourceType: "RENTAL" as const,
         sourceId: contract.id,
@@ -152,7 +153,7 @@ export function createFinanceReceivablesService(prisma: PrismaClient) {
         ? [{ id: renewal.settledPayment.id, status: renewal.settledPayment.status }]
         : [];
       const paymentMeta = latestPaymentState(latestPayments);
-      const amountDue = renewal.additionalAmount;
+      const amountDue = wholeAedToFils(renewal.additionalAmount);
       return {
         sourceType: "RENEWAL" as const,
         sourceId: renewal.id,
@@ -206,7 +207,10 @@ export function createFinanceReceivablesService(prisma: PrismaClient) {
 
     return reconciliations.flatMap((reconciliation) => {
       const contract = reconciliation.contract;
-      const renewalTotal = contract.renewals.reduce((sum, row) => sum + row.additionalAmount, 0);
+      const renewalTotal = contract.renewals.reduce(
+        (sum, row) => sum + wholeAedToFils(row.additionalAmount),
+        0,
+      );
       const amountDue = reconciliation.finalAmount + renewalTotal;
       if (amountDue <= 0) return [];
       const latestPayments = reconciliation.settledPayment

@@ -9,6 +9,6 @@ export function roadLiabilityTypeToChargeCategory(
   type: RoadLiabilityType,
 ): StaffRoadChargeCategory | null {
   if (type === "RTA_VIOLATION") return "TRAFFIC_VIOLATION";
-  if (type === "SALIK_TOLL" || type === "SALIK_VIOLATION") return "SALIK";
+  if (type === "SALIK_TOLL" || type === "SALIK_VIOLATION" || type === "SALIK_PARKING") return "SALIK";
   return null;
 }

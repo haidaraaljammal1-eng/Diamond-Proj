@@ -34,19 +34,31 @@ model ArchiveRow {
   customerPhone String?
   description   String?
   days          Int?
+  /// Integer fils.
   dailyRate     Int?
+  /// Integer fils.
   rentalTotal   Int?
+  /// Integer fils.
   salik         Int?
+  /// Integer fils.
   parking       Int?
+  /// Integer fils.
   fuel          Int?
+  /// Integer fils. Damage total from reconciliation DAMAGE lines.
   blackPoints   Int?
+  /// Integer fils.
   fines         Int?
+  /// Integer fils.
   total         Int?
   /// Manual USD cash column (whole dollars). Not AED and not provider-linked.
   dollar        Int?
+  /// Integer fils.
   cash          Int?
+  /// Integer fils.
   visa          Int?
+  /// Integer fils.
   transfer      Int?
+  /// Integer fils.
   remaining     Int?
   /// Per-field manual override flags for charge columns (`fuel`, `salik`, `parking`, `blackPoints`, `fines`).
   manualOverrides Json    @default("{}") @map("manual_overrides")
