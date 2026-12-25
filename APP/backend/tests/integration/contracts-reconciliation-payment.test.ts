@@ -47,7 +47,7 @@ if (!RUN) {
           type: "RTA_VIOLATION",
           vehicleId,
           occurredAt: new Date("2026-09-02T12:00:00.000Z"),
-          amount: 100,
+          amount: 10000,
           currency: "AED",
           authoritativeSourceKey: "RTA",
           authoritativeExternalReference: `RTA-${run}-${seq}`,
@@ -60,7 +60,7 @@ if (!RUN) {
       });
     }
 
-    async function setup570Contract() {
+    async function setup57000Contract() {
       seq += 1;
       const contract = await seedReviewContract(prisma, {
         run,
@@ -102,13 +102,13 @@ if (!RUN) {
     });
 
     test("approved reconciliation is outstanding until trusted confirmation", async () => {
-      const { contract, liability } = await setup570Contract();
+      const { contract, liability } = await setup57000Contract();
       const detail = await app.inject({
         method: "GET",
         url: `/contracts/${contract.id}`,
         headers: auth(token),
       });
-      assert.equal(detail.json().data.reconciliation.finalAmount, 570);
+      assert.equal(detail.json().data.reconciliation.finalAmount, 57000);
       assert.equal(detail.json().data.reconciliation.settled, false);
       assert.equal(detail.json().data.reconciliation.settledAt, null);
       const fresh = await prisma.roadLiability.findUniqueOrThrow({ where: { id: liability.id } });
@@ -116,7 +116,7 @@ if (!RUN) {
     });
 
     test("close before reconciliation payment is rejected", async () => {
-      const { contract } = await setup570Contract();
+      const { contract } = await setup57000Contract();
       const close = await app.inject({
         method: "POST",
         url: `/contracts/${contract.id}/close`,
@@ -126,10 +126,10 @@ if (!RUN) {
       assert.equal(close.json().error.context.reason, "RECONCILIATION_PAYMENT_REQUIRED");
     });
 
-    test("checkout amount snapshot is AED 570 and success redirect alone does not settle", async () => {
-      const { contract } = await setup570Contract();
+    test("checkout amount snapshot is AED 57000 and success redirect alone does not settle", async () => {
+      const { contract } = await setup57000Contract();
       const started = await startReconciliationPayment(app, token, contract.id);
-      assert.equal(started.payment.amount, 570);
+      assert.equal(started.payment.amount, 57000);
       assert.ok(started.checkoutUrl);
       assert.ok(started.statusToken);
 
@@ -149,12 +149,12 @@ if (!RUN) {
     });
 
     test("trusted confirmation settles reconciliation and RTA liability", async () => {
-      const { contract, liability } = await setup570Contract();
+      const { contract, liability } = await setup57000Contract();
       const started = await startReconciliationPayment(app, token, contract.id);
       const payment = await prisma.contractPayment.findUniqueOrThrow({
         where: { id: started.payment.id },
       });
-      assert.equal(payment.amount, 570);
+      assert.equal(payment.amount, 57000);
       assert.equal(payment.purpose, "RECONCILIATION");
 
       await settlePayment(app, payments, payment.id);
@@ -180,7 +180,7 @@ if (!RUN) {
     });
 
     test("successful webhook closes contract exactly once", async () => {
-      const { contract } = await setup570Contract();
+      const { contract } = await setup57000Contract();
       const started = await startReconciliationPayment(app, token, contract.id);
       await settlePayment(app, payments, started.payment.id);
 
@@ -197,7 +197,7 @@ if (!RUN) {
     });
 
     test("close succeeds after reconciliation settlement when already closed is idempotent", async () => {
-      const { contract } = await setup570Contract();
+      const { contract } = await setup57000Contract();
       const started = await startReconciliationPayment(app, token, contract.id);
       await settlePayment(app, payments, started.payment.id);
 
@@ -212,7 +212,7 @@ if (!RUN) {
     });
 
     test("duplicate webhook cannot collect twice", async () => {
-      const { contract } = await setup570Contract();
+      const { contract } = await setup57000Contract();
       const started = await startReconciliationPayment(app, token, contract.id);
       const event = await settlePayment(app, payments, started.payment.id);
       const dup = await sendTestStripeWebhook(app, event);
@@ -229,7 +229,7 @@ if (!RUN) {
     });
 
     test("duplicate create payment reuses active checkout", async () => {
-      const { contract } = await setup570Contract();
+      const { contract } = await setup57000Contract();
       const first = await startReconciliationPayment(app, token, contract.id);
       const second = await startReconciliationPayment(app, token, contract.id);
       assert.equal(second.payment.id, first.payment.id);
@@ -313,8 +313,8 @@ if (!RUN) {
         url: `/contracts/${contract.id}/reconciliation`,
         headers: auth(token),
       });
-      assert.equal(afterAdd.json().data.totals.fuel, 150);
-      assert.equal(afterAdd.json().data.totals.finalAmount, 150);
+      assert.equal(afterAdd.json().data.totals.fuel, 15000);
+      assert.equal(afterAdd.json().data.totals.finalAmount, 15000);
       assert.equal(afterAdd.json().data.reconciliation.settled, false);
 
       const lineId = afterAdd.json().data.lines.find((line: { type: string }) => line.type === "FUEL")?.id as string;
@@ -332,8 +332,8 @@ if (!RUN) {
         url: `/contracts/${contract.id}/reconciliation`,
         headers: auth(token),
       });
-      assert.equal(afterUpdate.json().data.totals.fuel, 180);
-      assert.equal(afterUpdate.json().data.totals.finalAmount, 180);
+      assert.equal(afterUpdate.json().data.totals.fuel, 18000);
+      assert.equal(afterUpdate.json().data.totals.finalAmount, 18000);
 
       const removed = await app.inject({
         method: "DELETE",

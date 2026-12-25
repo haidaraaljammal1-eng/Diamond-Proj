@@ -256,9 +256,9 @@ if (!RUN) {
       assert.equal(linked.customerName, `Sync Customer ${run}`);
       assert.equal(linked.customerPhone, "+971500001111");
       assert.equal(linked.days, 3);
-      assert.equal(linked.dailyRate, 500);
-      assert.equal(linked.rentalTotal, 1500);
-      assert.equal(linked.cash, 1500);
+      assert.equal(linked.dailyRate, 50000);
+      assert.equal(linked.rentalTotal, 150000);
+      assert.equal(linked.cash, 150000);
       assert.equal(linked.visa, 0);
       assert.equal(linked.kmOut, 1200);
       assert.equal(linked.deliveryTime, wall.timeHm);
@@ -289,8 +289,8 @@ if (!RUN) {
       assert.equal(afterUpdate.contractId, contractId);
       assert.equal(afterUpdate.rowOrder, 2);
       assert.equal(afterUpdate.fuel, 77);
-      assert.equal(afterUpdate.rentalTotal, 1800);
-      assert.equal(afterUpdate.cash, 1800);
+      assert.equal(afterUpdate.rentalTotal, 180000);
+      assert.equal(afterUpdate.cash, 180000);
       assert.deepEqual(afterUpdate.manualCellValues, { description: `CELL-${run}` });
       assert.equal(await prisma.archiveRow.count({ where: { vehicleId } }), 2);
       assert.equal(await prisma.archiveRow.count({ where: { contractId } }), 1);

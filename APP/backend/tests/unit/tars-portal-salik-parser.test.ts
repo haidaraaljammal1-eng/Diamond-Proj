@@ -17,7 +17,7 @@ describe("salik excel parser", () => {
     ]);
     const parsed = await parseSalikExcelBuffer(buffer);
     assert.equal(parsed.rows.length, 1);
-    assert.equal(parsed.rows[0]!.amountAed, 4);
+    assert.equal(parsed.rows[0]!.amountAed, 400);
     assert.equal(parsed.rows[0]!.occurredAt.toISOString(), "2026-06-15T10:30:00.000Z");
   });
 
@@ -34,7 +34,7 @@ describe("salik excel parser", () => {
     assert.equal(parsed.rejected.length, 0);
   });
 
-  test("rejects row without amount", async () => {
+  test("keeps official zero-value crossings as history", async () => {
     const buffer = await buildSalikTripXlsx([
       {
         date: "15/06/2026",
@@ -45,6 +45,18 @@ describe("salik excel parser", () => {
         amount: 0,
       },
     ]);
+    const parsed = await parseSalikExcelBuffer(buffer);
+    assert.equal(parsed.rows.length, 1);
+    assert.equal(parsed.rows[0]!.amountAed, 0);
+  });
+
+  test("rejects row without amount", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Trips");
+    sheet.addRow(["Date", "Time", "Plate Number", "Toll Gate", "Direction", "Amount"]);
+    sheet.addRow(["15/06/2026", "09:00:00", "A 22222", "G", "N", ""]);
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
     const parsed = await parseSalikExcelBuffer(buffer);
     assert.equal(parsed.rows.length, 0);
     assert.ok(parsed.rejected.some((r) => r.reason === "MISSING_AMOUNT"));

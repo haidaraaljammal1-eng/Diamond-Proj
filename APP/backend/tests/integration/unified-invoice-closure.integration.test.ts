@@ -406,13 +406,13 @@ if (!INTEGRATION_ENABLED) {
       );
 
       assert.ok(renewalLine);
-      assert.equal(renewalLine!.amount, 400);
+      assert.equal(renewalLine!.amount, 40000);
       assert.ok(violationLines.length >= 1);
-      assert.ok(violationLines.some((l) => l.amount === 100));
+      assert.ok(violationLines.some((l) => l.amount === 10000));
       assert.ok(salikLines.length >= 1);
-      assert.ok(salikLines.some((l) => l.amount === 50));
+      assert.ok(salikLines.some((l) => l.amount === 5000));
       assert.ok(reconLine);
-      assert.equal(reconLine!.amount, 250);
+      assert.equal(reconLine!.amount, 25000);
       assert.ok(postCloseLine);
       assert.equal(postCloseLine!.amount, 80);
 
@@ -421,7 +421,7 @@ if (!INTEGRATION_ENABLED) {
 
       const expectedTotal = current.lines.reduce((sum, line) => sum + line.amount, 0);
       assert.equal(current.totalAmount, expectedTotal);
-      assert.ok(current.totalAmount >= 400 + 100 + 50 + 250 + 80);
+      assert.ok(current.totalAmount >= 40000 + 10000 + 5000 + 25000 + 80);
       assert.equal(current.balanceDueSnapshot, 80);
 
       const closed = await prisma.contract.findUniqueOrThrow({ where: { id: contractId } });
@@ -449,8 +449,8 @@ if (!INTEGRATION_ENABLED) {
       const recon = await prisma.contractReconciliation.create({
         data: {
           contractId: contract.id,
-          chargesTotal: 1000,
-          finalAmount: 1000,
+          chargesTotal: 100000,
+          finalAmount: 100000,
           depositAmount: 0,
           deductions: 0,
           finalizedAt: new Date(),
@@ -460,7 +460,7 @@ if (!INTEGRATION_ENABLED) {
             create: {
               type: "DAMAGE",
               description: "closure partial damage",
-              amount: 1000,
+              amount: 100000,
               confirmedAt: new Date(),
               confirmedByUserId: adminUserId,
             },
@@ -476,8 +476,8 @@ if (!INTEGRATION_ENABLED) {
         aggregateId: recon.id,
       });
       let current = await drainAndAssertCurrent(app, prisma, contract.id);
-      assert.equal(current.totalAmount, 1000);
-      assert.equal(current.balanceDueSnapshot, 1000);
+      assert.equal(current.totalAmount, 100000);
+      assert.equal(current.balanceDueSnapshot, 100000);
       assert.equal(current.revisionNumber, 1);
 
       const ledgerBefore = await prisma.financialLedgerEntry.count({ where: { contractId: contract.id } });
@@ -485,15 +485,15 @@ if (!INTEGRATION_ENABLED) {
       await createSyntheticReconciliationPayment(prisma, {
         contractId: contract.id,
         reconciliationId: recon.id,
-        amount: 500,
+        amount: 50000,
         status: "PENDING",
       });
       await drainInvoiceOutbox(app);
       const afterPending = await assertExactlyOneCurrentInvoice(prisma, contract.id);
       assert.equal(afterPending.revisionNumber, 1);
-      assert.equal(afterPending.balanceDueSnapshot, 1000);
+      assert.equal(afterPending.balanceDueSnapshot, 100000);
 
-      const collectedSteps = [400, 700, 1000];
+      const collectedSteps = [40000, 70000, 100000];
       for (const [index, collected] of collectedSteps.entries()) {
         const payment = await createSyntheticReconciliationPayment(prisma, {
           contractId: contract.id,
@@ -504,10 +504,10 @@ if (!INTEGRATION_ENABLED) {
         await enqueuePaymentConfirmedOutbox(prisma, payment);
         current = await drainAndAssertCurrent(app, prisma, contract.id);
         assert.equal(current.revisionNumber, index + 2);
-        assert.equal(current.balanceDueSnapshot, 1000 - collected);
+        assert.equal(current.balanceDueSnapshot, 100000 - collected);
       }
       assert.equal(current.balanceDueSnapshot, 0);
-      assert.equal(current.totalAmount, 1000);
+      assert.equal(current.totalAmount, 100000);
 
       const ledgerAfter = await prisma.financialLedgerEntry.count({ where: { contractId: contract.id } });
       assert.equal(ledgerAfter, ledgerBefore);
@@ -552,7 +552,7 @@ if (!INTEGRATION_ENABLED) {
         include: { lines: true },
       });
       assert.equal(await prisma.invoice.count({ where: { contractId, isCurrent: true } }), 1);
-      assert.ok(current.lines.some((l) => l.sourceType === "CONTRACT_RENEWAL" && l.amount === 200));
+      assert.ok(current.lines.some((l) => l.sourceType === "CONTRACT_RENEWAL" && l.amount === 20000));
       assert.equal(await prisma.invoice.count({ where: { contractId, isCurrent: true } }), 1);
       assert.ok((await prisma.invoice.count({ where: { contractId } })) >= 1);
     });

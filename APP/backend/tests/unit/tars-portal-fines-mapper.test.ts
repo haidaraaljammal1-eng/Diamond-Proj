@@ -64,5 +64,6 @@ describe("tars portal fines mapper", () => {
     assert.equal(a.externalEventId, b?.externalEventId);
     assert.equal(a.sourceKey, "SALIK");
     assert.equal(a.eventType, "SALIK_TOLL");
+    assert.equal(a.amount, 4);
   });
 });

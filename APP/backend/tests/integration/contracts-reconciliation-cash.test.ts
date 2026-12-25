@@ -64,7 +64,7 @@ if (!RUN) {
         payload: { lines: [{ type: "DAMAGE", description: "scratch", amount: 150 }] },
       });
       assert.equal(rec.statusCode, 200, rec.body);
-      assert.equal(rec.json().data.reconciliation.finalAmount, 150);
+      assert.equal(rec.json().data.reconciliation.finalAmount, 15000);
       assert.equal(rec.json().data.reconciliation.finalizedAt, null);
       return contract;
     }
@@ -132,7 +132,7 @@ if (!RUN) {
       assert.equal(payment.method, "CASH");
       assert.equal(payment.status, "CONFIRMED");
       assert.equal(payment.provider, null);
-      assert.equal(payment.amount, 150);
+      assert.equal(payment.amount, 15000);
       assert.equal(await ledgerCount(contract.id), 1);
 
       const vehicle = await prisma.vehicle.findUniqueOrThrow({ where: { id: vehicleId } });
@@ -153,7 +153,7 @@ if (!RUN) {
       assert.equal(getRec.statusCode, 200, getRec.body);
       assert.equal(getRec.json().data.contract.status, "CLOSED");
       assert.equal(getRec.json().data.reconciliation.settled, true);
-      assert.equal(getRec.json().data.totals.finalAmount, 150);
+      assert.equal(getRec.json().data.totals.finalAmount, 15000);
     });
 
     test("CLOSED reconciliation GET is read-only and does not create another shell", async () => {

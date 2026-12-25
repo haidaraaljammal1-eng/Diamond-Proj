@@ -291,7 +291,7 @@ if (!RUN) {
 
     const entry = await ledgerEntryFor(expense.id);
     assert.equal(entry.companyId, eliteCompanyId);
-    assert.equal(entry.amount, 1009);
+    assert.equal(entry.amount, 100900);
   });
 
   test("voiding an expense writes a reversal under the same company", async () => {

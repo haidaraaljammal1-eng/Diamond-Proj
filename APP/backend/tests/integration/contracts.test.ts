@@ -998,8 +998,8 @@ if (!RUN) {
       },
     });
     assert.equal(rec.statusCode, 200, rec.body);
-    assert.equal(rec.json().data.reconciliation.chargesTotal, 500);
-    assert.equal(rec.json().data.reconciliation.finalAmount, 500);
+    assert.equal(rec.json().data.reconciliation.chargesTotal, 50000);
+    assert.equal(rec.json().data.reconciliation.finalAmount, 50000);
     assert.equal(rec.json().data.reconciliation.depositAmount, undefined);
     assert.equal(rec.json().data.reconciliation.deductions, undefined);
     assert.deepEqual(

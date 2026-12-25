@@ -289,7 +289,7 @@ if (!RUN) {
     assert.equal(ledgerCount, 1);
 
     const summary = await financeSummary();
-    assert.ok(summary.collected >= 1500);
+    assert.ok(summary.collected >= 150000);
 
     const openAfter = await app.inject({
       method: "GET",
@@ -360,8 +360,8 @@ if (!RUN) {
     assert.notEqual(ledger?.companyId, null, "cash rental must not classify as GENERAL");
 
     const afterAll = await financeSummary();
-    assert.equal(afterAll.collected - beforeAll.collected, 880);
-    assert.equal(afterAll.netMovement - beforeAll.netMovement, 880);
+    assert.equal(afterAll.collected - beforeAll.collected, 88000);
+    assert.equal(afterAll.netMovement - beforeAll.netMovement, 88000);
 
     const analytics = await app.inject({
       method: "GET",
@@ -391,7 +391,7 @@ if (!RUN) {
     });
     assert.equal(
       afterElite.json().data.collected - beforeElite.json().data.collected,
-      880,
+      88000,
       afterElite.body,
     );
     assert.equal(
@@ -436,8 +436,8 @@ if (!RUN) {
     assert.equal(ledgerCount, 1);
 
     const after = await financeSummary();
-    assert.equal(after.expenses - before.expenses, 850);
-    assert.equal(after.netMovement - before.netMovement, -850);
+    assert.equal(after.expenses - before.expenses, 85000);
+    assert.equal(after.netMovement - before.netMovement, -85000);
   });
 
   test("manual expense create and void adjust expenses without touching outstanding", async () => {
@@ -461,7 +461,7 @@ if (!RUN) {
 
     const afterCreate = await financeSummary();
     assert.equal(afterCreate.outstanding, outstandingBefore);
-    assert.equal(afterCreate.expenses - expensesBefore, 100);
+    assert.equal(afterCreate.expenses - expensesBefore, 10000);
 
     const voidRes = await app.inject({
       method: "POST",
@@ -534,8 +534,8 @@ if (!RUN) {
     });
     assert.equal(ledger.length, 1);
     assert.equal(ledger[0]?.kind, "MANUAL_EXPENSE");
-    assert.equal(ledger[0]?.amount, 80);
-    assert.equal((await financeSummary()).expenses - expensesBefore, 80);
+    assert.equal(ledger[0]?.amount, 8000);
+    assert.equal((await financeSummary()).expenses - expensesBefore, 8000);
   });
 
   test("description-only correction preserves other fields", async () => {
@@ -690,7 +690,7 @@ if (!RUN) {
     const cleaning = breakdown.find((row) => row.category === "VEHICLE_CLEANING");
     const operations = breakdown.find((row) => row.category === "OPERATIONS");
     assert.equal(cleaning?.amount ?? 0, beforeCleaning);
-    assert.equal(operations?.amount ?? 0, beforeOperations + 40);
+    assert.equal(operations?.amount ?? 0, beforeOperations + 4000);
   });
 
   test("date correction follows the corrected recognizedAt period", async () => {
@@ -734,7 +734,7 @@ if (!RUN) {
     assert.equal(afterOld.json().data.expenses, beforeOld.json().data.expenses, afterOld.body);
     assert.equal(
       afterNew.json().data.expenses - beforeNew.json().data.expenses,
-      25,
+      2500,
       afterNew.body,
     );
     const ledger = await prisma.financialLedgerEntry.findMany({
@@ -839,8 +839,8 @@ if (!RUN) {
       where: { manualExpenseId: expenseId },
     });
     assert.equal(ledger.length, 2);
-    assert.ok(ledger.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 80));
-    assert.ok(ledger.some((row) => row.kind === "MANUAL_EXPENSE_REVERSAL" && row.amount === 80));
+    assert.ok(ledger.some((row) => row.kind === "MANUAL_EXPENSE" && row.amount === 8000));
+    assert.ok(ledger.some((row) => row.kind === "MANUAL_EXPENSE_REVERSAL" && row.amount === 8000));
     assert.equal((await financeSummary()).expenses - expensesBefore, 0);
   });
 
@@ -858,7 +858,7 @@ if (!RUN) {
         type: "RTA_VIOLATION",
         vehicleId,
         occurredAt: new Date("2026-09-02T12:00:00.000Z"),
-        amount: 100,
+        amount: 10000,
         currency: "AED",
         authoritativeSourceKey: "RTA",
         authoritativeExternalReference: `RTA-FIN-${run}-901`,
@@ -870,7 +870,7 @@ if (!RUN) {
       },
     });
     const approved = await approveReconciliation570(app, token, contract.id, liability.id);
-    assert.equal(approved.reconciliation.finalAmount, 570);
+    assert.equal(approved.reconciliation.finalAmount, 57000);
 
     const open = await app.inject({
       method: "GET",
@@ -882,14 +882,14 @@ if (!RUN) {
       (r: { contractNumber: string }) => r.contractNumber === contract.contractNumber,
     );
     assert.ok(row, open.body);
-    assert.equal(row.outstandingAmount, 570);
+    assert.equal(row.outstandingAmount, 57000);
 
     const started = await startReconciliationPayment(app, token, contract.id);
     payments.confirm();
     await settlePayment(app, payments, started.payment.id);
 
     const summary = await financeSummary();
-    assert.ok(summary.collected >= 570);
+    assert.ok(summary.collected >= 57000);
     const openAfter = await app.inject({
       method: "GET",
       url: `/finance/open-receivables?sourceType=RECONCILIATION&search=PAY-${run}-901`,

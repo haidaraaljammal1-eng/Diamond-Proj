@@ -358,27 +358,27 @@ if (!INTEGRATION_ENABLED) {
       assert.equal(liability.staffChargeCategory, input.category);
       assert.equal(liability.staffChargeDescription, input.referenceNumber);
       assert.equal(liability.authoritativeExternalReference, null);
-      assert.equal(liability.amount, input.amountAed);
+      assert.equal(liability.amount, input.amountAed * 100);
 
       const charge = await prisma.roadLiabilityCustomerCharge.findUniqueOrThrow({
         where: { roadLiabilityId: input.roadLiabilityId },
       });
       assert.equal(charge.destinationType, "DIRECT_COLLECTION");
       assert.equal(charge.operationalState, "PAID");
-      assert.equal(charge.customerChargeAmount, input.amountAed);
+      assert.equal(charge.customerChargeAmount, input.amountAed * 100);
 
       const payments = await prisma.contractPayment.findMany({
         where: { contractId: input.contractId, purpose: "ROAD_LIABILITY", status: "CONFIRMED" },
       });
       assert.equal(payments.length, 1);
-      assert.equal(payments[0]!.amount, input.amountAed);
+      assert.equal(payments[0]!.amount, input.amountAed * 100);
       assert.equal(payments[0]!.method, "CARD");
 
       const ledger = await prisma.financialLedgerEntry.findMany({
         where: { contractId: input.contractId, kind: "ROAD_LIABILITY_PAYMENT" },
       });
       assert.equal(ledger.length, 1);
-      assert.equal(ledger[0]!.amount, input.amountAed);
+      assert.equal(ledger[0]!.amount, input.amountAed * 100);
 
       const outboxPending = await prisma.domainOutboxEvent.count({
         where: {
@@ -406,9 +406,9 @@ if (!INTEGRATION_ENABLED) {
       assert.equal(invoice!.companyId, expectedCompanyId);
       const rlLine = invoice!.lines.find((line) => line.sourceId === charge.id);
       assert.ok(rlLine, "road liability line on consolidated invoice");
-      assert.equal(rlLine!.amount, input.amountAed);
+      assert.equal(rlLine!.amount, input.amountAed * 100);
       assert.match(rlLine!.serviceLabel ?? "", new RegExp(input.expectedServiceLabel, "i"));
-      assert.ok(invoice!.totalAmount >= input.amountAed);
+      assert.ok(invoice!.totalAmount >= input.amountAed * 100);
 
       const secondDrain = await drainInvoiceOutbox(app);
       const currentCount = await prisma.invoice.count({
@@ -1199,7 +1199,7 @@ if (!INTEGRATION_ENABLED) {
             type: input.chargeCategory === "SALIK" ? "SALIK_TOLL" : "RTA_VIOLATION",
             vehicleId: contract.vehicleId,
             occurredAt: now,
-            amount: input.amountAed,
+            amount: input.amountAed * 100,
             currency: "AED",
             authoritativeSourceKey: "STAFF_MANUAL",
             confirmationStatus: "CONFIRMED",
@@ -1293,7 +1293,7 @@ if (!INTEGRATION_ENABLED) {
             {
               scope: staffManualCollectIdempotencyScope(roadLiabilityId),
               key: staffManualCollectIdempotencyKey(key),
-              resultRef: fingerprintIdempotentPayload({ customerChargeAmount: body.amountAed }),
+              resultRef: fingerprintIdempotentPayload({ customerChargeAmount: body.amountAed * 100 }),
             },
           ],
         });

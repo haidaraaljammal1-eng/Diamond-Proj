@@ -92,10 +92,10 @@ if (!RUN) {
       });
       assert.equal(rec.statusCode, 200, rec.body);
       const data = rec.json().data;
-      assert.equal(data.totals.finalAmount, 450);
-      assert.equal(data.reconciliationChargesAmount, 450);
-      assert.equal(data.outstandingRenewalAmount, 500);
-      assert.equal(data.settlementAmountDue, 950);
+      assert.equal(data.totals.finalAmount, 45000);
+      assert.equal(data.reconciliationChargesAmount, 45000);
+      assert.equal(data.outstandingRenewalAmount, 50000);
+      assert.equal(data.settlementAmountDue, 95000);
     });
 
     test("cash 950 writes split ledgers and one physical payment", async () => {
@@ -120,7 +120,7 @@ if (!RUN) {
       const payment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId: active.contractId, purpose: "RECONCILIATION", status: "CONFIRMED" },
       });
-      assert.equal(payment.amount, 950);
+      assert.equal(payment.amount, 95000);
 
       const allocations = await prisma.contractPaymentAllocation.findMany({
         where: { contractPaymentId: payment.id },
@@ -129,19 +129,19 @@ if (!RUN) {
       assert.equal(allocations.length, 2);
       const reconAlloc = allocations.find((row) => row.allocationPurpose === "RECONCILIATION");
       const renewalAlloc = allocations.find((row) => row.allocationPurpose === "RENEWAL");
-      assert.equal(reconAlloc?.amount, 450);
-      assert.equal(renewalAlloc?.amount, 500);
+      assert.equal(reconAlloc?.amount, 45000);
+      assert.equal(renewalAlloc?.amount, 50000);
 
       const ledgers = await prisma.financialLedgerEntry.findMany({
         where: { contractPaymentId: payment.id },
         orderBy: { kind: "asc" },
       });
-      assert.equal(ledgers.reduce((sum, row) => sum + row.amount, 0), 950);
+      assert.equal(ledgers.reduce((sum, row) => sum + row.amount, 0), 95000);
       assert.equal(
         ledgers.find((row) => row.kind === "RECONCILIATION_PAYMENT")?.amount,
-        450,
+        45000,
       );
-      assert.equal(ledgers.find((row) => row.kind === "RENEWAL_PAYMENT")?.amount, 500);
+      assert.equal(ledgers.find((row) => row.kind === "RENEWAL_PAYMENT")?.amount, 50000);
 
       const renewal = await prisma.contractRenewal.findFirstOrThrow({
         where: { contractId: active.contractId },
@@ -159,7 +159,7 @@ if (!RUN) {
         url: `/contracts/${active.contractId}/reconciliation`,
         headers: auth(),
       });
-      assert.equal(rec.json().data.settlementAmountDue, 500);
+      assert.equal(rec.json().data.settlementAmountDue, 50000);
 
       const finalize = await app.inject({
         method: "POST",
@@ -179,7 +179,7 @@ if (!RUN) {
       const payment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId: active.contractId, purpose: "RECONCILIATION", status: "CONFIRMED" },
       });
-      assert.equal(payment.amount, 500);
+      assert.equal(payment.amount, 50000);
     });
 
     test("multiple renewals share one final settlement payment", async () => {
@@ -203,7 +203,7 @@ if (!RUN) {
       const payment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId: active.contractId, purpose: "RECONCILIATION", status: "CONFIRMED" },
       });
-      assert.equal(payment.amount, 900);
+      assert.equal(payment.amount, 90000);
       const renewals = await prisma.contractRenewal.findMany({ where: { contractId: active.contractId } });
       assert.equal(renewals.length, 2);
       assert.ok(renewals.every((row) => row.settledPaymentId === payment.id));
@@ -251,7 +251,7 @@ if (!RUN) {
         headers: auth(),
       });
       assert.equal(started.statusCode, 200, started.body);
-      assert.equal(started.json().data.payment.amount, 700);
+      assert.equal(started.json().data.payment.amount, 70000);
     });
 
     test("finance open receivables do not double-count REVIEW combined exposure", async () => {
@@ -279,7 +279,7 @@ if (!RUN) {
       });
       assert.equal(reconciliation.statusCode, 200, reconciliation.body);
       assert.equal(reconciliation.json().data.length, 1);
-      assert.equal(reconciliation.json().data[0].outstandingAmount, 700);
+      assert.equal(reconciliation.json().data[0].outstandingAmount, 70000);
     });
 
     test("legacy reconciliation payment without allocations still settles", async () => {

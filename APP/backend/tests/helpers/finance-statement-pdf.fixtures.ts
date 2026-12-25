@@ -84,16 +84,16 @@ export const fixtureTwoOrdinary = (): FinanceStatementSnapshot =>
     line({
       id: "a1",
       occurredAt: new Date("2026-10-13T09:29:18.000Z"),
-      moneyIn: 2755,
-      cumulativeNet: 2755,
+      moneyIn: 275500,
+      cumulativeNet: 275500,
       contractNumber: "DE-2026-000192",
       paymentMethodLabel: "بطاقة",
     }),
     line({
       id: "a2",
       occurredAt: new Date("2026-10-13T19:43:57.000Z"),
-      moneyIn: 1050,
-      cumulativeNet: 3805,
+      moneyIn: 105000,
+      cumulativeNet: 380500,
       contractNumber: "DE-2026-000201",
       vehicleName: "QA-RENEWAL-VISUAL-20261013",
       plateNumber: "QA-RN13-A09880",
@@ -108,8 +108,8 @@ export const fixtureLongRefs = (): FinanceStatementSnapshot =>
       businessDay: "2026-10-12",
       referenceId: LONG_REF,
       contractNumber: "DE-2026-000192-GA-RENEWAL-EXTENDED-ID",
-      moneyIn: 500,
-      cumulativeNet: 500,
+      moneyIn: 50000,
+      cumulativeNet: 50000,
       vehicleName: "مركبة فاخرة Land Rover Defender 2024 العربية",
     }),
   ]);
@@ -120,8 +120,8 @@ export const fixtureMixedDays = (): FinanceStatementSnapshot =>
       id: "d1",
       occurredAt: new Date("2026-10-11T08:00:00.000Z"),
       businessDay: "2026-10-11",
-      moneyIn: 200,
-      cumulativeNet: 200,
+      moneyIn: 20000,
+      cumulativeNet: 20000,
     }),
     line({
       id: "d2",
@@ -130,8 +130,8 @@ export const fixtureMixedDays = (): FinanceStatementSnapshot =>
       kind: "MANUAL_EXPENSE",
       direction: "EXPENSE",
       categoryLabel: "مصروف يدوي",
-      moneyOut: 80,
-      cumulativeNet: 120,
+      moneyOut: 8000,
+      cumulativeNet: 12000,
       vendorName: "Workshop UAE",
     }),
     line({
@@ -139,10 +139,10 @@ export const fixtureMixedDays = (): FinanceStatementSnapshot =>
       occurredAt: new Date("2026-10-12T09:00:00.000Z"),
       businessDay: "2026-10-12",
       kind: "MANUAL_EXPENSE_REVERSAL",
-      adjustment: 20,
+      adjustment: 2000,
       direction: "EXPENSE_REVERSAL",
       categoryLabel: "عكس مصروف يدوي",
-      cumulativeNet: 140,
+      cumulativeNet: 14000,
       moneyIn: 0,
     }),
   ]);
@@ -155,7 +155,7 @@ export const fixtureDense = (count: number): FinanceStatementSnapshot => {
   let cumulative = 0;
   for (let i = 0; i < count; i += 1) {
     const day = i % 3 === 0 ? "2026-10-11" : i % 3 === 1 ? "2026-10-12" : "2026-10-13";
-    const amt = 100 + (i % 7) * 50;
+    const amt = 10000 + (i % 7) * 5000;
     cumulative += amt;
     lines.push(
       line({
@@ -179,8 +179,8 @@ export const fixtureUniqueEn = (): FinanceStatementSnapshot =>
         id: "u1",
         occurredAt: new Date("2026-10-10T12:00:00.000Z"),
         businessDay: "2026-10-10",
-        moneyIn: 900,
-        cumulativeNet: 900,
+        moneyIn: 90000,
+        cumulativeNet: 90000,
         categoryLabel: "Rental collection",
         paymentMethodLabel: "Card",
       }),

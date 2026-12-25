@@ -12,12 +12,14 @@ describe("mapRoadLiabilityTypeToReconLineType", () => {
     assert.equal(mapRoadLiabilityTypeToReconLineType("RTA_VIOLATION"), "VIOLATION");
     assert.equal(mapRoadLiabilityTypeToReconLineType("SALIK_VIOLATION"), "VIOLATION");
     assert.equal(mapRoadLiabilityTypeToReconLineType("SALIK_TOLL"), "SALIK");
+    assert.equal(mapRoadLiabilityTypeToReconLineType("SALIK_PARKING"), "SALIK_PARKING");
   });
 });
 
 describe("isManualExternalReconLineType", () => {
   it("flags only SALIK and VIOLATION as manual external types", () => {
     assert.equal(isManualExternalReconLineType("SALIK"), true);
+    assert.equal(isManualExternalReconLineType("SALIK_PARKING"), true);
     assert.equal(isManualExternalReconLineType("VIOLATION"), true);
     assert.equal(isManualExternalReconLineType("DAMAGE"), false);
     assert.equal(isManualExternalReconLineType("FUEL"), false);

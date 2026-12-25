@@ -73,7 +73,7 @@ function recompute(overrides: Partial<Parameters<typeof recomputeArchiveAutoFiel
 }
 
 test("computeDailyRate divides agreed amount by rental days", () => {
-  assert.equal(computeDailyRate(3000, 10), 300);
+  assert.equal(computeDailyRate(3000, 10), 30000);
   assert.equal(computeDailyRate(1000, 0), null);
 });
 
@@ -148,7 +148,7 @@ test("recompute total includes rental, fuel, salik, parking, damage, fines", () 
     ],
   });
 
-  assert.equal(result.rentalTotal, 500);
+  assert.equal(result.rentalTotal, 50000);
   assert.equal(result.fuel, 200);
   assert.equal(result.salik, 50);
   assert.equal(result.blackPoints, 700);
@@ -201,18 +201,58 @@ test("cash and visa payment columns do not change extras total", () => {
     payments: [{ ...basePayment, amount: 500, method: "CARD" }],
     reconciliationLines: [{ ...baseReconLine, type: "FUEL", amount: 100 }],
   });
-  assert.equal(cashRental.cash, 500);
-  assert.equal(cardRental.visa, 500);
+  assert.equal(cashRental.cash, 50000);
+  assert.equal(cardRental.visa, 50000);
   assert.equal(cashRental.total, 100);
   assert.equal(cardRental.total, 100);
 });
 
-test("parkingForTotal is included in total but not written by recompute object", () => {
+test("parkingForTotal is included in total and written when no SALIK_PARKING charges exist", () => {
   const result = recompute({
     payments: [{ ...basePayment, amount: 100 }],
     parkingForTotal: 50,
   });
+  assert.equal(result.parking, 50);
   assert.equal(result.total, 50);
+});
+
+test("SALIK_PARKING charges write archive parking and never salik", () => {
+  const result = recompute({
+    roadCharges: [
+      {
+        id: "chp",
+        roadLiabilityId: "rlp",
+        contractId: "c1",
+        destinationType: "RECONCILIATION",
+        officialAmountSnapshot: 1250,
+        customerChargeAmount: 1250,
+        adjustmentAmount: 0,
+        adjustmentReason: null,
+        adjustmentNote: null,
+        confirmedByUserId: null,
+        confirmedAt: new Date(),
+        reconciliationLineId: null,
+        operationalState: null,
+        settlementChannel: null,
+        contractPaymentId: null,
+        manualSelectedByUserId: null,
+        manualSelectedAt: null,
+        manualConfirmedByUserId: null,
+        manualConfirmedAt: null,
+        manualCollectionStatus: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        roadLiability: {
+          type: "SALIK_PARKING",
+          attributionStatus: "MATCHED",
+          attributedContractId: "c1",
+        },
+      },
+    ],
+  });
+  assert.equal(result.parking, 1250);
+  assert.equal(result.salik, null);
+  assert.equal(result.total, 1250);
 });
 
 test("sumRoadCharges separates RTA and Salik", () => {
@@ -312,9 +352,9 @@ test("recompute cash/visa uses current extras total + recon method", () => {
     payments: [rental, recon],
     reconciliationLines: [{ ...baseReconLine, type: "FUEL", amount: 100 }],
   });
-  assert.equal(synced.rentalTotal, 600);
+  assert.equal(synced.rentalTotal, 60000);
   assert.equal(synced.total, 100);
-  assert.equal(synced.cash, 600);
+  assert.equal(synced.cash, 60000);
   assert.equal(synced.visa, 100);
 });
 

@@ -109,6 +109,7 @@ test("F sync keeps manual days text", () => {
     km: 50,
     fuel: 200,
     salik: 50,
+    parking: null,
     blackPoints: 100,
     fines: 100,
     total: 450,

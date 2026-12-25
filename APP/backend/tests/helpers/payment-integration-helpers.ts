@@ -137,7 +137,7 @@ export async function approveReconciliation570(
     method: "POST",
     url: `/contracts/${contractId}/reconciliation/road-liabilities/${roadLiabilityId}/confirm-charge`,
     headers: auth(token),
-    payload: { customerChargeAmount: 120, adjustmentReason: "Administration fee" },
+    payload: { customerChargeAmount: 12000, adjustmentReason: "Administration fee" },
   });
   assert.equal(charge.statusCode, 200, charge.body);
 
@@ -154,8 +154,8 @@ export async function approveReconciliation570(
     },
   });
   assert.equal(rec.statusCode, 200, rec.body);
-  assert.equal(rec.json().data.reconciliation.chargesTotal, 570);
-  assert.equal(rec.json().data.reconciliation.finalAmount, 570);
+  assert.equal(rec.json().data.reconciliation.chargesTotal, 57000);
+  assert.equal(rec.json().data.reconciliation.finalAmount, 57000);
   assert.equal(rec.json().data.reconciliation.approvedAt, null);
 
   const fin = await app.inject({

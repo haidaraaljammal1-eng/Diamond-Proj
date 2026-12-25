@@ -386,7 +386,7 @@ if (!RUN) {
 
     test("new manual SALIK and VIOLATION lines are rejected; DAMAGE FUEL LATE OTHER remain", async () => {
       const contract = await seedReviewContract();
-      for (const type of ["SALIK", "VIOLATION"] as const) {
+      for (const type of ["SALIK", "SALIK_PARKING", "VIOLATION"] as const) {
         const res = await app.inject({
           method: "POST",
           url: `/contracts/${contract.id}/reconcile`,
@@ -411,7 +411,7 @@ if (!RUN) {
         },
       });
       assert.equal(allowed.statusCode, 200, allowed.body);
-      assert.equal(allowed.json().data.reconciliation.chargesTotal, 260);
+      assert.equal(allowed.json().data.reconciliation.chargesTotal, 26000);
 
       const legacy = await prisma.contractReconciliationLine.create({
         data: {
@@ -492,7 +492,7 @@ if (!RUN) {
         payload: { lines: [{ type: "DAMAGE", description: "bumper", amount: 50 }] },
       });
       assert.equal(recon.statusCode, 200, recon.body);
-      assert.equal(recon.json().data.reconciliation.chargesTotal, 170);
+      assert.equal(recon.json().data.reconciliation.chargesTotal, 5120);
       assert.equal(
         recon.json().data.reconciliation.lines.filter((line: { roadLiabilityId: string | null }) =>
           Boolean(line.roadLiabilityId),

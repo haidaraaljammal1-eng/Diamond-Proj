@@ -70,6 +70,7 @@ function baseAuto(overrides: Partial<ArchiveAutoFields> = {}): ArchiveAutoFields
     km: 60,
     fuel: 200,
     salik: 80,
+    parking: null,
     blackPoints: 500,
     fines: 100,
     total: 880,

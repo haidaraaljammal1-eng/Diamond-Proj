@@ -284,7 +284,7 @@ if (!RUN) {
           type: "RTA_VIOLATION",
           vehicleId,
           occurredAt: new Date("2026-09-02T12:00:00.000Z"),
-          amount: 100,
+          amount: 10000,
           currency: "AED",
           authoritativeSourceKey: "RTA",
           authoritativeExternalReference: `RTA-OR-REC-${run}-${seq}`,
@@ -321,12 +321,12 @@ if (!RUN) {
         return row;
       };
 
-      await assertRow("RENTAL", (r) => r.sourceId === rentalContract.id, 1500, rentalContract.contractNumber);
-      await assertRow("RENEWAL", (r) => r.sourceId === renewal.renewalId, 300, renewal.contractNumber);
+      await assertRow("RENTAL", (r) => r.sourceId === rentalContract.id, 150000, rentalContract.contractNumber);
+      await assertRow("RENEWAL", (r) => r.sourceId === renewal.renewalId, 30000, renewal.contractNumber);
       await assertRow(
         "RECONCILIATION",
         (r) => r.sourceId === reconciliationId,
-        570,
+        57000,
         recContract.contractNumber,
       );
       await assertRow(
@@ -350,7 +350,7 @@ if (!RUN) {
         (sum: number, row: { amount: number }) => sum + row.amount,
         0,
       );
-      const expectedOutstanding = 1500 + 300 + 570 + 120;
+      const expectedOutstanding = 150000 + 30000 + 57000 + 120;
       assert.equal(summary.json().data.outstanding, expectedOutstanding);
       assert.equal(breakdownTotal, expectedOutstanding);
 

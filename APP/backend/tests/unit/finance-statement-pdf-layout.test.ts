@@ -59,7 +59,7 @@ test("fixture A: two ordinary transactions fit on one page", async () => {
   assert.ok(text.includes("التقرير"), "Arabic reporting-period label (PyMuPDF may reshape فترة)");
   assert.ok(text.includes("DE-2026-000201"), "contract in PDF text");
   assert.ok(text.includes("DE-2026-000192"), "second contract in PDF text");
-  assert.ok(text.includes("3805") || text.includes("3,805"));
+  assert.ok(text.includes("3,805.00") || text.includes("3805.00"));
   assert.equal(text.includes(UUID_FRAGMENT), false, "ledger UUID must stay off the page");
   assert.equal(text.includes("QA-RENEWAL-VISUAL"), false, "vehicle name must stay off the page");
   assert.equal(text.includes("بطاقة"), false, "payment method must stay off the page");
@@ -76,7 +76,7 @@ test("fixture B: long reference UUID is not visible; contract number and amount 
     compact.includes("DE-2026-000192-GA-RENEWAL-EXTENDED-ID"),
     "full contract number remains even when the column wraps",
   );
-  assert.ok(text.includes("500"));
+  assert.ok(text.includes("500.00"));
   assert.equal(text.includes("Land Rover"), false, "vehicle metadata must stay off the page");
 });
 

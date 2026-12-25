@@ -725,7 +725,7 @@ if (!RUN) {
       await payments.settlePaymentFromProvider(
         latePayment.id,
         "succeeded",
-        charge.customerChargeAmount * 100,
+        charge.customerChargeAmount,
         "AED",
       );
       const lateAfter = await prisma.contractPayment.findUniqueOrThrow({ where: { id: latePayment.id } });
@@ -784,7 +784,7 @@ if (!RUN) {
       await payments.settlePaymentFromProvider(
         latePayment.id,
         "succeeded",
-        charge.customerChargeAmount * 100,
+        charge.customerChargeAmount,
         "AED",
       );
       const chargeAfter = await prisma.roadLiabilityCustomerCharge.findUniqueOrThrow({ where: { roadLiabilityId: liabilityId } });

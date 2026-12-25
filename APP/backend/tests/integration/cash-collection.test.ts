@@ -144,7 +144,7 @@ if (!RUN) {
       });
       assert.equal(ledger.length, 1);
       assert.equal(ledger[0]!.companyId, companyId);
-      assert.equal(ledger[0]!.amount, 1200);
+      assert.equal(ledger[0]!.amount, 120000);
     });
 
     test("cash settlement is idempotent on retry", async () => {

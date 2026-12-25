@@ -159,7 +159,7 @@ if (!RUN) {
       assert.equal(invoices[0]!.invoiceType, "RENTAL");
       assert.equal(invoices[0]!.companyId, eliteId);
       assert.equal(invoices[0]!.invoiceNumber, expectedEliteInvoiceNumber);
-      assert.equal(invoices[0]!.totalAmount, 1800);
+      assert.equal(invoices[0]!.totalAmount, 180000);
       assert.equal(invoices[0]!.balanceDueSnapshot, 0);
       assert.equal(invoices[0]!.termsSnapshot, "Paid in full");
       assert.equal(invoices[0]!.isCurrent, true);
@@ -290,7 +290,7 @@ if (!RUN) {
           type: "RTA_VIOLATION",
           vehicleId: review.vehicleId!,
           occurredAt: new Date("2026-10-01T10:00:00.000Z"),
-          amount: 600,
+          amount: 60000,
           currency: "AED",
           authoritativeSourceKey: "RTA",
           authoritativeExternalReference: `RTA-INV-${run}`,
@@ -306,8 +306,8 @@ if (!RUN) {
           roadLiabilityId: liability.id,
           contractId: review.id,
           destinationType: "DIRECT_COLLECTION",
-          officialAmountSnapshot: 600,
-          customerChargeAmount: 600,
+          officialAmountSnapshot: 60000,
+          customerChargeAmount: 60000,
           adjustmentAmount: 0,
           confirmedAt: new Date(),
           confirmedByUserId: adminUserId,
@@ -348,9 +348,9 @@ if (!RUN) {
       assert.ok(current!.revisionNumber >= 2);
       const fineLine = current!.lines.find((line) => line.sourceId === charge.id);
       assert.ok(fineLine);
-      assert.equal(fineLine!.amount, 600);
-      assert.equal(current!.totalAmount, 1800 + 600);
-      assert.equal(current!.balanceDueSnapshot, 600);
+      assert.equal(fineLine!.amount, 60000);
+      assert.equal(current!.totalAmount, 180000 + 60000);
+      assert.equal(current!.balanceDueSnapshot, 60000);
       const closed = await prisma.contract.findUniqueOrThrow({ where: { id: review.id } });
       assert.equal(closed.status, "CLOSED");
     });

@@ -86,8 +86,9 @@ test("Net 30 due date uses calendar days in UTC", () => {
 });
 
 test("AED formatting matches invoice style", () => {
-  assert.equal(formatInvoiceAed(1950), "AED1,950.00");
-  assert.equal(formatInvoiceAed(80), "AED80.00");
+  assert.equal(formatInvoiceAed(195000), "AED1,950.00");
+  assert.equal(formatInvoiceAed(8000), "AED80.00");
+  assert.equal(formatInvoiceAed(1250), "AED12.50");
 });
 
 test("derive rental qty/rate uses integer division when exact", () => {
@@ -144,7 +145,7 @@ test("WhatsApp message includes invoice and contract context", () => {
     customerName: "Test Person",
     invoiceNumber: 1035,
     contractNumber: "DRC-2401",
-    totalAmount: 1800,
+    totalAmount: 180000,
     companyDisplayName: "DIAMOND ELITE RENT CAR",
   });
   assert.match(message, /Invoice 1035/);

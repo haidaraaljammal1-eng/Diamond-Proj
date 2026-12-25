@@ -53,10 +53,10 @@ test("A — rental CASH + recon CASH + total 300 → cash 990", () => {
   const payments = [basePayment, recon("CASH")];
   assert.deepEqual(
     computeArchiveCashVisa(payments, {
-      effectiveRentalTotal: 690,
-      extrasTotal: 300,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 30000,
     }),
-    { cash: 990, visa: 0 },
+    { cash: 99000, visa: 0 },
   );
 });
 
@@ -64,10 +64,10 @@ test("B — salik +50 → total 350 → cash 1040", () => {
   const payments = [basePayment, recon("CASH")];
   assert.deepEqual(
     computeArchiveCashVisa(payments, {
-      effectiveRentalTotal: 690,
-      extrasTotal: 350,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 35000,
     }),
-    { cash: 1040, visa: 0 },
+    { cash: 104000, visa: 0 },
   );
 });
 
@@ -76,10 +76,10 @@ test("C — rental CASH + recon CARD + total 350", () => {
   const payments = [rental, recon("CARD")];
   assert.deepEqual(
     computeArchiveCashVisa(payments, {
-      effectiveRentalTotal: 690,
-      extrasTotal: 350,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 35000,
     }),
-    { cash: 690, visa: 350 },
+    { cash: 69000, visa: 35000 },
   );
 });
 
@@ -88,10 +88,10 @@ test("D — rental CARD + recon CASH + total 300", () => {
   const payments = [rental, recon("CASH")];
   assert.deepEqual(
     computeArchiveCashVisa(payments, {
-      effectiveRentalTotal: 690,
-      extrasTotal: 300,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 30000,
     }),
-    { cash: 300, visa: 690 },
+    { cash: 30000, visa: 69000 },
   );
 });
 
@@ -100,35 +100,35 @@ test("E — both CARD → visa 990", () => {
   const payments = [rental, recon("CARD")];
   assert.deepEqual(
     computeArchiveCashVisa(payments, {
-      effectiveRentalTotal: 690,
-      extrasTotal: 300,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 30000,
     }),
-    { cash: 0, visa: 990 },
+    { cash: 0, visa: 99000 },
   );
 });
 
 test("F — parking delta updates reconciliation CASH bucket only", () => {
   const payments = [basePayment, recon("CASH")];
   const before = computeArchiveCashVisa(payments, {
-    effectiveRentalTotal: 690,
-    extrasTotal: 300,
+    effectiveRentalTotal: 69000,
+    extrasTotal: 30000,
   });
   const after = computeArchiveCashVisa(payments, {
-    effectiveRentalTotal: 690,
-    extrasTotal: 350,
+    effectiveRentalTotal: 69000,
+    extrasTotal: 35000,
   });
-  assert.equal(before.cash, 990);
-  assert.equal(after.cash! - before.cash!, 50);
+  assert.equal(before.cash, 99000);
+  assert.equal(after.cash! - before.cash!, 5000);
 });
 
 test("I — no RECONCILIATION: extras not allocated to cash/visa", () => {
   assert.equal(reconciliationSettlementMethod([basePayment]), null);
   assert.deepEqual(
     computeArchiveCashVisa([basePayment], {
-      effectiveRentalTotal: 690,
-      extrasTotal: 300,
+      effectiveRentalTotal: 69000,
+      extrasTotal: 30000,
     }),
-    { cash: 690, visa: 0 },
+    { cash: 69000, visa: 0 },
   );
 });
 
@@ -138,8 +138,8 @@ test("H — repeated sync merge does not double-count cash", () => {
     customerName: null,
     customerPhone: null,
     days: 3,
-    dailyRate: 200,
-    rentalTotal: 690,
+    dailyRate: 20000,
+    rentalTotal: 69000,
     cash: 0,
     visa: 0,
     kmOut: null,
@@ -149,16 +149,17 @@ test("H — repeated sync merge does not double-count cash", () => {
     returnDate: null,
     returnTime: null,
     km: null,
-    fuel: 200,
+    fuel: 20000,
     salik: null,
-    blackPoints: 100,
+    parking: null,
+    blackPoints: 10000,
     fines: null,
-    total: 300,
+    total: 30000,
   };
   const once = buildSyncArchiveRowUpdate(null, auto, payments);
   const twice = buildSyncArchiveRowUpdate(null, auto, payments);
-  assert.equal(once.cash, 990);
-  assert.equal(twice.cash, 990);
+  assert.equal(once.cash, 99000);
+  assert.equal(twice.cash, 99000);
 });
 
 test("J — manual cash override preserved on sync payload", () => {
@@ -169,12 +170,12 @@ test("J — manual cash override preserved on sync payload", () => {
     contractId: "c1",
     rowOrder: 1,
     manualOverrides: { cash: true },
-    cash: 500,
+    cash: 50000,
     visa: 0,
-    rentalTotal: 690,
-    total: 300,
-    fuel: 200,
-    blackPoints: 100,
+    rentalTotal: 69000,
+    total: 30000,
+    fuel: 20000,
+    blackPoints: 10000,
     salik: null,
     parking: null,
     fines: null,
@@ -183,9 +184,9 @@ test("J — manual cash override preserved on sync payload", () => {
     customerName: null,
     customerPhone: null,
     days: 3,
-    dailyRate: 200,
-    rentalTotal: 690,
-    cash: 990,
+    dailyRate: 20000,
+    rentalTotal: 69000,
+    cash: 99000,
     visa: 0,
     kmOut: null,
     deliveryDate: null,
@@ -194,28 +195,29 @@ test("J — manual cash override preserved on sync payload", () => {
     returnDate: null,
     returnTime: null,
     km: null,
-    fuel: 250,
+    fuel: 25000,
     salik: null,
-    blackPoints: 100,
+    parking: null,
+    blackPoints: 10000,
     fines: null,
-    total: 350,
+    total: 35000,
   };
   const update = buildSyncArchiveRowUpdate(existing, auto, payments);
-  assert.equal(update.cash, 500);
+  assert.equal(update.cash, 50000);
   assert.equal(update.visa, 0);
 });
 
 test("PATCH paymentLedgerAfterPatch uses current total", () => {
   const payments = [basePayment, recon("CARD")];
   const existing = {
-    rentalTotal: 690,
-    total: 300,
-    fuel: 200,
-    blackPoints: 100,
+    rentalTotal: 69000,
+    total: 30000,
+    fuel: 20000,
+    blackPoints: 10000,
     salik: null,
     parking: null,
     fines: null,
   } as Parameters<typeof paymentLedgerAfterPatch>[0];
-  const ledger = paymentLedgerAfterPatch(existing, { salik: 50, total: 350 }, payments);
-  assert.deepEqual(ledger, { cash: 690, visa: 350 });
+  const ledger = paymentLedgerAfterPatch(existing, { salik: 5000, total: 35000 }, payments);
+  assert.deepEqual(ledger, { cash: 69000, visa: 35000 });
 });

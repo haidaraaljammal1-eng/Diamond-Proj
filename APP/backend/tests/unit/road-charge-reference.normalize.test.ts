@@ -14,5 +14,6 @@ describe("road charge reference normalization", () => {
     assert.equal(roadLiabilityTypeToChargeCategory("RTA_VIOLATION"), "TRAFFIC_VIOLATION");
     assert.equal(roadLiabilityTypeToChargeCategory("SALIK_TOLL"), "SALIK");
     assert.equal(roadLiabilityTypeToChargeCategory("SALIK_VIOLATION"), "SALIK");
+    assert.equal(roadLiabilityTypeToChargeCategory("SALIK_PARKING"), "SALIK");
   });
 });

@@ -62,7 +62,7 @@ if (!RUN) {
           type: "RTA_VIOLATION",
           vehicleId,
           occurredAt: new Date("2026-09-02T12:00:00.000Z"),
-          amount: 100,
+          amount: 10000,
           currency: "AED",
           authoritativeSourceKey: "RTA",
           authoritativeExternalReference: `RTA-SEC-${run}-${seq}`,

@@ -121,7 +121,7 @@ if (!INTEGRATION_ENABLED) {
       });
       const matches = lines.filter((line) => line.roadLiabilityId === liabilityId);
       assert.equal(matches.length, 1);
-      assert.equal(matches[0]?.amount, 200);
+      assert.equal(matches[0]?.amount, 20000);
     });
 
     test("REVIEW register attaches reconciliation line once", async () => {
@@ -341,7 +341,7 @@ if (!INTEGRATION_ENABLED) {
         headers: auth(),
       });
       assert.equal(recBefore.statusCode, 200, recBefore.body);
-      assert.equal(recBefore.json().data.totals.finalAmount, 200);
+      assert.equal(recBefore.json().data.totals.finalAmount, 20000);
 
       const openBefore = await app.inject({
         method: "GET",
@@ -375,11 +375,11 @@ if (!INTEGRATION_ENABLED) {
       const payment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId, purpose: "RECONCILIATION", status: "CONFIRMED" },
       });
-      assert.equal(payment.amount, 200);
+      assert.equal(payment.amount, 20000);
       const ledgers = await prisma.financialLedgerEntry.findMany({
         where: { contractPaymentId: payment.id },
       });
-      assert.equal(ledgers.reduce((sum, row) => sum + row.amount, 0), 200);
+      assert.equal(ledgers.reduce((sum, row) => sum + row.amount, 0), 20000);
     });
 
     test("awaiting electronic renewal appears in Finance RENEWAL until trusted payment settles", async () => {
@@ -416,7 +416,7 @@ if (!INTEGRATION_ENABLED) {
         (r) => r.sourceId === renewal.id,
       );
       assert.ok(row);
-      assert.equal(row.outstandingAmount, 275);
+      assert.equal(row.outstandingAmount, 27500);
 
       const { createContractPaymentService } = await import(
         "src/modules/contracts/payment/contract-payment.service"

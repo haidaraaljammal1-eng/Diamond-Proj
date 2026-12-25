@@ -13,6 +13,11 @@ import type {
   WebhookVerifyResult,
 } from "src/modules/contracts/payment/payment-provider.types";
 import { PAYMENT_METHOD_AUTHORIZATION_VERSION_V2 } from "src/modules/contracts/payment/payment-consent.catalog";
+import { paymentStoredAmountToStripeMinorUnits } from "src/modules/money/fils";
+
+function checkoutAmountMinor(purpose: string, amount: number): number {
+  return paymentStoredAmountToStripeMinorUnits(purpose, amount);
+}
 
 export const TEST_STRIPE_WEBHOOK_SIGNATURE = "whsec_test_signature";
 
@@ -145,7 +150,7 @@ export function createFakePaymentProvider(run: string) {
       return {
         status: statuses.get(ref) ?? "UNKNOWN",
         providerStatus: statuses.get(ref),
-        amountMinor: input ? input.amount * 100 : undefined,
+        amountMinor: input ? checkoutAmountMinor(input.purpose, input.amount) : undefined,
         currency: input?.currency,
       };
     },
@@ -155,7 +160,7 @@ export function createFakePaymentProvider(run: string) {
         const input = sessions.get(ref);
         return {
           status: "CONFIRMED" as const,
-          amountMinor: input ? input.amount * 100 : undefined,
+          amountMinor: input ? checkoutAmountMinor(input.purpose, input.amount) : undefined,
           currency: input?.currency,
         };
       }
@@ -182,7 +187,7 @@ export function createFakePaymentProvider(run: string) {
           providerStatus: "processing",
           status: "PROCESSING" as const,
           requiresAction: false,
-          amountMinor: input.amount * 100,
+          amountMinor: checkoutAmountMinor(input.purpose, input.amount),
           currency: input.currency,
         };
       }
@@ -196,7 +201,7 @@ export function createFakePaymentProvider(run: string) {
           providerStatus: "requires_action",
           status: "PROCESSING" as const,
           requiresAction: true,
-          amountMinor: input.amount * 100,
+          amountMinor: checkoutAmountMinor(input.purpose, input.amount),
           currency: input.currency,
         };
       }
@@ -211,7 +216,7 @@ export function createFakePaymentProvider(run: string) {
           status: "FAILED" as const,
           requiresAction: false,
           failureCode: offSessionBehavior.failureCode ?? "card_declined",
-          amountMinor: input.amount * 100,
+          amountMinor: checkoutAmountMinor(input.purpose, input.amount),
           currency: input.currency,
         };
       }
@@ -224,7 +229,7 @@ export function createFakePaymentProvider(run: string) {
         providerStatus: "succeeded",
         status: "CONFIRMED" as const,
         requiresAction: false,
-        amountMinor: input.amount * 100,
+        amountMinor: checkoutAmountMinor(input.purpose, input.amount),
         currency: input.currency,
       };
     },
@@ -318,7 +323,7 @@ export function createFakePaymentProvider(run: string) {
         paymentId: input.paymentId,
         providerReference,
         status: input.status ?? "CONFIRMED",
-        amountMinor: input.amountMinor ?? (session ? session.amount * 100 : undefined),
+        amountMinor: input.amountMinor ?? (session ? checkoutAmountMinor(session.purpose, session.amount) : undefined),
         currency: input.currency ?? session?.currency,
       };
     },
