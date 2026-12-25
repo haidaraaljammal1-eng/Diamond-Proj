@@ -16,7 +16,31 @@ async function waitForBrowserAccessToken(page: Page): Promise<void> {
   );
 }
 
+async function mockEventStreams(page: Page) {
+  await page.route("**/tars/stream", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+      },
+      body: ": ping\n\n",
+    }),
+  );
+  await page.route("**/sessions/stream", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+      },
+      body: ": ping\n\n",
+    }),
+  );
+}
+
 async function login(page: Page, landingPath: string) {
+  await mockEventStreams(page);
   const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
     user?: { email?: string };
   };
@@ -37,6 +61,7 @@ async function login(page: Page, landingPath: string) {
 test.describe("Tars session UI (seeded portal state)", () => {
   test("banner and OTP card render", async ({ page }) => {
     await login(page, "/en/integrations/tars");
+    await page.getByTestId("workspace-tab-tars").click();
     await expect(page.getByText("Enter portal login OTP")).toHaveCount(1, { timeout: 60_000 });
     await expect(page.getByText("Enter portal login OTP").first()).toBeVisible();
   });

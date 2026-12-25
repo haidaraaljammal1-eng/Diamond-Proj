@@ -1,7 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  isEventStreamPath,
   pickUpstreamRequestHeaders,
   proxyE2eStaffApiRequest,
+  proxyE2eStaffApiStream,
+  wantsEventStream,
 } from "@/infrastructure/api/e2e-backend-api-proxy";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +14,21 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 
 async function handle(request: NextRequest, context: RouteContext) {
   const { path } = await context.params;
+  const headers = pickUpstreamRequestHeaders(request.headers);
+  if (
+    wantsEventStream(request.headers) ||
+    wantsEventStream(headers) ||
+    isEventStreamPath(path)
+  ) {
+    return proxyE2eStaffApiStream({
+      method: request.method,
+      pathSegments: path,
+      search: request.nextUrl.search,
+      headers,
+      signal: request.signal,
+    });
+  }
+
   const body =
     request.method !== "GET" && request.method !== "HEAD"
       ? await request.arrayBuffer()
@@ -20,8 +38,9 @@ async function handle(request: NextRequest, context: RouteContext) {
     method: request.method,
     pathSegments: path,
     search: request.nextUrl.search,
-    headers: pickUpstreamRequestHeaders(request.headers),
+    headers,
     body,
+    signal: request.signal,
   });
 
   return new NextResponse(result.body, {

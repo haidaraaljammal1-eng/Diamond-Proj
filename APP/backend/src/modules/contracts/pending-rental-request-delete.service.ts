@@ -1,5 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
-import { buildCancelRentalJobPayload } from "src/modules/integrations/tars/tars-cancel-rental.payload";
+import {
+  TARS_CANCEL_REQUIRES_MANUAL,
+  buildCancelRentalJobPayload,
+} from "src/modules/integrations/tars/tars-cancel-rental.payload";
 import { withTransaction, type Tx } from "src/lib/db/transaction";
 import { acquireAdvisoryLock } from "src/lib/db/advisory-lock";
 import {
@@ -135,7 +138,7 @@ async function cancelPendingCreatePortalJobs(tx: Tx, contractId: string): Promis
   });
 }
 
-async function enqueueTarsCancelIfNeeded(
+async function recordUnauthorizedTarsCancelIntent(
   tx: Tx,
   contract: { id: string; contractNumber: string; companyId: number },
 ): Promise<void> {
@@ -158,21 +161,6 @@ async function enqueueTarsCancelIfNeeded(
   });
   if (!externalRentalDid && !succeededCreate) return;
 
-  const integration = await tx.tarsContractIntegration.upsert({
-    where: { contractId: contract.id },
-    update: {},
-    create: { contractId: contract.id },
-  });
-  const inFlightCancel = await tx.tarsOperation.findFirst({
-    where: {
-      contractId: contract.id,
-      operationType: "CANCEL_RENTAL",
-      status: { in: ["SUBMITTING", "PENDING_PROVIDER", "PROCESSING", "PENDING"] },
-    },
-    select: { id: true },
-  });
-  if (inFlightCancel) return;
-
   const payload = buildCancelRentalJobPayload({
     companyId: contract.companyId,
     contractId: contract.id,
@@ -182,35 +170,21 @@ async function enqueueTarsCancelIfNeeded(
   });
 
   try {
-    const job = await tx.tarsPortalJob.create({
+    // Persist a non-executable audit row. QUEUED CANCEL_RENTAL would become a
+    // live portal mutation if mutation gates later open.
+    await tx.tarsPortalJob.create({
       data: {
         companyId: contract.companyId,
         portal: "TARS",
         kind: "CANCEL_RENTAL",
+        status: "FAILED",
+        errorCode: TARS_CANCEL_REQUIRES_MANUAL,
         dedupeKey: `CANCEL_RENTAL:${contract.id}:${contract.contractNumber}`,
         contractId: null,
         contractNumber: contract.contractNumber,
         externalRentalDid,
         payload,
       },
-    });
-    const priorCancel = await tx.tarsOperation.count({
-      where: { contractId: contract.id, operationType: "CANCEL_RENTAL" },
-    });
-    const operation = await tx.tarsOperation.create({
-      data: {
-        integrationId: integration.id,
-        contractId: contract.id,
-        operationType: "CANCEL_RENTAL",
-        status: "PENDING_PROVIDER",
-        providerRequestId: job.id,
-        attemptNumber: priorCancel + 1,
-        startedAt: new Date(),
-      },
-    });
-    await tx.tarsPortalJob.update({
-      where: { id: job.id },
-      data: { operationId: operation.id },
     });
   } catch (error) {
     if (!isPortalJobDedupeConflict(error)) throw error;
@@ -226,7 +200,7 @@ async function deletePendingRentalRequestInTx(
   await acquireAdvisoryLock(tx, CONTRACT_LIFECYCLE_LOCK_NS, contractId);
 
   const contract = await assertDeletablePrePaymentContract(tx, contractId, expectedVehicleId);
-  await enqueueTarsCancelIfNeeded(tx, {
+  await recordUnauthorizedTarsCancelIntent(tx, {
     id: contract.id,
     contractNumber: contract.contractNumber,
     companyId: contract.companyId,

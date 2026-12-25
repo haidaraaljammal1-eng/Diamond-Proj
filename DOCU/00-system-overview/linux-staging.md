@@ -27,7 +27,7 @@ In `deploy/.env`:
 
 - `STAGING_PUBLIC_ORIGIN=https://${CODESPACE_NAME}-3100.app.github.dev`
 - `NEXT_PUBLIC_API_URL=http://backend:3000` (Docker network; server-side NextAuth and the `/backend-api` route handler)
-- `NEXT_PUBLIC_API_PROXY=true` (browser calls `${origin}/backend-api/...` only)
+- `NEXT_PUBLIC_API_PROXY=true` (browser calls `${origin}/backend-api/...` only). The `/backend-api` handler streams `Accept: text/event-stream` responses (TARS/WhatsApp/GPS SSE) and does not buffer them until the socket ends.
 
 Set `COOKIE_SECURE=true` in `deploy/staging.env` and align `CORS_ORIGINS` / `FRONTEND_URL` with `STAGING_PUBLIC_ORIGIN`. Rebuild the frontend image after changing `NEXT_PUBLIC_*` build args.
 

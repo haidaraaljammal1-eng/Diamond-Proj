@@ -146,7 +146,7 @@ if (!RUN) {
       await prisma.vehicle.delete({ where: { id: vehicle.id } });
     });
 
-    test("SIGNED delete with succeeded CREATE enqueues CANCEL_RENTAL portal job", async () => {
+    test("SIGNED delete with succeeded CREATE records a non-executable CANCEL_RENTAL audit job", async () => {
       const companyId = await testCompanyId(prisma);
       const vehicle = await prisma.vehicle.create({
         data: {
@@ -199,19 +199,33 @@ if (!RUN) {
       });
       assert.ok(cancelJob);
       assert.equal(cancelJob?.contractId, null);
+      assert.equal(cancelJob?.status, "FAILED");
+      assert.equal(cancelJob?.errorCode, "TARS_CANCEL_REQUIRES_MANUAL");
       assert.equal(
         (cancelJob?.payload as { sourceContractId?: string }).sourceContractId,
         contract.id,
       );
-      const cancelOp = await prisma.tarsOperation.findFirst({
-        where: { contractId: contract.id, operationType: "CANCEL_RENTAL" },
-      });
-      assert.ok(cancelOp);
-      assert.equal(cancelOp?.providerRequestId, cancelJob?.id);
-      assert.equal(cancelOp?.status, "PENDING_PROVIDER");
+      assert.equal(
+        (cancelJob?.payload as { staffAuthorizedCancel?: boolean }).staffAuthorizedCancel,
+        false,
+      );
+      assert.equal(
+        (cancelJob?.payload as { localDeleteDoesNotAuthorizeCancel?: boolean })
+          .localDeleteDoesNotAuthorizeCancel,
+        true,
+      );
+      assert.equal(
+        await prisma.tarsPortalJob.count({
+          where: {
+            kind: "CANCEL_RENTAL",
+            contractNumber: contract.contractNumber,
+            status: "QUEUED",
+          },
+        }),
+        0,
+      );
 
       await prisma.tarsPortalJob.deleteMany({ where: { id: cancelJob!.id } });
-      await prisma.tarsOperation.deleteMany({ where: { id: cancelOp!.id } });
       await prisma.customer.delete({ where: { id: customer.id } });
       await prisma.vehicle.delete({ where: { id: vehicle.id } });
     });
@@ -297,11 +311,20 @@ if (!RUN) {
       await pendingDelete.deletePendingRentalRequest(waiting.contract.id, {
         expectedVehicleId: waiting.vehicle.id,
       });
+      const waitingCancel = await prisma.tarsPortalJob.findFirst({
+        where: { kind: "CANCEL_RENTAL", contractNumber: waiting.contract.contractNumber },
+      });
+      assert.equal(waitingCancel?.status, "FAILED");
+      assert.equal(waitingCancel?.errorCode, "TARS_CANCEL_REQUIRES_MANUAL");
       assert.equal(
         await prisma.tarsPortalJob.count({
-          where: { kind: "CANCEL_RENTAL", contractNumber: waiting.contract.contractNumber },
+          where: {
+            kind: "CANCEL_RENTAL",
+            contractNumber: waiting.contract.contractNumber,
+            status: "QUEUED",
+          },
         }),
-        1,
+        0,
       );
 
       const dry = await signedContract("D");

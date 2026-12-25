@@ -35,7 +35,22 @@ async function waitForBrowserAccessToken(page: Page): Promise<void> {
   );
 }
 
+async function mockEventStreams(page: Page) {
+  const fulfillSse = (route: import("@playwright/test").Route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+      },
+      body: ": ping\n\n",
+    });
+  await page.route("**/tars/stream", fulfillSse);
+  await page.route("**/sessions/stream", fulfillSse);
+}
+
 async function login(page: Page, locale: "ar" | "en") {
+  await mockEventStreams(page);
   const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
     user?: { email?: string };
   };
@@ -150,12 +165,11 @@ test.describe("TARS integration status — live unconfigured backend", () => {
     for (const label of [
       "إنشاء إيجار",
       "تحديث الإيجار",
-      "إرجاع الإيجار",
-      "تسوية الإيجار",
+      "إغلاق على تارس",
     ])
       await expect(tars.getByText(label, { exact: true })).toBeVisible();
 
-    await expect(tars.getByText("لم يبدأ", { exact: true })).toHaveCount(4);
+    await expect(tars.getByText("لم يبدأ", { exact: true })).toHaveCount(3);
     await expect(page.getByTestId("contract-timeline")).toBeVisible();
 
     await tars.screenshot({ path: `${SHOTS}/ar-not-connected.png` });
@@ -172,11 +186,10 @@ test.describe("TARS integration status — live unconfigured backend", () => {
     for (const label of [
       "Create Rental",
       "Update Rental",
-      "Return Rental",
-      "Settle Rental",
+      "Close on TARS",
     ])
       await expect(tars.getByText(label, { exact: true })).toBeVisible();
-    await expect(tars.getByText("Not Started", { exact: true })).toHaveCount(4);
+    await expect(tars.getByText("Not Started", { exact: true })).toHaveCount(3);
 
     await tars.screenshot({ path: `${SHOTS}/en-not-connected.png` });
     await page.screenshot({ path: `${SHOTS}/en-drawer.png` });
@@ -365,8 +378,8 @@ test.describe("TARS integration status — mocked projection states", () => {
         ...OFFICIAL("NOT_STARTED"),
         createRental: "SUCCEEDED",
         updateRental: "PROCESSING",
-        returnRental: "PENDING",
-        settleRental: "FAILED",
+        returnRental: "FAILED",
+        settleRental: "NOT_STARTED",
       },
     });
     await openFirstContract(page, "en");
@@ -379,8 +392,9 @@ test.describe("TARS integration status — mocked projection states", () => {
     await expect(tars.getByText("Last Sync")).toBeVisible();
     await expect(tars.getByText("Synced", { exact: true })).toHaveCount(1);
     await expect(tars.getByText("Syncing", { exact: true })).toBeVisible();
-    await expect(tars.getByText("Pending", { exact: true })).toBeVisible();
     await expect(tars.getByText("Sync Failed", { exact: true })).toBeVisible();
+    await expect(tars.getByText("Close on TARS", { exact: true })).toBeVisible();
+    await expect(tars.getByText("Settle", { exact: true })).toHaveCount(0);
 
     await tars.screenshot({ path: `${SHOTS}/en-connected-mixed.png` });
   });
@@ -393,20 +407,23 @@ test.describe("TARS integration status — mocked projection states", () => {
       configured: true,
       externalContractId: "TARS-2026-000411",
       lastSuccessfulSyncAt: null,
-      operations: { ...OFFICIAL("NOT_STARTED"), createRental: "FAILED" },
+      operations: { ...OFFICIAL("NOT_STARTED"), createRental: "PROCESSING" },
       operationDetails: {
         createRental: {
-          status: "FAILED",
-          attempt: 2,
-          waitingFor: null,
-          lastErrorCode: "PORTAL_VALIDATION",
-          evidenceKey: "job-evidence-fixture",
+          status: "WAITING_INPUT",
+          attempt: 1,
+          waitingFor: "employeeTarsName",
+          lastErrorCode: null,
+          evidenceKey: null,
+          portalJobId: "job-retry-fixture",
+          missing: ["employeeTarsName"],
         },
       },
     });
     await openFirstContract(page, "en");
 
     const tars = page.getByTestId("contract-tars");
+    await tars.scrollIntoViewIfNeeded();
     await expectLoaded(tars.getByRole("button", { name: /Retry/i })).toBeVisible();
     await tars.screenshot({ path: `${SHOTS}/en-retry-create-rental.png` });
   });
@@ -427,7 +444,7 @@ test.describe("TARS integration status — mocked projection states", () => {
 
     const tars = page.getByTestId("contract-tars");
     await expectLoaded(tars.getByText("متصل", { exact: true })).toBeVisible();
-    await expect(tars.getByText("تمت المزامنة", { exact: true })).toHaveCount(4);
+    await expect(tars.getByText("تمت المزامنة", { exact: true })).toHaveCount(3);
     // ELITE TARS is a separate integration; RTL must still say which one.
     await expect(tars.locator('[data-company-code="ELITE"]')).toBeVisible();
     await expect(tars.getByText("TARS-2026-000411")).toBeVisible();

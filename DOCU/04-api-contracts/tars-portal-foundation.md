@@ -30,7 +30,7 @@ QUEUED → RUNNING → SUCCEEDED | FAILED | WAITING_INPUT | WAITING_OTP
 | `UPDATE_RENTAL` | TARS | Signed/active updates |
 | `RETURN_RENTAL` | TARS | Car-In custody |
 | `SETTLE_RENTAL` | TARS | Close/settle |
-| `CANCEL_RENTAL` | TARS | Pending request delete after CREATE succeeded |
+| `CANCEL_RENTAL` | TARS | Audit-only after local pending-request delete; not an executable live cancel |
 | `PULL_FINES` | TARS | Ticket rows → road liabilities |
 | `PULL_SALIK` | SALIK | Excel export → road liabilities |
 
@@ -62,7 +62,7 @@ Dry-run: account `dryRun` or `TARS_PORTAL_DRY_RUN_DEFAULT` stops before final su
 ## Staff / public hook points
 
 - Lifecycle poller enqueues CREATE/UPDATE/RETURN/SETTLE from contract state (electronic + cash).
-- `DELETE` pending rental after CREATE success → `CANCEL_RENTAL` (no contract FK).
+- `DELETE` pending rental after CREATE success records a non-executable `CANCEL_RENTAL` audit job (no contract FK). Local delete does not authorize official TARS cancellation.
 - Staff `POST …/operations/:type/retry` with idempotency.
 - Only staff portal login uses an encrypted, single-consumption challenge. [RC5 mapping](../00-system-overview/uae-worker-rc5-mapping.md) covers the single-submit flow.
 - Fines/Salik: scheduled `PULL_*` jobs; ingest via road-liability pipeline (TARS vs RTA `sourceKey` dedupe).

@@ -1,5 +1,5 @@
 /**
- * Resets haidara_test, starts isolated backend/frontend on free ports, runs TARS Playwright visuals.
+ * Resets haidara_test, starts isolated backend + production frontend on free ports, runs TARS Playwright visuals.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chromium } from "playwright";
@@ -109,10 +109,14 @@ async function probeTarsSessions(apiBase: string, token: string): Promise<void> 
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`TARS sessions probe failed: ${res.status} ${text}`);
-  const payload = JSON.parse(text) as ApiEnvelope<Array<{ sessionStatus: string }>>;
-  const waiting = payload.data.filter((row) => row.sessionStatus === "WAITING_OTP");
+  const payload = JSON.parse(text) as ApiEnvelope<
+    Array<{ sessionStatus: string; challengeId?: string | null }>
+  >;
+  const waiting = payload.data.filter(
+    (row) => row.sessionStatus === "WAITING_OTP" && Boolean(row.challengeId),
+  );
   if (waiting.length === 0) {
-    throw new Error(`TARS sessions probe missing WAITING_OTP: ${text}`);
+    throw new Error(`TARS sessions probe missing WAITING_OTP challenge: ${text}`);
   }
 }
 
@@ -150,6 +154,19 @@ async function seedContract(apiBase: string, adminPassword: string): Promise<voi
     }),
   });
   if (!offerRes.ok) throw new Error(`Create offer failed: ${offerRes.status}`);
+}
+
+function seedTarsRestrictedStaff(testUrl: string): void {
+  const seed = spawnSync("npx", ["tsx", "scripts/seed-tars-visual-restricted-staff.ts"], {
+    cwd: backendRoot,
+    env: { ...process.env, DATABASE_URL: testUrl },
+    encoding: "utf8",
+    shell: true,
+  });
+  if (seed.status !== 0) {
+    process.stderr.write(seed.stderr ?? seed.stdout ?? "");
+    throw new Error("seed-tars-visual-restricted-staff failed");
+  }
 }
 
 function seedTarsPortalWaitingOtp(testUrl: string): void {
@@ -217,12 +234,19 @@ async function main(): Promise<void> {
     CORS_ORIGINS: `http://127.0.0.1:${webPort},http://localhost:${webPort}`,
   };
 
+  const logDir = path.resolve(backendRoot, "../../_review");
+  fs.mkdirSync(logDir, { recursive: true });
+  const backendLog = fs.createWriteStream(path.join(logDir, "phase14-visual-backend.log"));
+  const frontendLog = fs.createWriteStream(path.join(logDir, "phase14-visual-frontend.log"));
+
   const backend = spawn("npm", ["run", "dev:server-only"], {
     cwd: backendRoot,
     env: backendEnv,
     stdio: "pipe",
     shell: true,
   });
+  backend.stdout?.pipe(backendLog);
+  backend.stderr?.pipe(backendLog);
 
   const isolatedNextDir = path.join(frontendRoot, ".next-tars-visual-e2e");
   fs.rmSync(isolatedNextDir, { recursive: true, force: true });
@@ -247,23 +271,41 @@ async function main(): Promise<void> {
   delete frontendEnv.NEXT_PUBLIC_DEV_ADMIN_EMAIL;
   delete frontendEnv.NEXT_PUBLIC_DEV_ADMIN_PASSWORD;
 
-  const frontend = spawn(
-    "npx",
-    ["next", "dev", "-H", "127.0.0.1", "-p", String(webPort), "--webpack"],
-    {
-      cwd: frontendRoot,
-      env: frontendEnv,
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: true,
-    },
-  );
+  let frontend: ChildProcess | null = null;
   let exitCode = 1;
   try {
+    const frontendBuild = spawnSync("npx", ["next", "build"], {
+      cwd: frontendRoot,
+      env: { ...frontendEnv, NODE_ENV: "production" },
+      encoding: "utf8",
+      shell: true,
+    });
+    frontendLog.write(frontendBuild.stdout ?? "");
+    frontendLog.write(frontendBuild.stderr ?? "");
+    if (frontendBuild.status !== 0) {
+      throw new Error(
+        `TARS visual e2e frontend build failed: ${frontendBuild.stderr || frontendBuild.stdout || frontendBuild.status}`,
+      );
+    }
+
+    frontend = spawn(
+      "npx",
+      ["next", "start", "-H", "127.0.0.1", "-p", String(webPort)],
+      {
+        cwd: frontendRoot,
+        env: { ...frontendEnv, NODE_ENV: "production" },
+        stdio: ["ignore", "pipe", "pipe"],
+        shell: true,
+      },
+    );
+    frontend.stdout?.pipe(frontendLog);
+    frontend.stderr?.pipe(frontendLog);
     const apiBase = `http://127.0.0.1:${apiPort}`;
     await waitHttp(`${apiBase}/health`);
     await waitHttp(`http://127.0.0.1:${webPort}/ar/login`);
     await waitHttp(`http://127.0.0.1:${webPort}/api/auth/csrf`);
     await seedContract(apiBase, adminPassword);
+    seedTarsRestrictedStaff(testUrl);
     seedTarsPortalWaitingOtp(testUrl);
     await probeTarsSessions(apiBase, await adminAccessToken(apiBase, adminPassword));
     const { statePath: storageStatePath, accessToken } = await credentialsStorageState(
@@ -271,16 +313,21 @@ async function main(): Promise<void> {
       adminPassword,
     );
 
+    const grep = process.env.PLAYWRIGHT_GREP?.trim();
+    const shotDir = path.resolve(backendRoot, "../../_review/phase14-shots");
+    fs.mkdirSync(shotDir, { recursive: true });
     const pwEnv = {
+      ...process.env,
       PLAYWRIGHT_BASE_URL: `http://127.0.0.1:${webPort}`,
       PLAYWRIGHT_API_URL: apiBase,
       PLAYWRIGHT_STORAGE_STATE: storageStatePath,
       PLAYWRIGHT_BEARER_TOKEN: accessToken,
       PLAYWRIGHT_LOGIN_EMAIL: "admin@diamond.test",
       PLAYWRIGHT_LOGIN_PASSWORD: adminPassword,
+      PLAYWRIGHT_RESTRICTED_EMAIL: "tars-restricted@diamond.test",
+      PLAYWRIGHT_RESTRICTED_PASSWORD: adminPassword,
+      PHASE14_SHOT_DIR: shotDir,
     };
-
-    const grep = process.env.PLAYWRIGHT_GREP?.trim();
     const pwArgs = [
       "playwright",
       "test",
@@ -288,6 +335,7 @@ async function main(): Promise<void> {
       ...(grep ? ["-g", `"${grep.replaceAll('"', "")}"`] : []),
       "e2e/tars-status.visual.spec.ts",
       "e2e/tars-session.visual.spec.ts",
+      "e2e/tars-phase14.visual.spec.ts",
     ];
     const pw = spawnSync("npx", pwArgs, {
       cwd: frontendRoot,

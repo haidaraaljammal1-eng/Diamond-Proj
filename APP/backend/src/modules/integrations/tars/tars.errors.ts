@@ -98,7 +98,7 @@ export const tarsError = {
   cancelEnqueueOnly: () =>
     err(
       ErrorCode.CONFLICT,
-      "TARS cancellation is only enqueued for eligible pre-payment rental deletes",
+      "Local Diamond actions do not authorize TARS cancellation; complete cancel on the official portal",
       "TARS_CANCEL_ENQUEUE_ONLY",
     ),
 };

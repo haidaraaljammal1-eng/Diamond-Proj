@@ -2,7 +2,6 @@ import type { Prisma, PrismaClient, TarsPortalJobKind } from "@prisma/client";
 import { TARS_ERROR_REASONS } from "src/modules/integrations/tars/tars.errors";
 import { CREATE_RENTAL_STAGE } from "src/modules/integrations/tars/tars-create-rental.payload";
 import { buildReturnRentalJobPayload } from "src/modules/integrations/tars/tars-return-rental.payload";
-import { buildCancelRentalJobPayload } from "src/modules/integrations/tars/tars-cancel-rental.payload";
 import { createPortalJobQueue } from "src/modules/integrations/tars-portal/portal-job.queue";
 import type {
   TarsAsyncStatusResult,
@@ -168,18 +167,8 @@ export class PortalTarsProvider implements TarsProvider {
     );
   }
 
-  async cancelRental(input: TarsCancelRentalInput): Promise<TarsProviderResult> {
-    return this.enqueueOfficial(
-      "CANCEL_RENTAL",
-      input,
-      buildCancelRentalJobPayload({
-        companyId: input.company.companyId,
-        contractId: input.contract.contractId,
-        contractNumber: input.contract.contractNumber,
-        externalRentalDid: input.externalRentalDid,
-        reason: input.reason,
-      }),
-    );
+  async cancelRental(_input: TarsCancelRentalInput): Promise<TarsProviderResult> {
+    return { success: false, errorCode: "TARS_CANCEL_REQUIRES_MANUAL" };
   }
 
   async settleRental(_input: TarsSettleRentalInput): Promise<TarsProviderResult> {

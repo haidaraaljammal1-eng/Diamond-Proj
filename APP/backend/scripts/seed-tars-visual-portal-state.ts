@@ -30,6 +30,9 @@ async function main(): Promise<void> {
   const { createPortalAccountService } = await import(
     "src/modules/integrations/tars-portal/portal-account.service"
   );
+  const { encryptTarsPortalPayload } = await import(
+    "src/modules/integrations/tars-portal/tars-portal-crypto"
+  );
 
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: databaseUrl }),
@@ -49,10 +52,13 @@ async function main(): Promise<void> {
     });
 
     const jobId = randomUUID();
+    const challengeId = randomUUID();
+    const workerId = "tars-visual-e2e-seed";
     const otpExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
     await prisma.tarsPortalJob.deleteMany({
       where: { companyId, portal: PORTAL, kind: "LOGIN" },
     });
+    const now = new Date();
     await prisma.tarsPortalJob.create({
       data: {
         id: jobId,
@@ -60,6 +66,10 @@ async function main(): Promise<void> {
         portal: PORTAL,
         kind: "LOGIN",
         status: "WAITING_OTP",
+        attempt: 0,
+        lockedBy: workerId,
+        lockedAt: now,
+        heartbeatAt: now,
         dedupeKey: `tars-visual-e2e-login:${Date.now()}`,
         payload: { visualE2e: true },
       },
@@ -69,10 +79,23 @@ async function main(): Promise<void> {
       data: {
         sessionStatus: "WAITING_OTP",
         loginOtpExpiresAt: otpExpiresAt,
+        leaseOwner: workerId,
+        leaseExpiresAt: otpExpiresAt,
+        loginOtpEncrypted: encryptTarsPortalPayload(
+          JSON.stringify({
+            companyId,
+            portal: PORTAL,
+            attempt: 0,
+            jobId,
+            workerId,
+            challengeId,
+            state: "pending",
+          }),
+        ),
         lastFailureCode: null,
         egressConfig: {
           lastSuccessAt: new Date().toISOString(),
-          lastWorkerId: "tars-visual-e2e-seed",
+          lastWorkerId: workerId,
           lastErrorCode: null,
         },
       },

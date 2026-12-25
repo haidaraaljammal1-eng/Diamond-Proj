@@ -4,7 +4,17 @@ export type E2eProxyRequest = {
   search: string;
   headers: Headers;
   body?: ArrayBuffer;
+  signal?: AbortSignal;
 };
+
+export function wantsEventStream(headers: Headers): boolean {
+  return (headers.get("accept") ?? "").toLowerCase().includes("text/event-stream");
+}
+
+export function isEventStreamPath(pathSegments: string[]): boolean {
+  const last = pathSegments[pathSegments.length - 1]?.toLowerCase();
+  return last === "stream" || last === "realtime";
+}
 
 export type E2eProxyResponse = {
   status: number;
@@ -88,10 +98,12 @@ export async function proxyE2eStaffApiRequest(
   const path = request.pathSegments.join("/");
   const target = `${origin}/${path}${request.search}`;
 
+  const timeout = AbortSignal.timeout(45_000);
   const init: RequestInit = {
     method: request.method,
     headers: request.headers,
     redirect: "manual",
+    signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
   };
   if (request.method !== "GET" && request.method !== "HEAD" && request.body) {
     init.body = request.body;
@@ -112,4 +124,47 @@ export async function proxyE2eStaffApiRequest(
     headers: responseHeaders,
     body,
   };
+}
+
+/** Stream SSE (and other event streams) instead of buffering until the socket ends. */
+export async function proxyE2eStaffApiStream(
+  request: E2eProxyRequest,
+  fetchImpl: typeof fetch = fetch,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Response> {
+  const origin = resolveStaffApiProxyUpstream(env);
+  if (!origin || !isSafeBackendPath(request.pathSegments)) {
+    const disabled = e2eProxyDisabledResponse();
+    return new Response(disabled.body, {
+      status: disabled.status,
+      statusText: disabled.statusText,
+      headers: disabled.headers,
+    });
+  }
+
+  const path = request.pathSegments.join("/");
+  const target = `${origin}/${path}${request.search}`;
+  const upstream = await fetchImpl(target, {
+    method: request.method,
+    headers: request.headers,
+    redirect: "manual",
+    signal: request.signal,
+  });
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("transfer-encoding");
+  responseHeaders.delete("content-encoding");
+  responseHeaders.delete("content-length");
+  const body = upstream.body;
+  if (body && request.signal) {
+    const cancelUpstream = () => {
+      void body.cancel().catch(() => undefined);
+    };
+    if (request.signal.aborted) cancelUpstream();
+    else request.signal.addEventListener("abort", cancelUpstream, { once: true });
+  }
+  return new Response(body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders,
+  });
 }

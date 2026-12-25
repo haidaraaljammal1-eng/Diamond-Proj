@@ -12,11 +12,30 @@ import {
   armExternalMutation,
   portalMutationOutcomeAfterSubmit,
 } from "src/modules/integrations/tars-portal/portal-external-mutation";
+import {
+  portalConfirmationReady,
+  realMutationPermitted,
+} from "src/modules/integrations/tars/uae-policy";
+import { resolvePortalProfile } from "src/tars-worker/portal-profile";
+import {
+  TARS_CANCEL_NOT_STAFF_AUTHORIZED,
+  isStaffAuthorizedTarsCancel,
+} from "src/modules/integrations/tars/tars-cancel-rental.payload";
 
 export async function runCancelRentalFlow(job: TarsPortalJob, ctx: PortalFlowContext) {
+  if (!isStaffAuthorizedTarsCancel(job.payload)) {
+    return { result: { cancelled: false }, errorCode: TARS_CANCEL_NOT_STAFF_AUTHORIZED };
+  }
   const flow = await resolveTarsFlowContext(job, ctx);
   if (!flow.ok) return { result: {}, errorCode: flow.errorCode };
   const { page, baseUrl, selectors, dryRun } = flow;
+  const profile = resolvePortalProfile(baseUrl);
+  if (profile?.kind === "real") {
+    const deviceId = ctx.boundDeviceId ?? "";
+    if (!realMutationPermitted(job.companyId, deviceId, job.kind, job.payload) || !portalConfirmationReady()) {
+      return { result: { cancelled: false }, errorCode: "REAL_MUTATION_NOT_AUTHORIZED" };
+    }
+  }
   const q = flowQuery(job);
   const rentalDid = String(q.externalRentalDid ?? job.externalRentalDid ?? "");
   const contractNumber = String(q.contractNumber ?? job.contractNumber ?? "");

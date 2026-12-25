@@ -157,7 +157,9 @@ Below it, the five approved procedures render as shared `IntegrationStatusRow` l
 
 Compact read-only indicators also sit in the Car-Out dialog (`TARS Handover`), the Car-In dialog and drawer Car-In record (`TARS Return`) and the Close dialog (`TARS Completion`). They render nothing while loading or on error.
 
-**Portal mode (approved):** when `tars.manage` is granted and the portal provider is active, staff may use **Retry** (per official operation, `Idempotency-Key`) and **Renter OTP** (request/verify for the in-flight CREATE job). **Evidence** opens masked capture for failed/dry-run jobs. There are still no Register/Send/Submit/Test/Sync-Now shortcuts — the worker executes from contract state. SSE (`GET …/tars/stream`) plus 5s polling refresh the drawer. Public rental `tarsOtp` remains informational for portal-assisted OTP; lifecycle actions stay staff-side. While loading, skeletons; read errors show only inside the TARS section.
+**Portal mode (approved):** when `tars.operate` is granted, staff may **Retry** a CREATE_RENTAL job that is `WAITING_INPUT` (`Idempotency-Key`). **Renter OTP** stays on the integrations workspace. **Evidence** opens masked capture for failed/dry-run jobs when `tars.manage` is granted. There are still no Register/Send/Submit/Test/Sync-Now shortcuts — the worker executes from contract state. SSE (`GET …/tars/stream`) plus 5s polling refresh the drawer. Public rental `tarsOtp` remains informational for portal-assisted OTP; lifecycle actions stay staff-side. While loading, skeletons; read errors show only inside the TARS section.
+
+Staff with `tars.operate` close an open external agreement from this section. **Close TARS agreement** opens the shared Dialog; Cancel and **Close on TARS** use compact `md` buttons on one row. Confirm posts `POST /contracts/:id/tars/close`. Staff without operate permission see status only.
 
 ## Fleet Set Rental Price
 

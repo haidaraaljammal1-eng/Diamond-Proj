@@ -7,6 +7,7 @@ Diamond financial closure is independent of the external TARS agreement. **Car-I
 - **External close** = `RETURN_RENTAL` with Car-In odometer, fuel, time, and damage posture.
 - **Staff action:** `POST /contracts/:id/tars/close` with body `{ "confirmed": true }` and header `Idempotency-Key`.
 - Permission: `tars.operate` plus contract company access.
+- Duplicate submits with the same `Idempotency-Key` replay the original close. Concurrent submits with different keys keep a single `RETURN_RENTAL` job.
 - Audit: `contract.tars_close_requested`.
 
 ## SETTLE_RENTAL
@@ -29,7 +30,9 @@ Staff close eligibility treats a verified external DID plus `manualTarsReference
 
 ## CANCEL_RENTAL
 
-Pre-payment rental delete enqueues `CANCEL_RENTAL` with `TarsOperation` tracking (`PENDING_PROVIDER`). Direct `execute(CANCEL_RENTAL)` is rejected (`TARS_CANCEL_ENQUEUE_ONLY`). Live portal cancel remains policy-blocked; synthetic worker flow only.
+Local pre-payment rental delete never authorizes cancellation of an official TARS agreement. When a DID or succeeded CREATE exists, Diamond records a **FAILED** `CANCEL_RENTAL` audit job (`TARS_CANCEL_REQUIRES_MANUAL`, `staffAuthorizedCancel: false`) that the worker cannot claim. Direct `execute(CANCEL_RENTAL)` is rejected (`TARS_CANCEL_ENQUEUE_ONLY`). The worker cancel flow refuses jobs that are not staff-authorized.
+
+Live cancellation remains disabled: `cancelRentalSubmit` is still `PLACEHOLDER_PENDING_SCREENSHOTS`, `reviewedProfiles` is empty, and `portalConfirmationReady()` is false. Staff complete any required official cancel on the TARS portal, then use Diamond manual registration if the agreement must be linked.
 
 ## Phase 15 compatibility
 

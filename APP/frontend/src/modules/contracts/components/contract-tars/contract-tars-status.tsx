@@ -139,6 +139,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
               type="button"
               variant="primary"
               size="sm"
+              data-testid="tars-close-agreement"
               onClick={() => {
                 setCloseFailed(false);
                 setCloseOpen(true);
@@ -248,15 +249,17 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
         description={t("closeTarsConfirmBody")}
         closeLabel={t("cancel")}
       >
+        <div data-testid="tars-close-confirm">
         {closeFailed ? (
           <p role="alert" className={styles.error}>
             {t("closeTarsFailed")}
           </p>
         ) : null}
-        <div className={styles.rowActions}>
+        <div className={styles.dialogActions}>
           <Button
             type="button"
             variant="secondary"
+            size="md"
             disabled={closeBusy}
             onClick={() => setCloseOpen(false)}
           >
@@ -265,6 +268,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           <Button
             type="button"
             variant="primary"
+            size="md"
             loading={closeBusy}
             onClick={() => {
               void (async () => {
@@ -283,6 +287,7 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           >
             {t("closeTarsConfirm")}
           </Button>
+        </div>
         </div>
       </Dialog>
     </section>

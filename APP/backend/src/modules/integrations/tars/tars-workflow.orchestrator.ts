@@ -9,7 +9,10 @@ import { notifyTarsCreateRentalAttention } from "src/modules/integrations/tars-p
 import { createTarsIntegrationService } from "src/modules/integrations/tars/tars.service";
 import { evaluateTarsCloseEligibility } from "src/modules/integrations/tars/tars-close-eligibility";
 import { portalGloballyEnabled } from "src/modules/integrations/tars-portal/portal-active.cache";
-import { TARS_PROJECTION_KEYS } from "src/modules/integrations/tars/tars.constants";
+import {
+  TARS_IDEMPOTENCY_SCOPE,
+  TARS_PROJECTION_KEYS,
+} from "src/modules/integrations/tars/tars.constants";
 import { readPortalSubmissionIntent } from "src/modules/integrations/tars-portal/portal-external-mutation";
 import type {
   TarsExecutionResult,
@@ -82,7 +85,20 @@ export function createTarsWorkflowOrchestrator(fastify: FastifyInstance) {
       returnInFlight,
       returnUncertain,
     });
-    if (!eligibility.eligible) throw tarsError.closeNotEligible(eligibility.reasons);
+    if (!eligibility.eligible) {
+      // Same Idempotency-Key must replay the original close, even after the
+      // first submit made the agreement ineligible (CLOSE_IN_PROGRESS).
+      const replay = await prisma.idempotencyKey.findUnique({
+        where: {
+          scope_key: {
+            scope: `${TARS_IDEMPOTENCY_SCOPE}:${contractId}:RETURN_RENTAL`,
+            key: idempotencyKey,
+          },
+        },
+        select: { id: true },
+      });
+      if (!replay) throw tarsError.closeNotEligible(eligibility.reasons);
+    }
 
     return integration.execute(contractId, "RETURN_RENTAL", {
       idempotencyKey,

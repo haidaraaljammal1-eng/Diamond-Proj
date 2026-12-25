@@ -1473,6 +1473,7 @@
         "NOT_CONFIGURED": "تارس غير مفعّل لهذه الشركة",
         "CAR_IN_REQUIRED": "أكمل استلام السيارة أولاً",
         "CREATE_NOT_SUCCEEDED": "لم ينجح إنشاء الإيجار على تارس",
+        "MANUAL_REFERENCE_WITHOUT_DID": "يوجد مرجع تارس يدوي لكن المعرّف الخارجي غير موجود",
         "EXTERNAL_DID_MISSING": "لا يوجد معرّف إيجار خارجي",
         "ALREADY_CLOSED": "مغلق مسبقاً على تارس",
         "CLOSE_IN_PROGRESS": "عملية إغلاق قيد التنفيذ",

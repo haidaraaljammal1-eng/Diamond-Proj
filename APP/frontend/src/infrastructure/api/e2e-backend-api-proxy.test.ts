@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   isE2eStaffApiProxyEnabled,
+  isEventStreamPath,
   proxyE2eStaffApiRequest,
+  proxyE2eStaffApiStream,
 } from "./e2e-backend-api-proxy.ts";
 
 type FetchCall = { url: string; init: RequestInit };
@@ -257,5 +259,63 @@ describe("e2e-backend-api-proxy (mocked fetch)", () => {
     assert.equal(result.headers.get("content-encoding"), null);
     const json = JSON.parse(new TextDecoder().decode(result.body)) as { data: { ok: boolean } };
     assert.equal(json.data.ok, true);
+  });
+
+  it("treats stream and realtime paths as event streams", () => {
+    assert.equal(isEventStreamPath(["contracts", "abc", "tars", "stream"]), true);
+    assert.equal(isEventStreamPath(["integrations", "tars", "sessions", "stream"]), true);
+    assert.equal(isEventStreamPath(["gps", "realtime"]), true);
+    assert.equal(isEventStreamPath(["contracts"]), false);
+  });
+
+  it("streams SSE without waiting for the upstream socket to end", async () => {
+    const env = enableE2eProxy("8056");
+    let cancelled = false;
+    const fetchImpl = mock.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      fetchCalls.push({ url: String(input), init: init ?? {} });
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(": ping\n\n"));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+      });
+    }) as typeof fetch;
+
+    const abort = new AbortController();
+    const result = await Promise.race([
+      proxyE2eStaffApiStream(
+        {
+          method: "GET",
+          pathSegments: ["contracts", "abc", "tars", "stream"],
+          search: "",
+          headers: new Headers({
+            authorization: "Bearer staff-token",
+            accept: "text/event-stream",
+          }),
+          signal: abort.signal,
+        },
+        fetchImpl,
+        env,
+      ),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("SSE proxy buffered until stream end")), 1000);
+      }),
+    ]);
+
+    assert.equal(result.status, 200);
+    assert.match(result.headers.get("content-type") ?? "", /text\/event-stream/);
+    const reader = result.body?.getReader();
+    assert.ok(reader);
+    const first = await reader.read();
+    assert.equal(new TextDecoder().decode(first.value), ": ping\n\n");
+    abort.abort();
+    await reader.cancel();
+    assert.equal(cancelled, true);
   });
 });

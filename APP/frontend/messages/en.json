@@ -1473,6 +1473,7 @@
         "NOT_CONFIGURED": "TARS is not configured for this company",
         "CAR_IN_REQUIRED": "Complete Car-In first",
         "CREATE_NOT_SUCCEEDED": "TARS create rental has not succeeded",
+        "MANUAL_REFERENCE_WITHOUT_DID": "Manual TARS reference is present but the external identifier is missing",
         "EXTERNAL_DID_MISSING": "No external rental identifier",
         "ALREADY_CLOSED": "Already closed on TARS",
         "CLOSE_IN_PROGRESS": "A close operation is already in progress",
