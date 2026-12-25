@@ -36,3 +36,15 @@ export function filsToAedInput(fils: number): string {
   const frac = Math.abs(truncated) % 100;
   return `${truncated < 0 ? "-" : ""}${whole}.${String(frac).padStart(2, "0")}`;
 }
+
+/**
+ * Parse staff AED input that must remain a whole dirham for APIs that still
+ * accept whole AED. Rejects fractions instead of truncating them.
+ */
+export function parseWholeAedInput(raw: string): number | null {
+  const trimmed = raw.trim().replace(/,/g, "");
+  if (trimmed === "0" || trimmed === "0.0" || trimmed === "0.00") return 0;
+  const fils = parseAedInputToFils(trimmed);
+  if (fils == null || fils % 100 !== 0) return null;
+  return fils / 100;
+}

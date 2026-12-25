@@ -7,7 +7,7 @@ import { Chip } from "@/shared/components/ui/chip";
 import { Dialog } from "@/shared/components/ui/dialog";
 import { Icon } from "@/shared/components/ui/icon";
 import { Input } from "@/shared/components/ui/input";
-import { filsToAedInput, formatFilsAsAed } from "@/shared/utils/fils-money";
+import { filsToAedInput, formatFilsAsAed, parseWholeAedInput } from "@/shared/utils/fils-money";
 import type {
   FullReconciliationReadDto,
   ReconciliationLineDto,
@@ -500,8 +500,8 @@ export function ReconciliationReturnChargesSection({
   };
 
   const submitDamage = () => {
-    const parsed = Number.parseInt(amount, 10);
-    if (!location.trim() || !Number.isFinite(parsed) || parsed < 0) return;
+    const parsed = parseWholeAedInput(amount);
+    if (!location.trim() || parsed == null) return;
     if (editDamageId) {
       const line = damages.find((item) => item.id === editDamageId);
       if (!line) return;
@@ -513,8 +513,8 @@ export function ReconciliationReturnChargesSection({
   };
 
   const submitFuel = () => {
-    const parsed = Number.parseInt(fuelAmount, 10);
-    if (!Number.isFinite(parsed) || parsed < 0) return;
+    const parsed = parseWholeAedInput(fuelAmount);
+    if (parsed == null) return;
     if (editFuelId) {
       const line = fuel.find((item) => item.id === editFuelId);
       if (!line) return;
@@ -633,7 +633,7 @@ export function ReconciliationReturnChargesSection({
             onChange={(event) => setLocation(event.target.value)}
           />
           <Input
-            inputMode="numeric"
+            inputMode="decimal"
             value={amount}
             placeholder={t("finalReconciliation.damageCost")}
             onChange={(event) => setAmount(event.target.value)}
@@ -658,7 +658,7 @@ export function ReconciliationReturnChargesSection({
       >
         <div className={styles.damageFormFields} data-testid="fuel-form">
           <Input
-            inputMode="numeric"
+            inputMode="decimal"
             value={fuelAmount}
             placeholder={t("finalReconciliation.fuelCost")}
             onChange={(event) => setFuelAmount(event.target.value)}

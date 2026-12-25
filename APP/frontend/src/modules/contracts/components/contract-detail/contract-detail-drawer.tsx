@@ -320,7 +320,9 @@ export function ContractDetailDrawer({
                         ? t("reconcile.type.SALIK")
                         : item.roadLiabilityType === "SALIK_PARKING"
                           ? t("reconcile.type.SALIK_PARKING")
-                          : t("reconcile.type.VIOLATION")}
+                          : item.roadLiabilityType === "SALIK_VIOLATION"
+                            ? t("reconcile.salikViolation")
+                            : t("reconcile.type.VIOLATION")}
                       {" · "}
                       {item.status === "SETTLED" ? tPay("collected") : t("detail.postCloseOpen")}
                     </span>
@@ -520,7 +522,9 @@ export function ContractDetailDrawer({
                         ? t("reconcile.type.SALIK")
                         : charge.type === "SALIK_PARKING"
                           ? t("reconcile.type.SALIK_PARKING")
-                          : t("reconcile.type.VIOLATION")}
+                          : charge.type === "SALIK_VIOLATION"
+                            ? t("reconcile.salikViolation")
+                            : t("reconcile.type.VIOLATION")}
                     </p>
                     <p className={styles.muted}>
                       {t("detail.deferredReconciliationReference")}:{" "}
