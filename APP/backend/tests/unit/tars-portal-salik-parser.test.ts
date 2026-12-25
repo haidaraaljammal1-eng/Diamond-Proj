@@ -21,6 +21,32 @@ describe("salik excel parser", () => {
     assert.equal(parsed.rows[0]!.occurredAt.toISOString(), "2026-06-15T10:30:00.000Z");
   });
 
+  test("preserves fractional Salik amounts as exact fils", async () => {
+    const buffer = await buildSalikTripXlsx([
+      {
+        date: "15/06/2026",
+        time: "14:30:00",
+        plate: "DUBAI A 91743",
+        gate: "Gate 1",
+        direction: "N",
+        amount: 4.2,
+      },
+      {
+        date: "15/06/2026",
+        time: "15:30:00",
+        plate: "DUBAI A 91743",
+        gate: "Gate 2",
+        direction: "S",
+        amount: 6.3,
+      },
+    ]);
+    const parsed = await parseSalikExcelBuffer(buffer);
+    assert.equal(parsed.rows.length, 2);
+    assert.equal(parsed.rows[0]!.amountAed, 420);
+    assert.equal(parsed.rows[1]!.amountAed, 630);
+    assert.equal(parsed.rows[0]!.occurredAt.toISOString(), "2026-06-15T10:30:00.000Z");
+  });
+
   test("parses Arabic header variant and rejects total row", async () => {
     const ExcelJS = (await import("exceljs")).default;
     const workbook = new ExcelJS.Workbook();

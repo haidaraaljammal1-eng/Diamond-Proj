@@ -110,7 +110,7 @@ if (!RUN) {
         "src/modules/road-liabilities/road-liability.service"
       );
       const service = createRoadLiabilityService(app);
-      const amounts = [0, 1, 50, 275, 400, 600, 1250];
+      const amounts = [0, 1, 50, 275, 400, 420, 600, 630, 1250];
       const stored: number[] = [];
 
       for (const [index, amount] of amounts.entries()) {
@@ -120,7 +120,7 @@ if (!RUN) {
           externalEventId: `fils-${run}-${amount}`,
           eventType: amount === 1250 ? "SALIK_PARKING" : "SALIK_TOLL",
           vehicleId,
-          occurredAt: new Date(`2026-08-01T10:0${index}:00.000Z`),
+          occurredAt: new Date(`2026-08-01T10:${String(index).padStart(2, "0")}:00.000Z`),
           amount,
           currency: "AED",
           externalReference: `FILS-${run}-${amount}`,
@@ -147,6 +147,7 @@ if (!RUN) {
       }
 
       assert.equal(sumFils([1250, 600, 400]), 2250);
+      assert.equal(sumFils([630, 420, 1250]), 2300);
       const parking = await prisma.roadLiability.findFirstOrThrow({
         where: { vehicleId, type: "SALIK_PARKING" },
       });
@@ -166,8 +167,11 @@ if (!RUN) {
     test("does not double-convert road fils at the Stripe boundary", () => {
       assert.equal(paymentStoredAmountToStripeMinorUnits("RENTAL", 100), 10000);
       assert.equal(paymentStoredAmountToStripeMinorUnits("ROAD_LIABILITY", 1250), 1250);
+      assert.equal(paymentStoredAmountToStripeMinorUnits("ROAD_LIABILITY", 630), 630);
       assert.equal(paymentStoredAmountToStripeMinorUnits("RECONCILIATION", 2250), 2250);
+      assert.equal(paymentStoredAmountToStripeMinorUnits("RECONCILIATION", 2300), 2300);
       assert.equal(paymentStoredAmountToStripeMinorUnits("POST_CLOSE_RECEIVABLE", 600), 600);
+      assert.equal(paymentStoredAmountToStripeMinorUnits("POST_CLOSE_RECEIVABLE", 420), 420);
     });
 
     async function seedCustodyContract(status: "REVIEW" | "CLOSED" | "ACTIVE", collectionMode: "ELECTRONIC" | "CASH") {
@@ -213,7 +217,7 @@ if (!RUN) {
       return { ...contract, vehicleId: vehicle.id };
     }
 
-    test("keeps 12.50 + 6.00 + 4.00 exact through reconciliation, invoices, and receivables", async () => {
+    test("keeps 6.30 + 4.20 + 12.50 exact through reconciliation, invoices, and receivables", async () => {
       const { createRoadLiabilityService } = await import(
         "src/modules/road-liabilities/road-liability.service"
       );
@@ -221,8 +225,8 @@ if (!RUN) {
       const review = await seedCustodyContract("REVIEW", "ELECTRONIC");
       const amounts = [
         { amount: 1250, type: "SALIK_PARKING" as const, ref: "P" },
-        { amount: 600, type: "SALIK_TOLL" as const, ref: "T" },
-        { amount: 400, type: "SALIK_TOLL" as const, ref: "U" },
+        { amount: 630, type: "SALIK_TOLL" as const, ref: "T" },
+        { amount: 420, type: "SALIK_TOLL" as const, ref: "U" },
       ];
       const liabilityIds: string[] = [];
       for (const [index, row] of amounts.entries()) {
@@ -254,8 +258,8 @@ if (!RUN) {
         headers: { authorization: `Bearer ${adminToken}` },
       });
       assert.equal(detail.statusCode, 200, detail.body);
-      assert.equal(detail.json().data.reconciliation.chargesTotal, 2250);
-      assert.equal(sumFils([1250, 600, 400]), 2250);
+      assert.equal(detail.json().data.reconciliation.chargesTotal, 2300);
+      assert.equal(sumFils([630, 420, 1250]), 2300);
       const parkingLine = detail.json().data.reconciliation.lines.find(
         (line: { type: string }) => line.type === "SALIK_PARKING",
       );
@@ -334,7 +338,7 @@ if (!RUN) {
         eventType: "SALIK_TOLL",
         vehicleId: cashContract.vehicleId,
         occurredAt: new Date("2026-08-02T14:00:00.000Z"),
-        amount: 50,
+        amount: 630,
         currency: "AED",
         externalReference: `FILS-CASH-${run}`,
       });
@@ -343,8 +347,8 @@ if (!RUN) {
           roadLiabilityId: cashLiability.liabilityId!,
           contractId: cashContract.id,
           destinationType: "DIRECT_COLLECTION",
-          officialAmountSnapshot: 50,
-          customerChargeAmount: 50,
+          officialAmountSnapshot: 630,
+          customerChargeAmount: 630,
           adjustmentAmount: 0,
           confirmedAt: new Date(),
           confirmedByUserId: adminUserId,
@@ -363,18 +367,18 @@ if (!RUN) {
       const cashPayment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId: cashContract.id, purpose: "ROAD_LIABILITY", status: "CONFIRMED" },
       });
-      assert.equal(cashPayment.amount, 50);
+      assert.equal(cashPayment.amount, 630);
       assert.equal(cashPayment.method, "CASH");
       const cashLedger = await prisma.financialLedgerEntry.findFirstOrThrow({
         where: { contractPaymentId: cashPayment.id },
       });
-      assert.equal(cashLedger.amount, 50);
+      assert.equal(cashLedger.amount, 630);
 
       const invoice = await prisma.invoice.findFirst({
         where: { contractId: cashContract.id, isCurrent: true },
       });
       if (invoice) {
-        assert.equal(invoice.totalAmount % 1, 0);
+        assert.equal(Number.isInteger(invoice.totalAmount), true);
         const listed = await app.inject({
           method: "GET",
           url: `/invoices/${invoice.id}`,
@@ -382,6 +386,7 @@ if (!RUN) {
         });
         if (listed.statusCode === 200) {
           assert.equal(listed.json().data.totalAmount, invoice.totalAmount);
+          assert.equal(Number.isInteger(listed.json().data.totalAmount), true);
         }
       }
 

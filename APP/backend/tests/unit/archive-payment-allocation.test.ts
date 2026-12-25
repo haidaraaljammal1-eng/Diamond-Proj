@@ -207,6 +207,16 @@ test("J — manual cash override preserved on sync payload", () => {
   assert.equal(update.visa, 0);
 });
 
+test("mixed cash/visa rental split keeps the fils total exact", () => {
+  const cash = { ...basePayment, amount: 100, method: "CASH" as const };
+  const card = { ...basePayment, id: "p2", amount: 200, method: "CARD" as const };
+  const split = computeArchiveCashVisa([cash, card], {
+    effectiveRentalTotal: 10000,
+    extrasTotal: 0,
+  });
+  assert.equal((split.cash ?? 0) + (split.visa ?? 0), 10000);
+});
+
 test("PATCH paymentLedgerAfterPatch uses current total", () => {
   const payments = [basePayment, recon("CARD")];
   const existing = {
