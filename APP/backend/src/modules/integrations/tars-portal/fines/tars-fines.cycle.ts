@@ -72,7 +72,7 @@ export function createTarsFinesCycle(app: FastifyInstance) {
       const finesState = await prisma.tarsFineSyncState.findUnique({
         where: { companyId_kind: { companyId: company.id, kind: "FINES" } },
       });
-      const lastSalik = process.env.SALIK_READ_ENABLED==="true"?null:salikState?.lastPulledAt;
+      const lastSalik = (process.env.SALIK_READ_ENABLED==="true" || process.env.SALIK_FINANCIAL_INGEST_ENABLED==="true")?null:salikState?.lastPulledAt;
       const lastFines = finesState?.lastPulledAt;
       const lastPull = lastSalik && lastFines
         ? new Date(Math.min(lastSalik.getTime(), lastFines.getTime()))
@@ -89,7 +89,7 @@ export function createTarsFinesCycle(app: FastifyInstance) {
       ]);
       if (!tarsAccount?.enabled && !salikAccount?.enabled) continue;
 
-      if (process.env.SALIK_READ_ENABLED==="true" && !tarsAccount?.enabled) continue;
+      if ((process.env.SALIK_READ_ENABLED==="true" || process.env.SALIK_FINANCIAL_INGEST_ENABLED==="true") && !tarsAccount?.enabled) continue;
       companiesPolled += 1;
       jobsEnqueued += await enqueueSvc.enqueueScheduledCompanyPull(company.id, company.code);
     }

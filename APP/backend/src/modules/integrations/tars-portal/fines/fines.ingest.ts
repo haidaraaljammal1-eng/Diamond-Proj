@@ -18,6 +18,22 @@ export function createTarsFinesIngestService(app: FastifyInstance) {
       rejectedCount?: number;
     },
   ): Promise<TarsFinesIngestStats> {
+    if (
+      input.syncKind === "SALIK" &&
+      (process.env.SALIK_READ_ENABLED === "true" || process.env.SALIK_FINANCIAL_INGEST_ENABLED === "true")
+    ) {
+      return {
+        created: 0,
+        duplicated: 0,
+        unmatched: 0,
+        ambiguous: 0,
+        rejected: input.observations.length + (input.rejectedCount ?? 0),
+        syncKind: input.syncKind,
+        companyId: input.companyId,
+        portal: input.portal,
+      };
+    }
+
     let created = 0;
     let duplicated = 0;
     let unmatched = 0;

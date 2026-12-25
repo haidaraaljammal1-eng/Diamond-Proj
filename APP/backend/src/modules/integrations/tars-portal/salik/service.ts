@@ -31,6 +31,7 @@ import {
 } from "./read-model";
 import { mapSalikErrorCode, salikFeedDiagnostic, sanitizeDiagnostics } from "./diagnostics";
 import { feedAvailabilityFrom, lastSuccessAtFromSnapshot } from "./staff-projection";
+import { ingestVerifiedSalikSnapshot } from "./financial-ingest";
 
 const short=z.string().trim().min(1).max(180);
 const money=z.number().int().nonnegative().max(10000000000);
@@ -284,8 +285,21 @@ export async function finish(app:FastifyInstance,req:FastifyRequest,body:Result)
         if (count) deadlineMessage=deadlineAlertParts(deadlineNotices);
       }
     }
-    return {status,counts,deadlineMessage,diagnostics: prepared.diagnostics};
+    return {status,counts,deadlineMessage,diagnostics: prepared.diagnostics,
+      ingest:{accountId:current.accountId,companyId:current.account.companyId,dryRun:dry,failed}};
   });
+  if (!summary.ingest.dryRun && !summary.ingest.failed) {
+    await ingestVerifiedSalikSnapshot(app, {
+      accountId: summary.ingest.accountId,
+      companyId: summary.ingest.companyId,
+      grantAccount: g.account,
+      bodyAccount: body.account,
+      runId: body.id,
+      dryRun: summary.ingest.dryRun,
+      failed: summary.ingest.failed,
+      fresh,
+    });
+  }
   const labels={pending:"رحلات غير مدفوعة",violations:"مخالفات",parking:"مواقف مستحقة"};
   const parts=(Object.keys(labels) as Array<keyof typeof labels>)
     .filter(k=>summary.counts[k]).map(k=>labels[k]+" "+summary.counts[k]);

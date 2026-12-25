@@ -144,6 +144,8 @@ const EnvSchema = z
     STRIPE_PUBLISHABLE_KEY: z.string().optional().default(""),
     // Pre-STRIPE-4 hosted card-setup flow. Normal Public Rental uses pay-time consent instead.
     LEGACY_CARD_LINK_ENABLED: envBool(false),
+    // Phase 15C Salik financial ingest. Default off. Observations only; no charging.
+    SALIK_FINANCIAL_INGEST_ENABLED: envBool(false),
 
     // TARS integration — global intent flag. Per-company namespaces are
     // TARS_UNIQUE_* and TARS_ELITE_* (separate credentials, no fallback).
