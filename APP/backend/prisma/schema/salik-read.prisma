@@ -1,25 +1,170 @@
-// Latest successfully observed feed per portal account. No billing side effects.
+// Latest successfully observed feed per portal account. Snapshot reads stay
+// separate from Phase 15C financial ingest records.
 model SalikAccountRead {
-  accountId String @id
-  account TarsPortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  grantKey String
-  dryRun Boolean @default(true)
-  slot Int
-  runId String @unique
-  worker String
+  accountId String            @id
+  account   TarsPortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  grantKey  String
+  dryRun    Boolean           @default(true)
+  slot      Int
+  runId     String            @unique
+  worker    String
   expiresAt DateTime
-  status String
-  snapshot Json
-  seen SalikNoticeKey[]
-  updatedAt DateTime @updatedAt
+  status    String
+  snapshot  Json
+  seen      SalikNoticeKey[]
+  updatedAt DateTime          @updatedAt
+
   @@map("salik_account_reads")
 }
 
 model SalikNoticeKey {
   accountId String
-  read SalikAccountRead @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
-  source String
+  read      SalikAccountRead @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  source    String
   reference String
+
   @@id([accountId, source, reference])
   @@map("salik_notice_keys")
+}
+
+enum SalikCanonicalKind {
+  TOLL
+  PARKING
+}
+
+enum SalikFinancialFeed {
+  TRIPS
+  PENDING
+  PARKING
+}
+
+enum SalikEligibilityStatus {
+  INFORMATIONAL_ZERO
+  MISSING_AMOUNT
+  NO_EFFECTIVE_TIMESTAMP
+  BEFORE_EFFECTIVE
+  REVIEW
+  ELIGIBLE_FOR_15D
+}
+
+enum SalikIngestRunStatus {
+  STARTED
+  COMPLETED
+  REJECTED
+}
+
+/// Per-company gate for future automatic charging. Null means 15C stores
+/// events but marks them ineligible.
+model SalikFinancialPolicy {
+  companyId            Int       @id
+  financialEffectiveAt DateTime?
+  updatedAt            DateTime  @updatedAt
+
+  @@map("salik_financial_policies")
+}
+
+/// One official Salik toll or parking event. Pending and posted appearances
+/// of the same account-scoped reference share this row.
+model SalikCanonicalEvent {
+  id                    String                 @id @default(uuid())
+  companyId             Int
+  accountId             String
+  kind                  SalikCanonicalKind
+  officialRef           String
+  identityKey           String                 @unique
+  occurredAt            DateTime
+  occurredEndAt         DateTime?
+  /// Integer fils. Null means the official amount was missing.
+  amountFils            Int?
+  officePaidFils        Int?
+  officeDueFils         Int?
+  plateNumberNormalized String?
+  vehicleId             Int?
+  attributionStatus     String
+  attributedContractId  String?
+  eligibility           SalikEligibilityStatus
+  pendingSeen           Boolean                @default(false)
+  postedSeen            Boolean                @default(false)
+  lastFeed              SalikFinancialFeed
+  observationId         String?                @unique
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  appearances           SalikFeedAppearance[]
+  exceptions            SalikIngestException[]
+
+  @@unique([accountId, kind, officialRef])
+  @@index([companyId, occurredAt])
+  @@index([accountId, officialRef])
+  @@index([vehicleId, occurredAt])
+  @@index([eligibility])
+  @@map("salik_canonical_events")
+}
+
+model SalikFeedAppearance {
+  id               String              @id @default(uuid())
+  canonicalEventId String
+  canonicalEvent   SalikCanonicalEvent @relation(fields: [canonicalEventId], references: [id], onDelete: Restrict)
+  companyId        Int
+  accountId        String
+  feed             SalikFinancialFeed
+  officialRef      String
+  runId            String
+  checkedAt        DateTime
+  amountFils       Int?
+  dueFils          Int?
+  paidFils         Int?
+  occurredAt       DateTime
+  plateNumber      String
+  createdAt        DateTime            @default(now())
+
+  @@unique([accountId, feed, officialRef, runId])
+  @@index([canonicalEventId])
+  @@index([runId])
+  @@map("salik_feed_appearances")
+}
+
+model SalikIngestRun {
+  id             String               @id @default(uuid())
+  accountId      String
+  companyId      Int
+  runId          String               @unique
+  status         SalikIngestRunStatus
+  dryRun         Boolean
+  ingestedFeeds  String[]
+  skippedFeeds   String[]
+  createdCount   Int                  @default(0)
+  updatedCount   Int                  @default(0)
+  exceptionCount Int                  @default(0)
+  createdAt      DateTime             @default(now())
+  completedAt    DateTime?
+
+  @@index([accountId, createdAt])
+  @@map("salik_ingest_runs")
+}
+
+model SalikImportCursor {
+  accountId           String
+  feed                SalikFinancialFeed
+  lastSuccessfulRunId String
+  lastCheckedAt       DateTime
+  updatedAt           DateTime           @updatedAt
+
+  @@id([accountId, feed])
+  @@map("salik_import_cursors")
+}
+
+model SalikIngestException {
+  id               String               @id @default(uuid())
+  companyId        Int
+  accountId        String
+  canonicalEventId String?
+  canonicalEvent   SalikCanonicalEvent? @relation(fields: [canonicalEventId], references: [id], onDelete: SetNull)
+  reason           String
+  feed             SalikFinancialFeed?
+  officialRef      String?
+  createdAt        DateTime             @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([accountId, reason])
+  @@map("salik_ingest_exceptions")
 }
