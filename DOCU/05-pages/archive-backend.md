@@ -121,7 +121,7 @@ Base path: `/archive` (admin autoload).
 
 ## Money
 
-Archive money cells follow the Diamond backend convention: **whole currency units as `Int`**, never `Float`. Operational modules (contracts, finance, maintenance, vehicle rates) use the same pattern; `Decimal` in this repo is reserved for non-money precision (GPS coordinates, `extraKmRate`).
+Archive money cells store integer **fils** as `Int`, never `Float`. Rental, maintenance, and manual-expense sources remain whole AED and convert at archive/ledger boundaries. `Decimal` in this repo is reserved for non-money precision (GPS coordinates, `extraKmRate`).
 
 - AED columns (`dailyRate`, `rentalTotal`, `salik`, `parking`, `fuel`, `fines`, `total`, `cash`, `visa`, `transfer`, `remaining`) store integer fils. Rental AED converts at sync. `SALIK_PARKING` writes the parking column; tolls and Salik violations write salik.
 - `dollar` is the legacy USD cash column — whole US dollars, manually entered, not converted or linked to Stripe.

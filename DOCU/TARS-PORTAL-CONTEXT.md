@@ -36,3 +36,21 @@ Stash `stash@{0}` `p8-all-wip-before-history-rewrite` retained. Untracked: tmp-p
 ## Checkpoint
 
 Pause checkpoint commit records doc + frontend `tsconfig` exclude for `.next-tars-visual-e2e` types only. Code truth remains `abf08a7` TARS fixes + prior branch commits.
+
+## Phase 15B — integer fils and Salik parking
+
+Worktree `.worktrees/phase15-salik-financial`, branch `phase15/salik-financial-integration`, based on Phase 14.2 `9f53293654616cd1bbad69bbf340abb31a630083`. No automatic Salik ingestion, no historical Salik backfill, no live portal or payment calls.
+
+Road-liability amounts, customer charges, reconciliation, road/recon/post-close payments, unified invoices, finance ledger, and archive AED columns store integer fils. Rental `agreedAmount`, renewal `additionalAmount`, maintenance cost, and manual expenses stay whole AED and convert only at invoice, ledger, archive, and Stripe boundaries. Stripe minor units are fils; road fils are never multiplied by 100 again.
+
+`SALIK_PARKING` is a distinct type (`رسوم المواقف`). Tolls stay `رسوم سالك`, Salik violations `مخالفات سالك`, traffic violations `المخالفات المرورية`. Parking maps to reconciliation `SALIK_PARKING` and never to `VIOLATION`.
+
+Official zero-value crossings remain observation history only. Migration `20261225120000_road_liability_fils_parking` converts historical whole-AED values once. Rollback is safe only while every converted value remains divisible by 100.
+
+Verified on disposable `127.0.0.1:5435/haidara_test`:
+- Backend unit: 1267 tests, 1263 pass, 0 fail, 4 skipped.
+- Frontend unit: 1057/1057 pass.
+- Integration: 24 files, 226/226 pass, including fils financial, migration, finance, invoices, road liabilities, cash/electronic collection, post-close, archive, company isolation, and duplicate protection.
+- Backend/frontend typecheck and sequential production builds succeeded.
+
+Exact values `0, 1, 50, 275, 400, 420, 600, 630, 1250` fils and `630 + 420 + 1250 = 2300` stayed integer throughout. Manual damage/fuel remains whole AED; fractional damage/fuel input is rejected. TARS fines worker still accepts whole-AED integers only and is unchanged. Phase 15C automatic ingestion is not started. Phase 15B is ready for 15C on the fils financial path.

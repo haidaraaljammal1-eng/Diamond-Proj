@@ -149,7 +149,9 @@ Line mapping: `RTA_VIOLATION` / `SALIK_VIOLATION` → `VIOLATION`; `SALIK_TOLL` 
 Road-liability amounts, customer-charge snapshots, reconciliation lines/totals, post-close receivables, road/recon/post-close payments, unified invoices, finance ledger, and archive money columns are integer **fils** (1 AED = 100 fils). Rental `agreedAmount`, renewal `additionalAmount`, maintenance cost, and manual expenses stay whole AED and convert only at invoice, ledger, archive, and Stripe boundaries.
 
 - Ingest accepts integer fils, including official `0`. Zero is history only: observation is stored, no financial liability, charge, reconciliation line, receivable, invoice, or financial notification.
+- Exact Salik examples: `4.20` = 420 fils, `6.30` = 630 fils, `12.50` = 1250 fils. Aggregation `630 + 420 + 1250 = 2300` fils (`23.00` AED).
 - Staff manual charges still accept whole AED `amountAed` and convert once to fils.
+- Manual damage/fuel reconciliation lines still accept whole AED. The UI rejects fractional damage/fuel input instead of truncating it.
 - Historical whole-AED rows convert once (`* 100`) in migration `20261225120000_road_liability_fils_parking`. Do not multiply a field already stored as fils.
 - Rollback is safe only while every converted value remains divisible by 100. New enum values cannot be dropped while rows reference them.
 - PostgreSQL `INTEGER` fils max is 2,147,483,647 (21,474,836.47 AED). Migration aborts if any historical amount would overflow.
