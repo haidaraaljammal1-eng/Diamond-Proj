@@ -17,6 +17,7 @@ import {
 import type { TarsCloseIneligibilityReason } from "../../types/tars.types";
 import { contractTarsEvidenceUrl } from "../../api/tars.api";
 import { portalLabel, isRetryablePortalDetail } from "../../utils/tars-operation-api";
+import { formatFuelLevelEighths } from "../../utils/reconciliation-fuel-format";
 import type { TarsOfficialOperationKey } from "../../types/tars.types";
 import styles from "./contract-tars-status.module.css";
 
@@ -167,6 +168,11 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
             <p className={styles.meta} role="status">
               {t("closeIneligible")}{" "}
               {tars.closeAction.ineligibleReasons
+                .filter((code: TarsCloseIneligibilityReason) => {
+                  const returnStatus =
+                    tars.operationDetails?.returnRental?.status ?? tars.operations.returnRental;
+                  return !(code === "CLOSE_IN_PROGRESS" && returnStatus === "FAILED");
+                })
                 .map((code: TarsCloseIneligibilityReason) => t(`ineligibleReason.${code}`))
                 .join(" · ")}
             </p>
@@ -264,20 +270,46 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
         open={closeOpen}
         onClose={() => !closeBusy && setCloseOpen(false)}
         title={t("closeTarsConfirmTitle")}
-        description={t("closeTarsConfirmBody", {
-          contractNumber: contractDetail?.contractNumber ?? "—",
-          mileage: contractDetail?.carIn?.mileageIn ?? contractDetail?.carInHandover.mileageIn ?? "—",
-          fuel: contractDetail?.carIn?.fuelIn ?? contractDetail?.carInHandover.fuelIn ?? "—",
-          returnTime: contractDetail?.carIn?.occurredAt
-            ? format.dateTime(new Date(contractDetail.carIn.occurredAt), {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })
-            : "—",
-        })}
+        description={t("closeTarsConfirmBody")}
         closeLabel={t("cancel")}
       >
         <div data-testid="tars-close-confirm">
+        <dl className={styles.confirmFields}>
+          <div>
+            <dt>{t("closeConfirmContract")}</dt>
+            <dd dir="ltr">{contractDetail?.contractNumber ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("closeConfirmOdometer")}</dt>
+            <dd dir="ltr">
+              {contractDetail?.carIn?.mileageIn ?? contractDetail?.carInHandover.mileageIn ?? "—"}{" "}
+              {t("closeConfirmKm")}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("closeConfirmFuel")}</dt>
+            <dd>
+              {(() => {
+                const fuel = contractDetail?.carIn?.fuelIn ?? contractDetail?.carInHandover.fuelIn;
+                if (!fuel) return "—";
+                const eighths = formatFuelLevelEighths(fuel);
+                return eighths === "—" ? fuel : `${fuel} · ${eighths}`;
+              })()}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("closeConfirmReturn")}</dt>
+            <dd>
+              {contractDetail?.carIn?.occurredAt
+                ? format.dateTime(new Date(contractDetail.carIn.occurredAt), {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Asia/Dubai",
+                  })
+                : "—"}
+            </dd>
+          </div>
+        </dl>
         {closeFailed ? (
           <p role="alert" className={styles.error}>
             {t("closeTarsFailed")}

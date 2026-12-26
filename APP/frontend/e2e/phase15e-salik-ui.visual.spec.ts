@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 test.use({ channel: "chrome" });
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 360_000 });
 
 const SHOTS =
   process.env.PHASE15E_SHOT_DIR?.trim() ||
@@ -73,18 +73,9 @@ const PARKING = listItem({
     primaryImageUrl: null,
     operationalStatus: "rented",
   },
-  contract: { id: CONTRACT_ID, contractNumber: "1106", status: "ACTIVE" },
+  contract: { id: CONTRACT_ID, contractNumber: "1105", status: "ACTIVE" },
   customerCharge: { confirmed: false, destination: null, customerChargeAmount: null },
-  authoritative: { confirmed: true, externalReference: "PARK-1106" },
-});
-
-const ZERO = listItem({
-  id: "aaaaaaaa-bbbb-4000-8000-000000001107",
-  amount: 0,
-  customerCharge: { confirmed: false, destination: null, customerChargeAmount: null },
-  collectionStatus: "not_ready",
-  workState: "not_ready",
-  authoritative: { confirmed: true, externalReference: "FREE-1107" },
+  authoritative: { confirmed: true, externalReference: "PARK-1105" },
 });
 
 const PAID = listItem({
@@ -143,31 +134,140 @@ async function json(route: Route, data: unknown, meta?: unknown) {
   });
 }
 
-async function mockWorkspace(page: Page) {
-  await page.route("**/operating-companies**", (route) => json(route, [COMPANY]));
-  await page.route("**/road-liabilities/summary**", (route) =>
-    json(route, {
-      total: 4,
+function summaryFor(kind: string | null, empty = false) {
+  if (empty) {
+    return {
+      total: 0,
       pendingConfirmationCount: 0,
-      confirmedOpenCount: 2,
-      confirmedOpenAmount: 2050,
-      matchedCount: 4,
+      confirmedOpenCount: 0,
+      confirmedOpenAmount: 0,
+      matchedCount: 0,
       unmatchedCount: 0,
       ambiguousCount: 0,
-      settledCount: 1,
+      settledCount: 0,
       needsAttentionCount: 0,
       unresolvedExceptionCount: 2,
-      outstandingSalikTollAmount: 800,
-      outstandingParkingAmount: 1250,
+      outstandingSalikTollAmount: 0,
+      outstandingParkingAmount: 0,
       outstandingViolationAmount: 0,
-      byType: { rtaViolations: 0, salikTolls: 2, salikParking: 1, salikViolations: 0 },
+      byType: { rtaViolations: 0, salikTolls: 0, salikParking: 0, salikViolations: 0 },
       providers: {
         rtaConfigured: false,
         salikConfigured: false,
         tarsTrafficCapabilityVerified: false,
       },
-    }),
-  );
+    };
+  }
+  if (kind === "parking") {
+    return {
+      total: 1,
+      pendingConfirmationCount: 0,
+      confirmedOpenCount: 1,
+      confirmedOpenAmount: 1250,
+      matchedCount: 1,
+      unmatchedCount: 0,
+      ambiguousCount: 0,
+      settledCount: 0,
+      needsAttentionCount: 0,
+      unresolvedExceptionCount: 2,
+      outstandingSalikTollAmount: 0,
+      outstandingParkingAmount: 1250,
+      outstandingViolationAmount: 0,
+      byType: { rtaViolations: 0, salikTolls: 0, salikParking: 1, salikViolations: 0 },
+      providers: {
+        rtaConfigured: false,
+        salikConfigured: false,
+        tarsTrafficCapabilityVerified: false,
+      },
+    };
+  }
+  return {
+    total: 3,
+    pendingConfirmationCount: 0,
+    confirmedOpenCount: 2,
+    confirmedOpenAmount: 2050,
+    matchedCount: 3,
+    unmatchedCount: 0,
+    ambiguousCount: 0,
+    settledCount: 1,
+    needsAttentionCount: 0,
+    unresolvedExceptionCount: 2,
+    outstandingSalikTollAmount: 800,
+    outstandingParkingAmount: 1250,
+    outstandingViolationAmount: 0,
+    byType: { rtaViolations: 0, salikTolls: 1, salikParking: 1, salikViolations: 0 },
+    providers: {
+      rtaConfigured: false,
+      salikConfigured: false,
+      tarsTrafficCapabilityVerified: false,
+    },
+  };
+}
+
+function salikSnapshot(options: {
+  ingestEnabled: boolean;
+  attachEnabled: boolean;
+  linkStatus: string;
+  contractId: string | null;
+  contractNumber: string | null;
+  liabilityId: string | null;
+}) {
+  return {
+    companyId: 1,
+    code: "ELITE",
+    status: "OK",
+    lastSuccessAt: "2026-12-20T12:00:00.000Z",
+    feedAvailability: {
+      pending: "available",
+      parking: "available",
+      trips: "available",
+      violations: "available",
+    },
+    snapshot: {
+      balance: 6300,
+      balanceAt: "2026-12-20T12:00:00.000Z",
+      feeds: {
+        pending: { checked: "2026-12-20T12:00:00.000Z", rows: [] },
+        parking: { checked: "2026-12-20T12:00:00.000Z", rows: [] },
+        trips: {
+          checked: "2026-12-20T12:00:00.000Z",
+          rows: [
+            {
+              ref: "TRIP-1105",
+              plate: "A 1105",
+              place: "Al Barsha",
+              at: "2026-12-20T08:15:00.000Z",
+              amount: 600,
+              due: 0,
+            },
+          ],
+        },
+        violations: { checked: "2026-12-20T12:00:00.000Z", rows: [] },
+      },
+    },
+    financialIntegration: {
+      ingestEnabled: options.ingestEnabled,
+      attachEnabled: options.attachEnabled,
+      links: [
+        {
+          feed: "trips",
+          officialRef: "TRIP-1105",
+          status: options.linkStatus,
+          contractId: options.contractId,
+          contractNumber: options.contractNumber,
+          liabilityId: options.liabilityId,
+        },
+      ],
+    },
+  };
+}
+
+async function mockWorkspace(page: Page) {
+  await page.route("**/operating-companies**", (route) => json(route, [COMPANY]));
+  await page.route("**/road-liabilities/summary**", (route) => {
+    const url = new URL(route.request().url());
+    return json(route, summaryFor(url.searchParams.get("kind")));
+  });
   await page.route("**/road-liabilities/exceptions**", (route) =>
     json(
       route,
@@ -218,7 +318,7 @@ async function mockWorkspace(page: Page) {
     }
     const kind = url.searchParams.get("kind");
     const rows =
-      kind === "parking" ? [PARKING] : kind === "toll" ? [listItem(), ZERO, PAID] : [listItem(), PARKING, ZERO, PAID];
+      kind === "parking" ? [PARKING] : kind === "toll" ? [listItem(), PAID] : [listItem(), PARKING, PAID];
     await json(route, rows, { page: 1, pageSize: 20, total: rows.length, totalPages: 1 });
   });
   await page.route(`**/road-liabilities/${LIABILITY_ID}`, (route) =>
@@ -282,11 +382,14 @@ test.describe("Phase 15E Salik staff UI", () => {
 
     await page.getByTestId("road-liabilities-queue-parking").click();
     await expect(page.getByTestId("road-liability-row")).toHaveCount(1);
+    await expect(page.getByTestId("road-liabilities-summary")).toContainText("AED 12.50");
+    await expect(page.getByTestId("road-liabilities-summary")).not.toContainText("AED 8.00");
     await shot(page, "ar-desktop-parking-tab");
 
     await page.getByTestId("road-liabilities-queue-exceptions").click();
     await expect(page.getByTestId("salik-exceptions-panel")).toBeVisible();
-    await expect(page.getByTestId("salik-exceptions-panel")).toContainText("حيازة غير محسومة");
+    await expect(page.getByTestId("salik-exceptions-panel")).toContainText("تعذّر تحديد العقد المرتبط");
+    await expect(page.getByTestId("salik-exceptions-panel")).not.toContainText("لا تخمّن");
     await expect(page.getByTestId("salik-exceptions-panel")).toContainText("تعارض مع مرجع يدوي");
     await shot(page, "ar-desktop-exceptions");
 
@@ -303,26 +406,59 @@ test.describe("Phase 15E Salik staff UI", () => {
     await expect(page.getByTestId("road-liability-charge-current")).toContainText("AED 8.00");
     await page.getByTestId("road-liability-charge-amount").fill("9.00");
     await expect(page.getByTestId("road-liability-charge-additional")).toContainText("AED 1.00");
+    await expect(page.getByTestId("road-liability-charge-total-additional")).toContainText("AED 3.00");
+    await expect(page.getByTestId("road-liability-charge-dialog")).toContainText("AED 6.00");
     await shot(page, "ar-desktop-adjust-dialog");
   });
 
   test("English mobile workspace and RTL overflow checks", async ({ page }) => {
     await login(page, "en");
     await mockWorkspace(page);
-    for (const width of [360, 390, 768, 1024, 1366, 1920] as const) {
+    for (const width of [360, 390, 768, 1024, 1366, 1440, 1920] as const) {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
       await page.goto("/en/violations");
       await expect(page.getByTestId("road-liabilities-screen")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId("road-liabilities-summary")).toContainText("AED 20.50");
+      if (width < 720) {
+        const cards = page.getByTestId("road-liability-card");
+        await expect(cards.first()).toBeVisible();
+        const first = await cards.nth(0).boundingBox();
+        const second = await cards.nth(1).boundingBox();
+        expect(first && second && Math.abs(first.y - second.y) < 12).toBeTruthy();
+      } else {
+        await expect(page.getByTestId("road-liability-row").first()).toBeVisible();
+      }
+      await expect(page.getByTestId("road-liabilities-loading")).toHaveCount(0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       expect(overflow).toBeFalsy();
       await shot(page, `en-${width}-workspace`);
+      if (width < 720) {
+        await page.getByTestId("road-liability-card").first().scrollIntoViewIfNeeded();
+        await shot(page, `en-${width}-transactions`);
+      }
     }
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/ar/violations");
-    await expect(page.getByTestId("road-liability-card").first()).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    expect(overflow).toBeFalsy();
-    await shot(page, "ar-390-workspace");
+    for (const width of [360, 390, 768, 1024, 1366, 1440, 1920] as const) {
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+      await page.goto("/ar/violations");
+      await expect(page.getByTestId("road-liabilities-summary")).toContainText("AED 20.50");
+      if (width < 720) {
+        const cards = page.getByTestId("road-liability-card");
+        await expect(cards.first()).toBeVisible();
+        const first = await cards.nth(0).boundingBox();
+        const second = await cards.nth(1).boundingBox();
+        expect(first && second && Math.abs(first.y - second.y) < 12).toBeTruthy();
+      } else {
+        await expect(page.getByTestId("road-liability-row").first()).toBeVisible();
+      }
+      await expect(page.getByTestId("road-liabilities-loading")).toHaveCount(0);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      expect(overflow).toBeFalsy();
+      if (width === 390) {
+        await shot(page, "ar-390-workspace");
+        await page.getByTestId("road-liability-card").first().scrollIntoViewIfNeeded();
+        await shot(page, "ar-390-transactions");
+      }
+    }
   });
 
   test("contract finance, recon split, dashboard, salik linkage", async ({ page }) => {
@@ -362,49 +498,14 @@ test.describe("Phase 15E Salik staff UI", () => {
 
     await page.route("**/integrations/tars/salik**", (route) =>
       json(route, [
-        {
-          companyId: 1,
-          code: "ELITE",
-          status: "OK",
-          lastSuccessAt: "2026-12-20T12:00:00.000Z",
-          feedAvailability: {
-            pending: "available",
-            parking: "available",
-            trips: "available",
-            violations: "available",
-          },
-          snapshot: {
-            feeds: {
-              trips: {
-                checked: "2026-12-20T12:00:00.000Z",
-                rows: [
-                  {
-                    ref: "TRIP-1105",
-                    plate: "A 1105",
-                    place: "Al Barsha",
-                    at: "2026-12-20T08:15:00.000Z",
-                    amount: 600,
-                    due: 0,
-                  },
-                ],
-              },
-            },
-          },
-          financialIntegration: {
-            ingestEnabled: true,
-            attachEnabled: true,
-            links: [
-              {
-                feed: "trips",
-                officialRef: "TRIP-1105",
-                status: "customer_liability",
-                contractId: CONTRACT_ID,
-                contractNumber: "1105",
-                liabilityId: LIABILITY_ID,
-              },
-            ],
-          },
-        },
+        salikSnapshot({
+          ingestEnabled: true,
+          attachEnabled: true,
+          linkStatus: "customer_liability",
+          contractId: CONTRACT_ID,
+          contractNumber: "1105",
+          liabilityId: LIABILITY_ID,
+        }),
       ]),
     );
     await page.route("**/integrations/tars/sessions**", (route) => json(route, []));
@@ -420,6 +521,8 @@ test.describe("Phase 15E Salik staff UI", () => {
     );
     await page.goto("/en/integrations/tars");
     await expect(page.getByTestId("salik-panel")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("salik-balance")).not.toHaveText("—");
+    await expect(page.getByTestId("salik-feed-trips")).toContainText("1");
     await page.getByTestId("salik-feed-trips").click();
     await expect(page.getByTestId("salik-row").first()).toBeVisible();
     await page.getByTestId("salik-row").first().getByRole("button").first().click();
@@ -498,15 +601,15 @@ test.describe("Phase 15E Salik staff UI", () => {
             damages: 0,
             fuel: 0,
             late: 0,
-            salik: 2300,
-            salikToll: 1050,
+            salik: 2050,
+            salikToll: 800,
             salikParking: 1250,
             violations: 0,
             other: 0,
-            finalAmount: 2300,
+            finalAmount: 2050,
           },
-          chargesTotal: 2300,
-          finalAmount: 2300,
+          chargesTotal: 2050,
+          finalAmount: 2050,
         },
         renewals: [],
         actions: {
@@ -542,6 +645,17 @@ test.describe("Phase 15E Salik staff UI", () => {
               customerChargeAmount: 800,
               collectionStatus: "OPEN",
               destination: "DIRECT_COLLECTION",
+              postClose: false,
+              settled: false,
+            },
+            {
+              id: PARKING.id,
+              type: "SALIK_PARKING",
+              occurredAt: "2026-12-20T09:00:00.000Z",
+              officialAmount: 1250,
+              customerChargeAmount: 1250,
+              collectionStatus: "OPEN",
+              destination: null,
               postClose: false,
               settled: false,
             },
@@ -602,11 +716,11 @@ test.describe("Phase 15E Salik staff UI", () => {
             id: "line-toll",
             type: "SALIK",
             description: "Salik toll",
-            amount: 1050,
+            amount: 800,
             roadLiabilityId: LIABILITY_ID,
             externalReference: "TRIP-1105",
-            officialAmountSnapshot: 1050,
-            adjustmentAmount: 0,
+            officialAmountSnapshot: 600,
+            adjustmentAmount: 200,
             adjustmentReason: null,
           },
           {
@@ -615,23 +729,51 @@ test.describe("Phase 15E Salik staff UI", () => {
             description: "Salik parking",
             amount: 1250,
             roadLiabilityId: PARKING.id,
-            externalReference: "PARK-1106",
+            externalReference: "PARK-1105",
             officialAmountSnapshot: 1250,
             adjustmentAmount: 0,
             adjustmentReason: null,
           },
         ],
-        roadLiabilities: { attached: [], available: [] },
+        roadLiabilities: {
+          attached: [
+            {
+              id: LIABILITY_ID,
+              type: "SALIK_TOLL",
+              occurredAt: "2026-12-20T08:15:00.000Z",
+              officialAmount: 600,
+              adminFee: 200,
+              customerCharge: 800,
+              collectionStatus: "OPEN",
+              externalReference: "TRIP-1105",
+              attached: true,
+              reconciliationLineId: "line-toll",
+            },
+            {
+              id: PARKING.id,
+              type: "SALIK_PARKING",
+              occurredAt: "2026-12-20T09:00:00.000Z",
+              officialAmount: 1250,
+              adminFee: 0,
+              customerCharge: 1250,
+              collectionStatus: "OPEN",
+              externalReference: "PARK-1105",
+              attached: true,
+              reconciliationLineId: "line-park",
+            },
+          ],
+          available: [],
+        },
         totals: {
           damages: 0,
           fuel: 0,
           late: 0,
           other: 0,
-          salik: 2300,
-          salikToll: 1050,
+          salik: 2050,
+          salikToll: 800,
           salikParking: 1250,
           violations: 0,
-          finalAmount: 2300,
+          finalAmount: 2050,
         },
         reconciliation: {
           id: "recon-1",
@@ -645,8 +787,8 @@ test.describe("Phase 15E Salik staff UI", () => {
         collection: { paymentStatus: null, paymentMethod: null },
         outstandingRenewals: [],
         outstandingRenewalAmount: 0,
-        reconciliationChargesAmount: 2300,
-        settlementAmountDue: 2300,
+        reconciliationChargesAmount: 2050,
+        settlementAmountDue: 2050,
       }),
     );
     await page.goto("/en/contracts");
@@ -658,11 +800,15 @@ test.describe("Phase 15E Salik staff UI", () => {
     await shot(page, "en-desktop-contract-finance");
     await page.getByTestId("contract-detail").getByRole("button", { name: /^(Reconciliation|المطابقة)$/ }).click();
     await expect(page.getByTestId("reconciliation-summary")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("reconciliation-summary")).toContainText("AED 10.50");
+    await expect(page.getByTestId("reconciliation-road-liabilities")).not.toContainText("No Salik or traffic violations attached.");
+    await expect(page.getByTestId("reconciliation-summary")).toContainText("AED 8.00");
     await expect(page.getByTestId("reconciliation-summary")).toContainText("AED 12.50");
-    await expect(page.getByTestId("reconciliation-final-amount")).toContainText("AED 23.00");
+    await expect(page.getByTestId("reconciliation-final-amount")).toContainText("AED 20.50");
     await page.getByTestId("reconciliation-summary").scrollIntoViewIfNeeded();
     await shot(page, "en-desktop-reconciliation");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("reconciliation-final-amount")).toContainText("AED 20.50");
+    await shot(page, "en-390-reconciliation");
   });
 
   test("English desktop, Arabic mobile, empty error pagination and Salik company states", async ({ page }) => {
@@ -681,12 +827,24 @@ test.describe("Phase 15E Salik staff UI", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/ar/violations");
+    await expect(page.getByTestId("road-liabilities-summary")).toContainText("AED 20.50");
     await expect(page.getByTestId("road-liability-card").first()).toBeVisible();
+    await shot(page, "ar-390-workspace-loaded");
+    await page.getByTestId("road-liabilities-queue-exceptions").click();
+    await expect(page.getByTestId("salik-exceptions-panel")).toBeVisible();
+    await expect(page.getByTestId("salik-exceptions-panel")).toContainText("تعذّر تحديد العقد المرتبط");
+    await shot(page, "ar-390-exceptions");
+    await page.getByTestId("road-liabilities-queue-all").click();
     await page.getByTestId("road-liability-card").first().click();
     await expect(page.getByTestId("road-liability-detail")).toBeVisible();
     await shot(page, "ar-390-drawer");
+    await page.getByTestId("road-liability-charge-increase").click();
+    await expect(page.getByTestId("road-liability-charge-dialog")).toBeVisible();
+    await shot(page, "ar-390-adjust-dialog");
 
     await page.unroute("**/road-liabilities?**");
+    await page.unroute("**/road-liabilities/summary**");
+    await page.route("**/road-liabilities/summary**", (route) => json(route, summaryFor(null, true)));
     await page.route("**/road-liabilities?**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/summary") || url.pathname.includes("/exceptions")) {
@@ -698,6 +856,8 @@ test.describe("Phase 15E Salik staff UI", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/en/violations");
     await expect(page.getByTestId("road-liabilities-empty")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("road-liabilities-summary")).toContainText("AED 0.00");
+    await expect(page.getByTestId("road-liabilities-summary")).not.toContainText("AED 20.50");
     await shot(page, "en-desktop-empty");
 
     await page.unroute("**/road-liabilities?**");
@@ -733,40 +893,14 @@ test.describe("Phase 15E Salik staff UI", () => {
 
     await page.route("**/integrations/tars/salik**", (route) =>
       json(route, [
-        {
-          companyId: 1,
-          code: "ELITE",
-          status: "OK",
-          lastSuccessAt: "2026-12-20T12:00:00.000Z",
-          feedAvailability: {
-            pending: "available",
-            parking: "available",
-            trips: "available",
-            violations: "available",
-          },
-          snapshot: {
-            feeds: {
-              trips: {
-                checked: "2026-12-20T12:00:00.000Z",
-                rows: [{ ref: "TRIP-1105", plate: "A 1105", place: "Al Barsha", at: "2026-12-20T08:15:00.000Z", amount: 600, due: 0 }],
-              },
-            },
-          },
-          financialIntegration: {
-            ingestEnabled: false,
-            attachEnabled: false,
-            links: [
-              {
-                feed: "trips",
-                officialRef: "TRIP-1105",
-                status: "integration_disabled",
-                contractId: null,
-                contractNumber: null,
-                liabilityId: null,
-              },
-            ],
-          },
-        },
+        salikSnapshot({
+          ingestEnabled: false,
+          attachEnabled: false,
+          linkStatus: "integration_disabled",
+          contractId: null,
+          contractNumber: null,
+          liabilityId: null,
+        }),
         {
           companyId: 2,
           code: "UNIQUE",
@@ -793,6 +927,7 @@ test.describe("Phase 15E Salik staff UI", () => {
     await page.getByTestId("salik-company-UNIQUE").click();
     await shot(page, "en-desktop-salik-company-switch");
     await page.getByTestId("salik-company-ELITE").click();
+    await expect(page.getByTestId("salik-balance")).not.toHaveText("—");
     await page.getByTestId("salik-feed-trips").click();
     await expect(page.getByTestId("salik-row").first()).toBeVisible();
     await page.getByTestId("salik-row").first().getByRole("button").first().click();

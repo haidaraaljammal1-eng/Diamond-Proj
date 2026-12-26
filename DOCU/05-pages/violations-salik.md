@@ -291,7 +291,7 @@ Page → `useRoadLiabilities` → Zustand store → `road-liabilities.api.ts` �
 
 Visual hierarchy: five compact KPIs (outstanding Salik tolls, outstanding parking, outstanding violations, total outstanding customer amount, unresolved exceptions) → workspace tabs → toolbar (search, Company, authority, date, type, source, attribution, collection) → operational list or exception queue.
 
-The main row shows official amount, customer amount, and one derived `workState`. Occurrence times render in Dubai time. GPS is detection provenance, not an authority. Amount `null` renders “Awaiting Official Amount”, never `AED 0`. Outstanding KPIs use customer charge amounts when present and stay scoped by company and active filters. `GET /road-liabilities/summary` accepts the same filters as the list.
+The main row shows official amount, customer amount, and one derived `workState`. Occurrence times render in Dubai time. GPS is detection provenance, not an authority. Amount `null` renders “Awaiting Official Amount”, never `AED 0`. Official zero remains observation history only and is excluded from staff lists, queues, and outstanding counts. Outstanding KPIs use customer charge amounts when present and stay scoped by company and active filters. `GET /road-liabilities/summary` accepts the same filters as the list, so a parking tab cannot keep unrelated toll totals. An empty filtered list keeps outstanding KPIs at zero.
 
 Workspace tabs map to `kind=toll|parking|violation`, `queue=needs_attention|settled`, or the Salik exception queue. Pagination is server-side. Search covers vehicle, plate, contract, customer, and official reference.
 
@@ -313,6 +313,7 @@ Customer Charge Review happens in the Liability Drawer, not the table row and no
 
 - Official amount is read-only. Staff never edit RTA/Salik data.
 - Customer charge is editable only inside the Charge Review Dialog, defaulting to backend `suggestedCustomerChargeAmount`.
+- First confirmation and a later increase are distinct dialogs. Both show official amount, current amount, new amount, incremental increase, and total additional fees.
 - An increase requires a staff-entered reason. Equal amount does not. Optional note is allowed.
 - Read: `GET /road-liabilities/:id/customer-charge` (`violations.read`). Confirm: `POST /road-liabilities/:id/customer-charge/confirm` (`violations.charge`) with `{ customerChargeAmount, adjustmentReason?, adjustmentNote? }` only.
 - Backend derives destination: Contract REVIEW → Reconciliation line; Contract CLOSED → Post-Close Receivable (`OPEN`). Other Contract statuses are `NOT_ELIGIBLE`.

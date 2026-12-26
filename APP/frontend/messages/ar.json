@@ -1494,7 +1494,12 @@
       "financialSeparateHint": "الإغلاق المالي في دايموند والتسوية منفصلان عن إغلاق الاتفاقية على تارس.",
       "closeTarsAgreement": "إغلاق العقد على تارس",
       "closeTarsConfirmTitle": "إغلاق العقد على تارس؟",
-      "closeTarsConfirmBody": "إغلاق العقد {contractNumber} على تارس بعداد {mileage} ووقود {fuel} ووقت الإرجاع {returnTime}. يُرسل هذا بيانات الاستلام فقط ولا يغيّر مدفوعات دايموند.",
+      "closeTarsConfirmBody": "يُرسل هذا بيانات استلام السيارة فقط ولا يغيّر مدفوعات دايموند.",
+      "closeConfirmContract": "العقد",
+      "closeConfirmOdometer": "عداد المسافة",
+      "closeConfirmKm": "كم",
+      "closeConfirmFuel": "الوقود",
+      "closeConfirmReturn": "تاريخ ووقت الإرجاع بتوقيت دبي",
       "closeTarsConfirm": "إغلاق على تارس",
       "cancel": "إلغاء",
       "closeTarsFailed": "تعذر بدء الإغلاق على تارس. تحقق من الأهلية وحاول مرة أخرى.",
@@ -2939,9 +2944,9 @@
     }
   },
   "RoadLiabilities": {
-    "crumbs": "العمليات · الالتزامات المرورية",
+    "crumbs": "العمليات · المخالفات وسالك",
     "title": "المخالفات وسالك",
-    "subtitle": "متابعة الالتزامات المرورية وربطها بالمركبات والعقود والعملاء.",
+    "subtitle": "متابعة مخالفات السير ورسوم سالك والمواقف وربطها بالمركبات والعقود والعملاء.",
     "tarsSync": {
       "label": "{company}: آخر سحب من البوابة {last} · غير مطابق {unmatched}",
       "never": "لم يُسحب بعد",
@@ -2962,7 +2967,7 @@
       "outstandingParking": "رسوم المواقف المستحقة",
       "outstandingViolations": "المخالفات المستحقة",
       "outstandingTotal": "إجمالي المستحق على العملاء",
-      "unresolvedExceptions": "استثناءات غير محلولة"
+      "unresolvedExceptions": "حالات تحتاج مراجعة"
     },
     "queues": {
       "label": "طوابير العمل",
@@ -3037,7 +3042,7 @@
       "confirmedAfterGps": "رصد GPS ← تأكيد سالك"
     },
     "search": {
-      "inputLabel": "البحث في الالتزامات المرورية",
+      "inputLabel": "البحث في المخالفات ورسوم سالك",
       "placeholder": "ابحث بالمركبة أو اللوحة أو العقد أو العميل أو المرجع...",
       "button": "بحث",
       "clear": "مسح البحث"
@@ -3049,7 +3054,7 @@
       "advancedWithCount": "فلاتر متقدمة ({count})",
       "clearAdvanced": "مسح الفلاتر المتقدمة",
       "type": "نوع الحدث",
-      "source": "مصدر الرصد",
+      "source": "مصدر الحدث",
       "confirmation": "حالة التأكيد",
       "attribution": "حالة الربط",
       "collection": "حالة التحصيل",
@@ -3119,7 +3124,7 @@
     },
     "exceptions": {
       "loading": "جارٍ تحميل الاستثناءات…",
-      "empty": "لا توجد استثناءات سالك غير محلولة.",
+      "empty": "لا توجد حالات سالك تحتاج مراجعة.",
       "loadError": "تعذر تحميل الاستثناءات.",
       "retry": "إعادة محاولة الربط",
       "retryable": "يمكن إعادة المحاولة تلقائياً",
@@ -3127,36 +3132,36 @@
       "reason": {
         "PLATE_UNMATCHED": "مركبة غير معروفة",
         "COMPANY_MISMATCH": "عدم تطابق الشركة",
-        "CUSTODY_UNMATCHED": "لا توجد حيازة مطابقة",
-        "CUSTODY_AMBIGUOUS": "حيازة غير محسومة",
-        "PARKING_DATE_ONLY_UNRESOLVED": "مواقف بتاريخ فقط",
-        "CROSS_FEED_IDENTITY_UNRESOLVED": "تعارض هوية المعلق والمرحّل",
+        "CUSTODY_UNMATCHED": "لا يوجد عقد يغطي وقت الحدث",
+        "CUSTODY_AMBIGUOUS": "تعذّر تحديد العقد المرتبط",
+        "PARKING_DATE_ONLY_UNRESOLVED": "موقف بتاريخ فقط دون وقت محدد",
+        "CROSS_FEED_IDENTITY_UNRESOLVED": "تعارض بين الرحلة المعلّقة والمرحّلة",
         "COLLISION_MANUAL": "تعارض مع مرجع يدوي",
         "COLLISION_TARS": "تعارض مع مرجع تارس",
         "AMOUNT_CORRECTION": "تصحيح المبلغ الرسمي",
         "DEFERRED": "ربط مالي مؤجل",
-        "BLOCKED": "ترقية موقوفة",
-        "PLATE_AMBIGUOUS": "لوحة مركبة غير محسومة",
+        "BLOCKED": "الربط المالي متوقف",
+        "PLATE_AMBIGUOUS": "تعذّر تحديد المركبة من اللوحة",
         "PARKING_MULTI_RENTER": "أكثر من مستأجر في ذلك اليوم",
-        "IDENTITY_UNRESOLVED": "هوية رسمية غير محسومة",
-        "TIMESTAMP_UNRESOLVED": "وقت الحدث غير محسوم",
+        "IDENTITY_UNRESOLVED": "تعذّر تأكيد المرجع الرسمي",
+        "TIMESTAMP_UNRESOLVED": "تعذّر تأكيد وقت الحدث",
         "AMOUNT_INVALID": "المبلغ الرسمي غير صالح",
         "GENERIC": "يحتاج مراجعة"
       },
       "guidance": {
         "PLATE_UNMATCHED": "طابق اللوحة مع مركبة الأسطول. لا تنسب الحدث لشركة أخرى.",
         "COMPANY_MISMATCH": "شركة حساب سالك لا تطابق شركة المركبة أو العقد.",
-        "CUSTODY_UNMATCHED": "لا توجد فترة حيازة إيجار تغطي هذا الحدث.",
-        "CUSTODY_AMBIGUOUS": "أكثر من فترة حيازة قد تملك هذا الحدث. لا تخمّن.",
+        "CUSTODY_UNMATCHED": "لا يوجد عقد إيجار يغطي وقت هذا الحدث.",
+        "CUSTODY_AMBIGUOUS": "أكثر من عقد قد يرتبط بهذا الحدث. راجع الربط يدوياً قبل أي تحصيل.",
         "PARKING_DATE_ONLY_UNRESOLVED": "المواقف بتاريخ فقط. أكّد المستأجر لذلك اليوم بتوقيت دبي.",
         "CROSS_FEED_IDENTITY_UNRESOLVED": "مرجع المعلق والمرحّل غير متطابقين. أبقِ الحدثين قيد المراجعة.",
         "COLLISION_MANUAL": "مرجع أدخله الموظف يستخدم هذا الرقم الرسمي مسبقاً.",
         "COLLISION_TARS": "مخالفة تارس تستخدم هذا الرقم الرسمي مسبقاً.",
         "AMOUNT_CORRECTION": "تغير المبلغ الرسمي بعد أول تسجيل. راجع قبل أي تحصيل.",
         "DEFERRED": "الربط ينتظر انتهاء التسوية أو الدفع.",
-        "BLOCKED": "الترقية موقوفة حتى يُحل الاستثناء.",
-        "PLATE_AMBIGUOUS": "أكثر من مركبة تطابق هذه اللوحة. لا تخمّن.",
-        "PARKING_MULTI_RENTER": "أكثر من فترة حيازة تغطي يوم المواقف هذا.",
+        "BLOCKED": "الربط المالي متوقف حتى تُراجع هذه الحالة.",
+        "PLATE_AMBIGUOUS": "أكثر من مركبة تطابق هذه اللوحة. راجع الأسطول قبل الربط.",
+        "PARKING_MULTI_RENTER": "أكثر من عقد يغطي يوم هذا الموقف.",
         "IDENTITY_UNRESOLVED": "تعذر تأكيد المرجع الرسمي.",
         "TIMESTAMP_UNRESOLVED": "تعذر تأكيد وقت الحدث.",
         "AMOUNT_INVALID": "المبلغ الرسمي مفقود أو غير صالح.",
@@ -3173,7 +3178,7 @@
       "description": "هذه الصفحة تتطلب صلاحية violations.read."
     },
     "error": {
-      "generic": "تعذر تحميل الالتزامات المرورية. حاول مرة أخرى.",
+      "generic": "تعذر تحميل المخالفات ورسوم سالك. حاول مرة أخرى.",
       "RETURNED_CONTRACT_NOT_ELIGIBLE": "هذا العقد غير مؤهل للتحصيل اليدوي من البطاقة المحفوظة.",
       "REFERENCE_ALREADY_USED": "رقم المخالفة مستخدم مسبقاً لهذا النوع من الرسوم.",
       "REFERENCE_IN_PROGRESS": "يوجد تحصيل قيد المعالجة لهذا رقم المخالفة. انتظر النتيجة أو تواصل مع الدعم.",
@@ -3182,7 +3187,7 @@
       "STAFF_MANUAL_IDEMPOTENCY_UNRESOLVED": "تعذر إكمال هذا التحصيل بأمان. انتظر قليلاً ثم أعد المحاولة، أو تواصل مع الدعم مع رقم الطلب."
     },
     "pageTabs": {
-      "liabilities": "الالتزامات المرورية",
+      "liabilities": "المخالفات والرسوم",
       "returnedContracts": "التحصيل اليدوي"
     },
     "returnedContracts": {
@@ -3238,6 +3243,8 @@
       "suggested": "المبلغ المقترح على العميل",
       "customerCharge": "المبلغ على العميل",
       "additional": "الزيادة",
+      "incrementalIncrease": "مقدار الزيادة الحالية",
+      "totalAdditional": "إجمالي الرسوم الإضافية",
       "reason": "سبب الزيادة",
       "note": "ملاحظة (اختياري)",
       "review": "مراجعة المبلغ على العميل",
@@ -3248,6 +3255,7 @@
       "confirm": "تثبيت المبلغ على العميل",
       "cancel": "إلغاء",
       "dialogTitle": "تثبيت المبلغ على العميل",
+      "increaseDialogTitle": "زيادة المبلغ على العميل",
       "dialogSubtitle": "راجع المبلغ الذي سيتم تحميله على العميل.",
       "gpsPending": "بانتظار التأكيد الرسمي قبل إضافة أي مبلغ على العميل.",
       "destinationReconciliation": "سيتم إضافة المبلغ إلى التسوية الحالية للعقد.",

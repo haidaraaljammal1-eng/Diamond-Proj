@@ -900,7 +900,7 @@ export function SalikPanel({
                                     {link.contractId ? (
                                       <>
                                         {" · "}
-                                        <a href={`../contracts?focus=${link.contractId}`}>
+                                        <a className={styles.financeLink} href={`../contracts?focus=${link.contractId}`}>
                                           {t("openContract")}
                                         </a>
                                       </>
@@ -908,7 +908,7 @@ export function SalikPanel({
                                     {link.liabilityId ? (
                                       <>
                                         {" · "}
-                                        <a href={`../violations?focus=${link.liabilityId}`}>
+                                        <a className={styles.financeLink} href={`../violations?focus=${link.liabilityId}`}>
                                           {t("openLiability")}
                                         </a>
                                       </>
@@ -1073,13 +1073,13 @@ function FragmentRow({
                     {link.contractId ? (
                       <>
                         {" · "}
-                        <a href={`../contracts?focus=${link.contractId}`}>{t("openContract")}</a>
+                        <a className={styles.financeLink} href={`../contracts?focus=${link.contractId}`}>{t("openContract")}</a>
                       </>
                     ) : null}
                     {link.liabilityId ? (
                       <>
                         {" · "}
-                        <a href={`../violations?focus=${link.liabilityId}`}>{t("openLiability")}</a>
+                        <a className={styles.financeLink} href={`../violations?focus=${link.liabilityId}`}>{t("openLiability")}</a>
                       </>
                     ) : null}
                   </dd>

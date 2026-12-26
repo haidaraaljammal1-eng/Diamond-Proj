@@ -376,8 +376,11 @@ export function ReconciliationRoadLiabilitiesSection({
   const t = useTranslations("Contracts");
   const editable = isReconciliationEditable(data);
   const { attached, available } = data.roadLiabilities;
+  const roadChargeLines = data.lines.filter(
+    (line) => line.type === "SALIK" || line.type === "SALIK_PARKING" || line.type === "VIOLATION",
+  );
 
-  if (attached.length === 0 && available.length === 0) {
+  if (attached.length === 0 && available.length === 0 && roadChargeLines.length === 0) {
     return (
       <section
         id={SECTION_IDS.liabilities}
@@ -424,6 +427,20 @@ export function ReconciliationRoadLiabilitiesSection({
           <>
             <p className={styles.groupLabel}>{t("finalReconciliation.attachedLiabilities")}</p>
             <RoadLiabilityTable items={attached} showReview={false} editable={false} confirmPending={false} />
+          </>
+        ) : null}
+
+        {attached.length === 0 && available.length === 0 && roadChargeLines.length > 0 ? (
+          <>
+            <p className={styles.groupLabel}>{t("finalReconciliation.attachedLiabilities")}</p>
+            <ul className={styles.lineList} data-testid="reconciliation-road-charge-lines">
+              {roadChargeLines.map((line) => (
+                <li key={line.id} className={styles.lineItem}>
+                  <span>{line.description}</span>
+                  <bdi dir="ltr">{formatFilsAsAed(line.amount)}</bdi>
+                </li>
+              ))}
+            </ul>
           </>
         ) : null}
       </div>

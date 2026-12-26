@@ -36,6 +36,7 @@ export async function loadContractRoadLiabilityFinance(
     attributedContractId: contractId,
     confirmationStatus: "CONFIRMED" as const,
     collectionStatus: { not: "VOID" as const },
+    OR: [{ amount: null }, { amount: { gt: 0 } }],
   };
   const select = {
     id: true,

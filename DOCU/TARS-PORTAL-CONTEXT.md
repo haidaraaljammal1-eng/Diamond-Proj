@@ -97,3 +97,11 @@ Verified on disposable `127.0.0.1:5435/haidara_test`:
 - Backend/frontend typecheck and sequential production builds succeeded.
 
 Phase 15F remains the next financial-operations slice after this UI integration.
+
+## Phase 15E.1 — gallery audit, financial consistency, and staff UX
+
+Independent review of the Phase 15E gallery. Financial flags stay off. No live portal, operational database, worker rebuild, installer, push, merge, or deployment.
+
+Confirmed production fixes: Salik staff status now requires snapshot balance and feed evidence before showing a full sync; official zero liabilities stay out of list/summary/outstanding queries; reconciliation no longer claims that no Salik is attached when road-charge lines exist; a failed TARS close is not presented as still in progress. Playwright fixtures now use one coherent contract dataset (`AED 20.50` outstanding and reconciliation) and wait for settled content.
+
+Staff UX: compact mobile header, two-column KPI/cards, prominent outstanding total, keyboard tabs, collapsible advanced filters, operational Arabic exception copy (`تعذّر تحديد العقد المرتبط`), structured TARS close confirmation, and gold financial links on the Salik monitor.

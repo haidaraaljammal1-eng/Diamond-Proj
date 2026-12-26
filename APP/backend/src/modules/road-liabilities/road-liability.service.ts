@@ -401,6 +401,9 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
 
   function buildListWhere(query: ListRoadLiabilitiesQuery): Prisma.RoadLiabilityWhereInput {
     const and: Prisma.RoadLiabilityWhereInput[] = [];
+    // Official zero is history on the observation only. GPS predictions keep a
+    // null amount and stay visible; a stored 0 must never enter staff queues.
+    and.push({ OR: [{ amount: null }, { amount: { gt: 0 } }] });
     if (query.collectionStatus !== "void") {
       and.push({ collectionStatus: { not: "VOID" } });
     }

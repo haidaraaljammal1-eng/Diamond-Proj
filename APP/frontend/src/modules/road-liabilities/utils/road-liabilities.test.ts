@@ -131,7 +131,7 @@ describe("summary rendering and confirmed amount", () => {
     assert.equal(kpi.unresolvedExceptions, "Unresolved exceptions");
     assert.equal(kpiAr.outstandingTolls, "رسوم سالك المستحقة");
     assert.equal(kpiAr.outstandingTotal, "إجمالي المستحق على العملاء");
-    assert.equal(kpiAr.unresolvedExceptions, "استثناءات غير محلولة");
+    assert.equal(kpiAr.unresolvedExceptions, "حالات تحتاج مراجعة");
   });
 
   it("does not fold GPS predictions into the confirmed amount helper", () => {

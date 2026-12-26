@@ -92,13 +92,16 @@ export function RoadLiabilitiesScreen() {
 
   const header = (
     <PageHeader
+      density="compact"
       crumbs={t("crumbs")}
       title={t("title")}
       subtitle={t("subtitle")}
       actions={
         page.isAllowed ? (
           <div className={styles.headerActions}>
-            <TarsFinesStatusChip />
+            <div className={styles.syncChip}>
+              <TarsFinesStatusChip />
+            </div>
             <Button
               type="button"
               variant="secondary"
@@ -168,11 +171,19 @@ export function RoadLiabilitiesScreen() {
       />
 
       {exceptionsOpen ? (
-        <div className={styles.surface}>
+        <div
+          id="road-liabilities-workspace-panel"
+          role="tabpanel"
+          className={styles.surface}
+        >
           <SalikExceptionsPanel companyId={page.query.companyId} search={page.query.search} />
         </div>
       ) : (
-      <div className={styles.surface}>
+      <div
+        id="road-liabilities-workspace-panel"
+        role="tabpanel"
+        className={styles.surface}
+      >
         <RoadLiabilitiesList
           items={page.items}
           meta={page.pagination}

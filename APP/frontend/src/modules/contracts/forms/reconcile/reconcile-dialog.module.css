@@ -573,6 +573,26 @@
   color: var(--diamond-dim);
 }
 
+.lineList {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lineItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--diamond-hair);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
+
 .liabilityTableWrap {
   overflow-x: auto;
   margin-block-end: 14px;

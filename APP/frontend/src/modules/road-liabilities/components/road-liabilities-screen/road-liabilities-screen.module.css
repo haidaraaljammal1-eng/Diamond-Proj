@@ -12,6 +12,25 @@
   flex-wrap: wrap;
 }
 
+.syncChip {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .headerActions {
+    width: 100%;
+  }
+
+  .syncChip {
+    flex: 1 1 100%;
+  }
+
+  .syncChip :global(div) {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+
 .denied {
   padding: 18px;
   border: 1px solid var(--diamond-hair);

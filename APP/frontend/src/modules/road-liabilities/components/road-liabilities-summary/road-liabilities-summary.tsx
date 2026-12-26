@@ -60,6 +60,7 @@ export function RoadLiabilitiesSummaryStrip({
         />
         <StatCard
           compact
+          className={styles.total}
           icon={<Icon name="mdi:cash-multiple" size={15} />}
           label={t("kpi.outstandingTotal")}
           value={money(summary?.confirmedOpenAmount)}

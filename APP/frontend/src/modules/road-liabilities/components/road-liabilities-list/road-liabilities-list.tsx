@@ -69,12 +69,12 @@ export function RoadLiabilitiesList({
       />
 
       {loading && items.length === 0 ? (
-        <>
+        <div data-testid="road-liabilities-loading">
           <div className={styles.skeleton} />
           <div className={styles.skeleton} />
           <div className={styles.skeleton} />
           <div className={styles.skeleton} />
-        </>
+        </div>
       ) : null}
 
       {error ? (

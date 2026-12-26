@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 test.use({ channel: "chrome" });
+test.describe.configure({ timeout: 360_000 });
 
 const SHOTS =
   process.env.PHASE14_SHOT_DIR?.trim() ||
@@ -282,6 +283,8 @@ test.describe("Phase 14 TARS staff controls", () => {
     await shot(page, "en-desktop-contract-tars-close");
     await tars.getByTestId("tars-close-agreement").click();
     await expect(page.getByTestId("tars-close-confirm")).toBeVisible();
+    await expect(page.getByTestId("tars-close-confirm")).toContainText("12340");
+    await expect(page.getByTestId("tars-close-confirm")).toContainText("km");
     await shot(page, "en-desktop-close-confirm");
   });
 
@@ -319,7 +322,7 @@ test.describe("Phase 14 TARS staff controls", () => {
 
     await page.unroute("**/contracts/*/tars");
     await mockTars(page, {
-      closeAction: { eligible: false, ineligibleReasons: ["CLOSE_IN_PROGRESS"] },
+      closeAction: { eligible: true, ineligibleReasons: [] },
       operations: { ...OFFICIAL("SUCCEEDED"), returnRental: "FAILED" },
       operationDetails: {
         returnRental: {
@@ -335,6 +338,8 @@ test.describe("Phase 14 TARS staff controls", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await openFirstContract(page, "en");
     await expect(page.getByText(/Return|RETURN|إرجاع/i).first()).toBeVisible();
+    await expect(page.getByTestId("contract-tars").getByText("Operation failed")).toBeVisible();
+    await expect(page.getByText("A close operation is already in progress")).toHaveCount(0);
     await shot(page, "en-desktop-return-failed");
 
     await page.unroute("**/contracts/*/tars");

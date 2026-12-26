@@ -102,12 +102,38 @@
   margin-top: 4px;
 }
 
+.confirmFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 12px;
+}
+
+.confirmFields dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--diamond-muted);
+}
+
+.confirmFields dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--diamond-ink);
+}
+
 .dialogActions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 12px;
+}
+
+@media (max-width: 430px) {
+  .confirmFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .error {

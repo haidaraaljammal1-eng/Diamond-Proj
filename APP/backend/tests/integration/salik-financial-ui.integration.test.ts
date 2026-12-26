@@ -307,6 +307,69 @@ if (!RUN) {
       assert.equal(unique.json().data.outstandingParkingAmount, 0);
     });
 
+    test("parking summary scopes outstanding KPIs to the active kind", async () => {
+      const parking = await app.inject({
+        method: "GET",
+        url: `/road-liabilities/summary?companyId=${eliteId}&kind=parking`,
+        headers: auth(adminToken),
+      });
+      assert.equal(parking.statusCode, 200, parking.body);
+      const summary = parking.json().data;
+      assert.equal(summary.outstandingSalikTollAmount, 0);
+      assert.equal(summary.outstandingParkingAmount, 1250);
+      assert.equal(summary.confirmedOpenAmount, 1250);
+    });
+
+    test("empty search keeps summary outstanding at zero", async () => {
+      const summary = await app.inject({
+        method: "GET",
+        url: `/road-liabilities/summary?companyId=${eliteId}&search=NO-SUCH-${run}`,
+        headers: auth(adminToken),
+      });
+      assert.equal(summary.statusCode, 200, summary.body);
+      assert.equal(summary.json().data.confirmedOpenAmount, 0);
+      assert.equal(summary.json().data.outstandingSalikTollAmount, 0);
+      const list = await app.inject({
+        method: "GET",
+        url: `/road-liabilities?companyId=${eliteId}&search=NO-SUCH-${run}&page=1&pageSize=20`,
+        headers: auth(adminToken),
+      });
+      assert.equal(list.json().data.length, 0);
+    });
+
+    test("official zero stays out of financial queues and outstanding counts", async () => {
+      const zero = await prisma.roadLiability.create({
+        data: {
+          type: "SALIK_TOLL",
+          vehicleId: eliteVehicleId,
+          occurredAt: new Date("2026-12-20T07:00:00.000Z"),
+          amount: 0,
+          currency: "AED",
+          authoritativeSourceKey: "SALIK",
+          authoritativeExternalReference: `ZERO-${run}`,
+          confirmationStatus: "CONFIRMED",
+          attributionStatus: "MATCHED",
+          collectionStatus: "NOT_READY",
+          attributedContractId: eliteContractId,
+          confirmedAt: new Date(),
+        },
+      });
+      const list = await app.inject({
+        method: "GET",
+        url: `/road-liabilities?companyId=${eliteId}&search=ZERO-${run}&page=1&pageSize=20`,
+        headers: auth(adminToken),
+      });
+      assert.equal(list.json().data.length, 0);
+      const summary = await app.inject({
+        method: "GET",
+        url: `/road-liabilities/summary?companyId=${eliteId}&search=ZERO-${run}`,
+        headers: auth(adminToken),
+      });
+      assert.equal(summary.json().data.confirmedOpenAmount, 0);
+      assert.equal(summary.json().data.total, 0);
+      await prisma.roadLiability.delete({ where: { id: zero.id } });
+    });
+
     test("kind filter and search stay server-side", async () => {
       const parking = await app.inject({
         method: "GET",
@@ -354,6 +417,18 @@ if (!RUN) {
       assert.equal(finance.outstandingViolationAmount, 0);
       assert.equal(finance.outstandingTotal, 2050);
       assert.ok(finance.items.some((item: { id: string }) => item.id === violationId));
+      assert.ok(finance.items.some((item: { id: string }) => item.id === parkingId));
+      assert.ok(finance.items.every((item: { id: string }) => item.id !== uniqueTollId));
+
+      const unique = await app.inject({
+        method: "GET",
+        url: `/contracts/${uniqueContractId}`,
+        headers: auth(adminToken),
+      });
+      assert.equal(unique.statusCode, 200, unique.body);
+      const uniqueFinance = unique.json().data.roadLiabilityFinance;
+      assert.equal(uniqueFinance.outstandingTotal, 420);
+      assert.ok(uniqueFinance.items.every((item: { id: string }) => item.id === uniqueTollId));
     });
 
     test("exception queue is readable and retry requires charge permission", async () => {

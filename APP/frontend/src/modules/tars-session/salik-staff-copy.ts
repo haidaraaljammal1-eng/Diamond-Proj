@@ -6,10 +6,16 @@ export function feedAvailabilityOf(
   summary: SalikSummary,
   feed: FeedName,
 ): SalikFeedAvailability {
-  const listed = summary.feedAvailability?.[feed];
-  if (listed) return listed;
   const snapshot = summary.snapshot.feeds[feed];
-  if (!snapshot) return summary.status.includes("FAILED") ? "failed" : "missing";
+  const listed = summary.feedAvailability?.[feed];
+  if (!snapshot) {
+    if (listed === "available" || listed === "unverified" || listed === "warning") {
+      return summary.status.includes("FAILED") ? "failed" : "missing";
+    }
+    if (listed) return listed;
+    return summary.status.includes("FAILED") ? "failed" : "missing";
+  }
+  if (listed) return listed;
   if (snapshot.warning === "UNVERIFIED") return "unverified";
   if (snapshot.warning === "COUNT_MISMATCH") return "warning";
   return "available";
@@ -79,6 +85,7 @@ export function staffSyncStatus(summary: SalikSummary): SalikSummary["status"] {
   if (summary.status.startsWith("DRY_")) return summary.status;
   const evidence = partialSyncEvidence(summary);
   const incomplete =
+    !evidence.balanceUpdated ||
     evidence.missingFeeds.length > 0 ||
     evidence.unverifiedFeeds.length > 0 ||
     evidence.warningFeeds.length > 0;

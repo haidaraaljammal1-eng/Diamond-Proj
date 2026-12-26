@@ -35,6 +35,33 @@ test("partial evidence reports balance and missing feeds without inventing succe
   assert.deepEqual(evidence.unverifiedFeeds, ["violations"]);
 });
 
+test("listed available without snapshot evidence stays missing", () => {
+  const summary: SalikSummary = {
+    companyId: 1,
+    code: "ELITE",
+    status: "OK",
+    feedAvailability: {
+      pending: "available",
+      parking: "available",
+      trips: "available",
+      violations: "available",
+    },
+    snapshot: { feeds: { trips: { checked: "2026-12-20T12:00:00.000Z", rows: [] } } },
+  };
+  assert.equal(feedAvailabilityOf(summary, "pending"), "missing");
+  assert.equal(feedAvailabilityOf(summary, "trips"), "available");
+  assert.equal(staffSyncStatus(summary), "PARTIAL");
+});
+
+test("missing balance downgrades a claimed OK sync", () => {
+  const summary: SalikSummary = {
+    ...salikPanelFixture[0]!,
+    snapshot: { ...salikPanelFixture[0]!.snapshot, balance: undefined },
+  };
+  assert.equal(partialSyncEvidence(summary).balanceUpdated, false);
+  assert.equal(staffSyncStatus(summary), "PARTIAL");
+});
+
 test("verified empty feeds stay available rather than missing", () => {
   const summary: SalikSummary = {
     companyId: 1,

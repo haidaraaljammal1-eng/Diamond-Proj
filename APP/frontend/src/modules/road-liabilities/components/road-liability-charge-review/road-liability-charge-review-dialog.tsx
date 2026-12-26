@@ -47,11 +47,12 @@ export function RoadLiabilityChargeReviewDialog({
     review.destination === "POST_CLOSE_RECEIVABLE"
       ? t("charge.destinationPostClose")
       : t("charge.destinationReconciliation");
+  const increasing = review.state === "LOCKED";
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={t("charge.dialogTitle")}
+      title={increasing ? t("charge.increaseDialogTitle") : t("charge.dialogTitle")}
       description={destinationNote}
       closeLabel={t("detail.close")}
     >
@@ -160,14 +161,12 @@ function ChargeReviewForm({
       </p>
 
       <div className={styles.field}>
-        {increasing ? (
-          <div className={styles.row}>
-            <span>{t("charge.currentCustomer")}</span>
-            <b dir="ltr" data-testid="road-liability-charge-current">
-              {formatFilsAsAed(currentCustomer)}
-            </b>
-          </div>
-        ) : null}
+        <div className={styles.row}>
+          <span>{t("charge.currentCustomer")}</span>
+          <b dir="ltr" data-testid="road-liability-charge-current">
+            {formatFilsAsAed(increasing ? currentCustomer : review.officialAmount)}
+          </b>
+        </div>
         <label htmlFor={amountId}>
           {increasing ? t("charge.newCustomer") : t("charge.customerCharge")}
         </label>
@@ -196,8 +195,12 @@ function ChargeReviewForm({
       </div>
 
       <div className={styles.preview} data-testid="road-liability-charge-additional">
-        <span>{increasing ? t("charge.difference") : t("charge.additional")}</span>
+        <span>{t("charge.incrementalIncrease")}</span>
         <b dir="ltr">{formatFilsAsAed(Math.max(0, increasing ? difference : additional))}</b>
+      </div>
+      <div className={styles.preview} data-testid="road-liability-charge-total-additional">
+        <span>{t("charge.totalAdditional")}</span>
+        <b dir="ltr">{formatFilsAsAed(Math.max(0, additional))}</b>
       </div>
 
       {showReason ? (

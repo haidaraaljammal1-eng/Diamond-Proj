@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { Button } from "@/shared/components/ui/button";
 import { DataSearch } from "@/shared/components/data-search";
 import { DateRangePicker } from "@/shared/components/ui/date-range-picker";
 import { Select } from "@/shared/components/ui/select";
@@ -104,6 +106,7 @@ export function RoadLiabilitiesToolbar({
     })),
   ];
   const advancedCount = countRoadLiabilityAdvancedFilters(query);
+  const [advancedOpen, setAdvancedOpen] = useState(advancedCount > 0);
 
   return (
     <div className={styles.toolbar} data-testid="road-liabilities-toolbar">
@@ -172,8 +175,23 @@ export function RoadLiabilitiesToolbar({
           }}
         />
         <p className={styles.count}>{resultsLabel}</p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className={styles.advancedTrigger}
+          aria-expanded={advancedOpen}
+          aria-controls="road-liabilities-advanced"
+          data-testid="road-liabilities-advanced-toggle"
+          onClick={() => setAdvancedOpen((open) => !open)}
+        >
+          {advancedCount > 0
+            ? t("filters.advancedWithCount", { count: advancedCount })
+            : t("filters.advanced")}
+        </Button>
       </div>
-      <div className={styles.row} data-testid="road-liabilities-advanced">
+      {advancedOpen ? (
+      <div className={styles.row} id="road-liabilities-advanced" data-testid="road-liabilities-advanced">
         <div className={styles.filter}>
           <p className={styles.filterLabel}>{t("filters.type")}</p>
           <Select
@@ -224,6 +242,7 @@ export function RoadLiabilitiesToolbar({
           </button>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 }

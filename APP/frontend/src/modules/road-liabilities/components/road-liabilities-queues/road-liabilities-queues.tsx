@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import type {
   RoadLiabilityKindFilter,
@@ -47,9 +48,22 @@ export function RoadLiabilitiesQueues({
 }: RoadLiabilitiesQueuesProps) {
   const t = useTranslations("RoadLiabilities");
   const value = workspaceTabFromQuery(queue, kind, exceptionsOpen);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const move = (direction: -1 | 1) => {
+    const index = TABS.indexOf(value);
+    const next = TABS[(index + direction + TABS.length) % TABS.length]!;
+    onChange(next);
+    queueMicrotask(() => {
+      listRef.current
+        ?.querySelector<HTMLButtonElement>(`[data-testid="road-liabilities-queue-${next}"]`)
+        ?.focus();
+    });
+  };
 
   return (
     <div
+      ref={listRef}
       className={styles.queues}
       role="tablist"
       aria-label={t("queues.label")}
@@ -62,11 +76,22 @@ export function RoadLiabilitiesQueues({
             key={tab}
             type="button"
             role="tab"
+            id={`road-liabilities-tab-${tab}`}
             aria-selected={active}
+            aria-controls="road-liabilities-workspace-panel"
+            tabIndex={active ? 0 : -1}
             className={styles.tab}
             data-active={active ? "true" : "false"}
             data-testid={`road-liabilities-queue-${tab}`}
             onClick={() => onChange(tab)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                event.preventDefault();
+                const rtl = document.documentElement.dir === "rtl";
+                const forward = event.key === "ArrowRight" ? 1 : -1;
+                move((rtl ? -forward : forward) as -1 | 1);
+              }
+            }}
           >
             {t(`queues.${tab}`)}
           </button>
