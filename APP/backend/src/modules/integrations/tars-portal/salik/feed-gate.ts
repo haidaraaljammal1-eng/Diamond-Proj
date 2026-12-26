@@ -20,6 +20,12 @@ export function salikFinancialIngestEnabled(): boolean {
   return process.env.SALIK_FINANCIAL_INGEST_ENABLED === "true";
 }
 
+export function salikFinancialAttachEnabled(): boolean {
+  return (
+    salikFinancialIngestEnabled() && process.env.SALIK_FINANCIAL_ATTACH_ENABLED === "true"
+  );
+}
+
 /**
  * Evaluate one finish payload per feed. PARTIAL reads may ingest independently
  * verified feeds. Retained merged snapshot rows are never treated as fresh.

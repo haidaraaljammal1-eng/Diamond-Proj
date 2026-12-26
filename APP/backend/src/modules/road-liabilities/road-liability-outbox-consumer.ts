@@ -41,25 +41,32 @@ export function createRoadLiabilityOutboxConsumer(app: FastifyInstance) {
 
     const contract = await prisma.contract.findUnique({
       where: { id: contractId },
-      select: { contractNumber: true },
+      select: { contractNumber: true, vehicle: { select: { plateNumber: true, vehicleName: true } } },
     });
 
     const userIds = await permissionHolders(PERMISSIONS.VIOLATIONS_CHARGE);
     if (userIds.length === 0) return;
 
-    const amountLabel = amount != null ? `${amount} AED` : "";
+    const amountLabel = amount != null ? `${amount} fils` : "";
+    const sourceKey = String(payload.sourceKey ?? "");
+    const vehicleLabel = contract?.vehicle.plateNumber ?? contract?.vehicle.vehicleName ?? "";
+    const contractNumber = String(payload.contractNumber ?? contract?.contractNumber ?? contractId);
     await app.notify.send({
       eventKey: ROAD_LIABILITY_CHARGEABLE_NOTIFICATION,
       userIds,
       title: "مخالفة جديدة قابلة للتحصيل",
       body: amountLabel
-        ? `تم تسجيل مخالفة بقيمة ${amountLabel} مرتبطة بالعقد ${contract?.contractNumber ?? contractId}.`
-        : `تم تسجيل مخالفة مرتبطة بالعقد ${contract?.contractNumber ?? contractId}.`,
+        ? `تم تسجيل ${type} بقيمة ${amountLabel} للمركبة ${vehicleLabel} على العقد ${contractNumber}${sourceKey ? ` من ${sourceKey}` : ""}.`
+        : `تم تسجيل مخالفة مرتبطة بالعقد ${contractNumber}.`,
       data: {
         liabilityId,
         contractId,
+        contractNumber,
+        vehicleId: payload.vehicleId ?? null,
         type,
         amount,
+        sourceKey,
+        automatic: payload.automatic === true,
       },
       dedupeKeyPrefix: `${ROAD_LIABILITY_CHARGEABLE_NOTIFICATION}:${liabilityId}`,
     });

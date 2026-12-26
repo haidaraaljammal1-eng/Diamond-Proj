@@ -191,6 +191,8 @@ export const ReconciliationTotalsSchema = z.object({
   late: z.number().int(),
   other: z.number().int(),
   salik: z.number().int(),
+  salikToll: z.number().int(),
+  salikParking: z.number().int(),
   violations: z.number().int(),
   finalAmount: z.number().int(),
 });

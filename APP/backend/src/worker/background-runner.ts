@@ -13,6 +13,7 @@ import { runWhatsAppOutboundRecoveryCycle } from "src/modules/whatsapp/whatsapp.
 import { runPushoverInAppNotificationCleanup } from "src/modules/notification-delivery/pushover-in-app-mirror.service";
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
+import { attachEligibleSalikEvents } from "src/modules/integrations/tars-portal/salik/financial-attach";
 
 /**
  * The background cycles of the system, driven either by the in-process
@@ -77,6 +78,14 @@ export function createBackgroundRunner(app: FastifyInstance) {
       }
     } catch (err) {
       app.log.error({ err }, "road-liability-outbox: cycle failed");
+    }
+    try {
+      const salikAttach = await attachEligibleSalikEvents(app);
+      if (salikAttach.attached) {
+        app.log.info(salikAttach, "salik-financial-attach: cycle");
+      }
+    } catch (err) {
+      app.log.error({ err }, "salik-financial-attach: cycle failed");
     }
     try {
       const inv = await invoiceOutbox.runInvoiceOutboxCycle();

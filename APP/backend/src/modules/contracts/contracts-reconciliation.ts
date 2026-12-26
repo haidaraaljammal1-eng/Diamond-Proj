@@ -38,6 +38,8 @@ export type ReconciliationTotalsBreakdown = {
   late: number;
   other: number;
   salik: number;
+  salikToll: number;
+  salikParking: number;
   violations: number;
   finalAmount: number;
 };
@@ -263,6 +265,8 @@ export function computeTotalsBreakdown(
     late: 0,
     other: 0,
     salik: 0,
+    salikToll: 0,
+    salikParking: 0,
     violations: 0,
     finalAmount: 0,
   };
@@ -281,8 +285,12 @@ export function computeTotalsBreakdown(
         totals.other += line.amount;
         break;
       case "SALIK":
+        totals.salik += line.amount;
+        totals.salikToll += line.amount;
+        break;
       case "SALIK_PARKING":
         totals.salik += line.amount;
+        totals.salikParking += line.amount;
         break;
       case "VIOLATION":
         totals.violations += line.amount;

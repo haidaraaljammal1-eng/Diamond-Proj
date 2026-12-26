@@ -20,6 +20,7 @@ import type { ConfirmRoadLiabilityChargeSchema } from "src/modules/contracts/con
 import type { z } from "zod";
 import type { RoadLiabilityCustomerChargeReview } from "src/modules/road-liabilities/road-liability.schema";
 import { persistRoadLiabilityCustomerChargeInTx } from "src/modules/road-liabilities/road-liability-customer-charge.persist";
+import { reconciliationTotalsFromLines } from "src/modules/contracts/contracts-road-liability-charge";
 
 type ConfirmInput = z.infer<typeof ConfirmRoadLiabilityChargeSchema>;
 
@@ -187,6 +188,107 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
     });
   }
 
+  async function increaseUnlockedCharge(
+    tx: Tx,
+    input: {
+      existing: {
+        id: string;
+        officialAmountSnapshot: number;
+        customerChargeAmount: number;
+        contractPaymentId: string | null;
+        destinationType: "RECONCILIATION" | "POST_CLOSE_RECEIVABLE" | "DIRECT_COLLECTION";
+        reconciliationLineId: string | null;
+        postCloseReceivable: { id: string } | null;
+      };
+      derived: Extract<ReturnType<typeof deriveCustomerChargeAdjustment>, { ok: true }>;
+      actorUserId: number;
+      liabilityId: string;
+      contract: {
+        id: string;
+        status: ContractStatus;
+        reconciliation: { id: string; finalizedAt: Date | null; settledAt: Date | null } | null;
+      };
+    },
+  ) {
+    if (input.derived.customerChargeAmount <= input.existing.customerChargeAmount) return null;
+    if (input.derived.officialAmount !== input.existing.officialAmountSnapshot) return null;
+    if (input.existing.contractPaymentId) return null;
+    const liability = await tx.roadLiability.findUnique({ where: { id: input.liabilityId } });
+    if (!liability || liability.collectionStatus === "SETTLED") return null;
+    if (input.existing.destinationType === "RECONCILIATION") {
+      if (input.contract.status !== "REVIEW") return null;
+      if (input.contract.reconciliation?.finalizedAt || input.contract.reconciliation?.settledAt) {
+        return null;
+      }
+    }
+    if (input.existing.destinationType === "POST_CLOSE_RECEIVABLE") {
+      const receivable = await tx.contractPostCloseReceivable.findUnique({
+        where: { customerChargeId: input.existing.id },
+      });
+      if (!receivable || receivable.status !== "OPEN") return null;
+    }
+
+    await tx.roadLiabilityCustomerCharge.update({
+      where: { id: input.existing.id },
+      data: {
+        customerChargeAmount: input.derived.customerChargeAmount,
+        adjustmentAmount: input.derived.adjustmentAmount,
+        adjustmentReason: input.derived.adjustmentReason,
+        confirmedByUserId: input.actorUserId,
+        confirmedAt: new Date(),
+      },
+    });
+    if (input.existing.reconciliationLineId) {
+      await tx.contractReconciliationLine.update({
+        where: { id: input.existing.reconciliationLineId },
+        data: {
+          amount: input.derived.customerChargeAmount,
+          adjustmentAmount: input.derived.adjustmentAmount,
+          adjustmentReason: input.derived.adjustmentReason,
+          confirmedByUserId: input.actorUserId,
+          confirmedAt: new Date(),
+        },
+      });
+      if (input.contract.reconciliation) {
+        const allLines = await tx.contractReconciliationLine.findMany({
+          where: { reconciliationId: input.contract.reconciliation.id },
+        });
+        await tx.contractReconciliation.update({
+          where: { id: input.contract.reconciliation.id },
+          data: {
+            ...reconciliationTotalsFromLines(allLines),
+            depositAmount: 0,
+            deductions: 0,
+          },
+        });
+      }
+    }
+    if (input.existing.postCloseReceivable) {
+      await tx.contractPostCloseReceivable.update({
+        where: { id: input.existing.postCloseReceivable.id },
+        data: { amount: input.derived.customerChargeAmount },
+      });
+    }
+    await tx.auditLog.create({
+      data: {
+        actorUserId: input.actorUserId,
+        action: "ROAD_LIABILITY_CHARGE_INCREASED",
+        entityType: "road_liability_customer_charge",
+        entityId: input.existing.id,
+        metadata: {
+          roadLiabilityId: input.liabilityId,
+          officialAmount: input.derived.officialAmount,
+          previousCustomerChargeAmount: input.existing.customerChargeAmount,
+          customerChargeAmount: input.derived.customerChargeAmount,
+          adjustmentAmount: input.derived.adjustmentAmount,
+          adjustmentReason: input.derived.adjustmentReason,
+        },
+      },
+    });
+    const updated = await loadCharge(tx, input.liabilityId);
+    return updated ? lockedFromCharge(updated) : null;
+  }
+
   function samePayloadLocked(
     existing: { customerChargeAmount: number; adjustmentReason: string | null },
     derived: { customerChargeAmount: number; adjustmentReason: string | null },
@@ -263,6 +365,14 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
       const existing = await loadCharge(tx, roadLiabilityId);
       if (existing) {
         if (samePayloadLocked(existing, derived)) return lockedFromCharge(existing);
+        const increased = await increaseUnlockedCharge(tx, {
+          existing,
+          derived,
+          actorUserId,
+          liabilityId: roadLiabilityId,
+          contract,
+        });
+        if (increased) return increased;
         throw contractError.roadLiabilityAlreadyCharged();
       }
 

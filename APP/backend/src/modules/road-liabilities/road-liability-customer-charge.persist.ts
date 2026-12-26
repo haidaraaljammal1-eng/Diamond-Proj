@@ -28,7 +28,7 @@ export type PersistRoadLiabilityChargeInput = {
   destination: "RECONCILIATION" | "POST_CLOSE_RECEIVABLE";
   derived: Extract<ReturnType<typeof deriveCustomerChargeAdjustment>, { ok: true }>;
   adjustmentNote: string | null;
-  actorUserId: number;
+  actorUserId: number | null;
 };
 
 export async function persistRoadLiabilityCustomerChargeInTx(

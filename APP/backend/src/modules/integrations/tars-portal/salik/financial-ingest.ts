@@ -10,7 +10,8 @@ import type { RecordRow, Snapshot } from "./read-model";
 import { evaluateFreshFeeds, salikFinancialIngestEnabled, type FinancialFeed } from "./feed-gate";
 import { resolveSalikEligibility } from "./eligibility";
 import { canonicalKindForFeed, salikIdentityKey, salikObservationEventId } from "./identity";
-import { parseSalikOccurredAt } from "./occurred-at";
+import { parseSalikOccurrence } from "./occurred-at";
+import { attachEligibleSalikEvents } from "./financial-attach";
 
 const SOURCE_KEY = "SALIK_MONITOR";
 
@@ -94,6 +95,27 @@ function parkingSpansMultipleRenters(
   );
 }
 
+function custodyCoversPeriod(
+  window: CustodyRow,
+  periodStart: Date,
+  periodEnd: Date,
+): boolean {
+  if (window.carOutAt.getTime() > periodStart.getTime()) return false;
+  if (window.carInAt && window.carInAt.getTime() < periodEnd.getTime()) return false;
+  return true;
+}
+
+function attributeDateOnlyPeriod(
+  windows: CustodyRow[],
+  periodStart: Date,
+  periodEnd: Date,
+): { status: "MATCHED" | "AMBIGUOUS" | "UNMATCHED"; contractId: string | null } {
+  const covering = windows.filter((window) => custodyCoversPeriod(window, periodStart, periodEnd));
+  if (covering.length === 1) return { status: "MATCHED", contractId: covering[0]!.id };
+  if (covering.length > 1) return { status: "AMBIGUOUS", contractId: null };
+  return { status: "UNMATCHED", contractId: null };
+}
+
 export async function ingestVerifiedSalikSnapshot(
   app: FastifyInstance,
   input: SalikFinancialIngestInput,
@@ -117,7 +139,7 @@ export async function ingestVerifiedSalikSnapshot(
     now: input.now,
   });
 
-  return withTransaction(app.prisma, async (tx) => {
+  const ingested = await withTransaction(app.prisma, async (tx) => {
     await acquireAdvisoryLock(tx, "salik.financial.ingest", input.accountId);
 
     const existingRun = await tx.salikIngestRun.findUnique({ where: { runId: input.runId } });
@@ -359,6 +381,13 @@ export async function ingestVerifiedSalikSnapshot(
 
     return { skipped: false, created, updated, exceptions };
   });
+  if (!ingested.skipped) {
+    await attachEligibleSalikEvents(app, {
+      accountId: input.accountId,
+      companyId: input.companyId,
+    });
+  }
+  return ingested;
 }
 
 async function ingestRow(
@@ -387,9 +416,16 @@ async function ingestRow(
     return "skipped";
   }
 
-  const occurredAt = parseSalikOccurredAt(args.row.entryAt ?? args.row.at);
-  const occurredEndAt = parseSalikOccurredAt(args.row.exitAt ?? null);
-  if (!occurredAt) {
+  const occurrence = parseSalikOccurrence(args.row.entryAt ?? args.row.at);
+  const occurredEnd = parseSalikOccurrence(args.row.exitAt ?? null);
+  const occurredAt = occurrence?.occurredAt ?? null;
+  const occurredEndAt =
+    occurredEnd?.precision === "TIMESTAMP"
+      ? occurredEnd.occurredAt
+      : occurrence?.precision === "DATE_ONLY"
+        ? occurrence.periodEnd
+        : null;
+  if (!occurredAt || !occurrence) {
     await args.writeException("TIMESTAMP_UNRESOLVED", args.feed, officialRef);
     return "skipped";
   }
@@ -415,14 +451,17 @@ async function ingestRow(
         (window) => window.companyId === args.input.companyId,
       )
     : [];
-  const custody = attributeCustodyWindows(
-    windows.map((window) => ({
-      contractId: window.id,
-      carOutAt: window.carOutAt,
-      carInAt: window.carInAt,
-    })),
-    occurredAt,
-  );
+  const dateOnlyParking = args.kind === "PARKING" && occurrence.precision === "DATE_ONLY" && !args.row.entryAt;
+  const custody = dateOnlyParking
+    ? attributeDateOnlyPeriod(windows, occurrence.periodStart, occurrence.periodEnd)
+    : attributeCustodyWindows(
+        windows.map((window) => ({
+          contractId: window.id,
+          carOutAt: window.carOutAt,
+          carInAt: window.carInAt,
+        })),
+        occurredAt,
+      );
 
   let reviewRequired = false;
   if (vehicleMatch.ambiguous) reviewRequired = true;
@@ -430,8 +469,15 @@ async function ingestRow(
   if (custody.status !== "MATCHED") reviewRequired = true;
   if (
     args.kind === "PARKING" &&
-    parkingSpansMultipleRenters(windows, occurredAt, occurredEndAt)
+    parkingSpansMultipleRenters(
+      windows,
+      occurrence.precision === "TIMESTAMP" ? occurredAt : occurrence.periodStart,
+      occurredEndAt,
+    )
   ) {
+    reviewRequired = true;
+  }
+  if (dateOnlyParking && custody.status !== "MATCHED") {
     reviewRequired = true;
   }
 
@@ -542,6 +588,7 @@ async function ingestRow(
     postedSeen: existing?.postedSeen || args.feed === "TRIPS" || args.feed === "PARKING",
     lastFeed: args.feed,
     observationId,
+    occurrencePrecision: occurrence.precision,
   };
 
   const event = existing
@@ -594,9 +641,16 @@ async function ingestRow(
   }
   if (
     args.kind === "PARKING" &&
-    parkingSpansMultipleRenters(windows, occurredAt, occurredEndAt)
+    parkingSpansMultipleRenters(
+      windows,
+      occurrence.precision === "TIMESTAMP" ? occurredAt : occurrence.periodStart,
+      occurredEndAt,
+    )
   ) {
     await args.writeException("PARKING_MULTI_RENTER", args.feed, officialRef, event.id);
+  }
+  if (dateOnlyParking && custody.status !== "MATCHED") {
+    await args.writeException("PARKING_DATE_ONLY_UNRESOLVED", args.feed, officialRef, event.id);
   }
 
   return existing ? "updated" : "created";
@@ -625,19 +679,7 @@ async function flagUnresolvedCrossFeedIdentity(
   });
   if (!pendingOnly.length) return;
 
-  const disappeared = await tx.salikIngestException.findMany({
-    where: {
-      accountId: args.accountId,
-      reason: "PENDING_DISAPPEARED",
-      canonicalEventId: { in: pendingOnly.map((row) => row.id) },
-    },
-    select: { canonicalEventId: true },
-  });
-  const disappearedIds = new Set(
-    disappeared.map((row) => row.canonicalEventId).filter((id): id is string => Boolean(id)),
-  );
-  const candidates = pendingOnly.filter((row) => disappearedIds.has(row.id));
-  if (!candidates.length) return;
+  const candidates = pendingOnly;
 
   const postedOnly = await tx.salikCanonicalEvent.findMany({
     where: {
