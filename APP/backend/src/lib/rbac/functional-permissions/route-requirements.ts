@@ -82,6 +82,8 @@ export const ROUTE_FUNCTIONAL_REQUIREMENTS: Readonly<
   // Violations / road liabilities
   getRoadLiabilitiesSummary: all(FN.violations.viewPage),
   listRoadLiabilities: all(FN.violations.viewPage),
+  listSalikFinancialExceptions: all(FN.violations.viewPage),
+  retrySalikFinancialException: all(FN.violations.collectCharges),
   getRoadLiability: all(FN.violations.viewPage),
   getRoadLiabilityCollection: all(FN.violations.viewPage),
   getRoadLiabilityCustomerCharge: all(FN.violations.reviewDues),

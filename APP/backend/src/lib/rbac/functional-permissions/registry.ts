@@ -208,6 +208,7 @@ export const FUNCTIONAL_CAPABILITY_REGISTRY: readonly FunctionalCapabilityDefini
         "roadLiabilitiesSummary",
         "getRoadLiabilityCollection",
         "listReturnedContractsForRoadCharges",
+        "listSalikFinancialExceptions",
       ],
       technicalMapping: {
         existingKeys: [P.VIOLATIONS_READ],
@@ -263,6 +264,7 @@ export const FUNCTIONAL_CAPABILITY_REGISTRY: readonly FunctionalCapabilityDefini
         "confirmRoadLiabilityManualCollection",
         "registerContractDeferredRoadCharge",
         "confirmFinanceOpenReceivableRoadLiabilityCash",
+        "retrySalikFinancialException",
       ],
       technicalMapping: {
         existingKeys: [P.VIOLATIONS_CHARGE],

@@ -32,6 +32,7 @@ import {
 import { mapSalikErrorCode, salikFeedDiagnostic, sanitizeDiagnostics } from "./diagnostics";
 import { feedAvailabilityFrom, lastSuccessAtFromSnapshot } from "./staff-projection";
 import { ingestVerifiedSalikSnapshot } from "./financial-ingest";
+import { attachSalikFinancialLinks } from "./financial-links";
 
 const short=z.string().trim().min(1).max(180);
 const money=z.number().int().nonnegative().max(10000000000);
@@ -59,6 +60,21 @@ export const dashboard=z.object({
     }).optional(),
   }),
   feedAvailability:feedAvailability.optional(),
+  financialIntegration:z.object({
+    ingestEnabled:z.boolean(),
+    attachEnabled:z.boolean(),
+    links:z.array(z.object({
+      feed:z.enum(["trips","pending","parking"]),
+      officialRef:short,
+      status:z.enum([
+        "linked_contract","customer_liability","awaiting_reconciliation","collected",
+        "needs_attention","free_crossing","outside_period","integration_disabled",
+      ]),
+      contractId:z.string().nullable(),
+      contractNumber:z.string().nullable(),
+      liabilityId:z.string().nullable(),
+    })),
+  }).optional(),
 });
 export const owner=z.object({workerId:short}).strict();
 export const permit=z.object({id:z.string().uuid(), account:short, companyId:z.number().int(),
@@ -319,17 +335,20 @@ export async function list(app:FastifyInstance,req:FastifyRequest) {
   const reads=await app.prisma.salikAccountRead.findMany({
     where:{account:{companyId:{in:permitted},portal:"SALIK"}},
     include:{account:{select:{companyId:true}}}});
-  return companies.filter(c=>permitted.includes(c.id)).map(c=>{
+  const viewer=requireAuth(req);
+  return Promise.all(companies.filter(c=>permitted.includes(c.id)).map(async c=>{
     const row=reads.find(r=>r.account.companyId===c.id);
     const status=!row?"NEVER":
         row.status==="READING" && row.expiresAt<=new Date()?"FAILED":
         row.updatedAt.getTime()<Date.now()-3*3600000?"STALE":row.status;
     const snapshot=(row?.snapshot??{feeds:{}}) as Snapshot;
+    const financialIntegration=await attachSalikFinancialLinks(app,viewer,c.id,snapshot);
     return dashboard.parse({companyId:c.id,code:c.code,
       attempted:row?.updatedAt.toISOString()??null,
       lastSuccessAt:row ? lastSuccessAtFromSnapshot(snapshot) : null,
       status,
       snapshot,
-      feedAvailability:feedAvailabilityFrom(snapshot,status)});
-  });
+      feedAvailability:feedAvailabilityFrom(snapshot,status),
+      financialIntegration});
+  }));
 }

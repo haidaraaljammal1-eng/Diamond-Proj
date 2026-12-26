@@ -787,6 +787,25 @@ export const ContractDetailSchema = z.object({
   }),
   roadLiabilitySignals: ContractRoadLiabilitySignalsSchema,
   postCloseReceivables: ContractPostCloseReceivablesSummarySchema,
+  roadLiabilityFinance: z.object({
+    outstandingTollAmount: z.number().int(),
+    outstandingParkingAmount: z.number().int(),
+    outstandingViolationAmount: z.number().int(),
+    outstandingTotal: z.number().int(),
+    items: z.array(
+      z.object({
+        id: z.string().uuid(),
+        type: z.enum(["RTA_VIOLATION", "SALIK_TOLL", "SALIK_VIOLATION", "SALIK_PARKING"]),
+        occurredAt: z.date(),
+        officialAmount: z.number().int().nullable(),
+        customerChargeAmount: z.number().int().nullable(),
+        collectionStatus: z.string(),
+        destination: z.enum(["RECONCILIATION", "POST_CLOSE_RECEIVABLE", "DIRECT_COLLECTION"]).nullable(),
+        postClose: z.boolean(),
+        settled: z.boolean(),
+      }),
+    ),
+  }),
 });
 
 export const ContractOfferCreatedSchema = z.object({

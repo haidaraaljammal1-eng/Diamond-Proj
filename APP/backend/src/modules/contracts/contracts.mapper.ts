@@ -206,6 +206,13 @@ export function toDetail(
   signals: ContractRoadLiabilitySignals = EMPTY_ROAD_LIABILITY_SIGNALS,
   canCarOut = false,
   deferredReconciliationCharges: ContractDeferredReconciliationChargeRead[] = [],
+  roadLiabilityFinance: ContractDetail["roadLiabilityFinance"] = {
+    outstandingTollAmount: 0,
+    outstandingParkingAmount: 0,
+    outstandingViolationAmount: 0,
+    outstandingTotal: 0,
+    items: [],
+  },
 ): ContractDetail {
   const payment = row.payments[0] ?? null;
   const out = row.carOut ?? row.carOutDraft;
@@ -462,5 +469,6 @@ export function toDetail(
       createdAt: item.createdAt,
       attachedToReconciliation: item.attachedToReconciliation,
     })),
+    roadLiabilityFinance,
   };
 }

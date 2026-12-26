@@ -41,6 +41,7 @@ import {
 import type {
   ListRoadLiabilitiesQuery,
   RoadLiabilitySummary,
+  SummaryRoadLiabilitiesQuery,
 } from "src/modules/road-liabilities/road-liability.schema";
 import type { NormalizedRoadObservationInput } from "src/modules/road-liabilities/road-liability.types";
 import { createContractAttributionService } from "src/modules/road-liabilities/matching/contract-attribution.service";
@@ -404,6 +405,11 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       and.push({ collectionStatus: { not: "VOID" } });
     }
     if (query.type) and.push({ type: roadLiabilityTypeFromDto(query.type) });
+    if (query.kind === "toll") and.push({ type: "SALIK_TOLL" });
+    if (query.kind === "parking") and.push({ type: "SALIK_PARKING" });
+    if (query.kind === "violation") {
+      and.push({ type: { in: ["RTA_VIOLATION", "SALIK_VIOLATION"] } });
+    }
     if (query.confirmationStatus) {
       and.push({ confirmationStatus: confirmationStatusFromDto(query.confirmationStatus) });
     }
@@ -483,49 +489,100 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
     return and.length ? { AND: and } : {};
   }
 
-  async function summary(): Promise<RoadLiabilitySummary> {
+  async function outstandingCustomerAmount(
+    where: Prisma.RoadLiabilityWhereInput,
+    types?: RoadLiabilityType[],
+  ): Promise<number> {
+    const scoped: Prisma.RoadLiabilityWhereInput = {
+      AND: [
+        where,
+        { confirmationStatus: "CONFIRMED", collectionStatus: "OPEN" },
+        ...(types ? [{ type: { in: types } }] : []),
+      ],
+    };
+    const [charged, uncharged] = await Promise.all([
+      prisma.roadLiabilityCustomerCharge.aggregate({
+        where: { roadLiability: scoped },
+        _sum: { customerChargeAmount: true },
+      }),
+      prisma.roadLiability.aggregate({
+        where: { AND: [scoped, { customerCharge: null }] },
+        _sum: { amount: true },
+      }),
+    ]);
+    return (charged._sum.customerChargeAmount ?? 0) + (uncharged._sum.amount ?? 0);
+  }
+
+  async function summary(query: SummaryRoadLiabilitiesQuery = {}): Promise<RoadLiabilitySummary> {
+    const where = buildListWhere({
+      ...query,
+      page: 1,
+      pageSize: 1,
+    });
     const [
       total,
       pendingConfirmationCount,
-      confirmedOpen,
+      confirmedOpenCount,
+      confirmedOpenAmount,
       matchedCount,
       unmatchedCount,
       ambiguousCount,
       settledCount,
       needsAttentionCount,
+      unresolvedExceptionCount,
+      outstandingSalikTollAmount,
+      outstandingParkingAmount,
+      outstandingViolationAmount,
       rtaViolations,
       salikTolls,
       salikParking,
       salikViolations,
     ] = await Promise.all([
-      prisma.roadLiability.count(),
-      prisma.roadLiability.count({ where: { confirmationStatus: "PENDING_CONFIRMATION" } }),
-      prisma.roadLiability.aggregate({
-        where: { confirmationStatus: "CONFIRMED", collectionStatus: "OPEN" },
-        _count: { _all: true },
-        _sum: { amount: true },
+      prisma.roadLiability.count({ where }),
+      prisma.roadLiability.count({
+        where: { AND: [where, { confirmationStatus: "PENDING_CONFIRMATION" }] },
       }),
-      prisma.roadLiability.count({ where: { attributionStatus: "MATCHED" } }),
-      prisma.roadLiability.count({ where: { attributionStatus: "UNMATCHED" } }),
-      prisma.roadLiability.count({ where: { attributionStatus: "AMBIGUOUS" } }),
-      prisma.roadLiability.count({ where: { collectionStatus: "SETTLED" } }),
-      prisma.roadLiability.count({ where: NEEDS_ATTENTION_WHERE }),
-      prisma.roadLiability.count({ where: { type: "RTA_VIOLATION" } }),
-      prisma.roadLiability.count({ where: { type: "SALIK_TOLL" } }),
-      prisma.roadLiability.count({ where: { type: "SALIK_PARKING" } }),
-      prisma.roadLiability.count({ where: { type: "SALIK_VIOLATION" } }),
+      prisma.roadLiability.count({
+        where: { AND: [where, { confirmationStatus: "CONFIRMED", collectionStatus: "OPEN" }] },
+      }),
+      outstandingCustomerAmount(where),
+      prisma.roadLiability.count({ where: { AND: [where, { attributionStatus: "MATCHED" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { attributionStatus: "UNMATCHED" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { attributionStatus: "AMBIGUOUS" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { collectionStatus: "SETTLED" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, NEEDS_ATTENTION_WHERE] } }),
+      prisma.salikCanonicalEvent.count({
+        where: {
+          ...(query.companyId ? { companyId: query.companyId } : {}),
+          OR: [
+            { attachStatus: { in: ["BLOCKED", "DEFERRED"] } },
+            { eligibility: "REVIEW" },
+          ],
+        },
+      }),
+      outstandingCustomerAmount(where, ["SALIK_TOLL"]),
+      outstandingCustomerAmount(where, ["SALIK_PARKING"]),
+      outstandingCustomerAmount(where, ["RTA_VIOLATION", "SALIK_VIOLATION"]),
+      prisma.roadLiability.count({ where: { AND: [where, { type: "RTA_VIOLATION" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { type: "SALIK_TOLL" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { type: "SALIK_PARKING" }] } }),
+      prisma.roadLiability.count({ where: { AND: [where, { type: "SALIK_VIOLATION" }] } }),
     ]);
 
     return {
       total,
       pendingConfirmationCount,
-      confirmedOpenCount: confirmedOpen._count._all,
-      confirmedOpenAmount: confirmedOpen._sum.amount ?? 0,
+      confirmedOpenCount,
+      confirmedOpenAmount,
       matchedCount,
       unmatchedCount,
       ambiguousCount,
       settledCount,
       needsAttentionCount,
+      unresolvedExceptionCount,
+      outstandingSalikTollAmount,
+      outstandingParkingAmount,
+      outstandingViolationAmount,
       byType: { rtaViolations, salikTolls, salikParking, salikViolations },
       providers: {
         rtaConfigured: createRtaProvider().configured,
@@ -564,7 +621,58 @@ export function createRoadLiabilityService(fastify: FastifyInstance) {
       include: ROAD_LIABILITY_LIST_INCLUDE,
     });
     if (!row) throw roadLiabilityNotFoundError();
-    return toDetail(row);
+    const event = await prisma.salikCanonicalEvent.findUnique({
+      where: { liabilityId: id },
+      select: {
+        occurrencePrecision: true,
+        officePaidFils: true,
+        officeDueFils: true,
+      },
+    });
+    const chargeId = row.customerCharge?.id;
+    const historyRows = chargeId
+      ? await prisma.auditLog.findMany({
+          where: {
+            action: "ROAD_LIABILITY_CHARGE_INCREASED",
+            entityType: "road_liability_customer_charge",
+            entityId: chargeId,
+          },
+          include: { actor: { select: { name: true } } },
+          orderBy: { createdAt: "asc" },
+          take: 50,
+        })
+      : [];
+    const adjustmentHistory = historyRows.map((entry) => {
+      const metadata = (entry.metadata ?? {}) as Record<string, unknown>;
+      return {
+        at: entry.createdAt,
+        actorName: entry.actor?.name ?? null,
+        previousCustomerChargeAmount:
+          typeof metadata.previousCustomerChargeAmount === "number"
+            ? metadata.previousCustomerChargeAmount
+            : null,
+        customerChargeAmount:
+          typeof metadata.customerChargeAmount === "number"
+            ? metadata.customerChargeAmount
+            : (row.customerCharge?.customerChargeAmount ?? 0),
+        officialAmount:
+          typeof metadata.officialAmount === "number"
+            ? metadata.officialAmount
+            : (row.customerCharge?.officialAmountSnapshot ?? row.amount ?? 0),
+        adjustmentReason:
+          typeof metadata.adjustmentReason === "string" ? metadata.adjustmentReason : null,
+      };
+    });
+    const precision =
+      event?.occurrencePrecision === "DATE_ONLY" || event?.occurrencePrecision === "TIMESTAMP"
+        ? event.occurrencePrecision
+        : null;
+    return toDetail(row, {
+      occurrencePrecision: precision,
+      officePaidFils: event?.officePaidFils ?? null,
+      officeDueFils: event?.officeDueFils ?? null,
+      adjustmentHistory,
+    });
   }
 
   async function listChargeableLiabilitiesForContract(contractId: string) {

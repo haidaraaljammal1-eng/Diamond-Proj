@@ -84,7 +84,7 @@ export function createDashboardService(fastify: FastifyInstance) {
     const week = resolveLastNCalendarDays(clock, offsetMinutes, DASHBOARD_WEEK_DAYS);
     const today = resolveBusinessDay(clock, offsetMinutes);
 
-    const [fleetStatus, rentedToday, contractKpis, weeklyFinance, weeklyRentalActivity, todayDeliveries, todayContracts, gpsOnline] =
+    const [fleetStatus, rentedToday, contractKpis, weeklyFinance, weeklyRentalActivity, todayDeliveries, todayContracts, gpsOnline, roadLiabilities] =
       await Promise.all([
         runSection("fleetStatus", P.VEHICLES_READ, () => vehicles.activeFleetStatusCounts(companyId)),
         runSection("rentedToday", P.CONTRACTS_READ, async () => {
@@ -228,6 +228,48 @@ export function createDashboardService(fastify: FastifyInstance) {
           const summary = await gps.summary(companyId);
           return summary.online;
         }),
+        runSection("roadLiabilities", P.VIOLATIONS_READ, async () => {
+          const companyWhere =
+            companyId != null
+              ? {
+                  OR: [
+                    { attributedContract: { companyId } },
+                    { attributedContractId: null, vehicle: { companyId } },
+                  ],
+                }
+              : {};
+          const openWhere = {
+            confirmationStatus: "CONFIRMED" as const,
+            collectionStatus: "OPEN" as const,
+            ...companyWhere,
+          };
+          const [charged, uncharged, outstandingCount, exceptionCount] = await Promise.all([
+            prisma.roadLiabilityCustomerCharge.aggregate({
+              where: { roadLiability: openWhere },
+              _sum: { customerChargeAmount: true },
+            }),
+            prisma.roadLiability.aggregate({
+              where: { ...openWhere, customerCharge: null },
+              _sum: { amount: true },
+            }),
+            prisma.roadLiability.count({ where: openWhere }),
+            prisma.salikCanonicalEvent.count({
+              where: {
+                ...(companyId != null ? { companyId } : {}),
+                OR: [
+                  { attachStatus: { in: ["BLOCKED", "DEFERRED"] } },
+                  { eligibility: "REVIEW" },
+                ],
+              },
+            }),
+          ]);
+          return {
+            outstandingAmount:
+              (charged._sum.customerChargeAmount ?? 0) + (uncharged._sum.amount ?? 0),
+            outstandingCount,
+            exceptionCount,
+          };
+        }),
       ]);
 
     return {
@@ -252,6 +294,7 @@ export function createDashboardService(fastify: FastifyInstance) {
       todayDeliveries,
       todayContracts,
       gpsOnline,
+      roadLiabilities,
     };
   }
 

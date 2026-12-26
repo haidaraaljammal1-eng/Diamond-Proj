@@ -50,7 +50,7 @@ function lockedFromCharge(charge: {
   confirmedAt: Date;
   reconciliationLineId: string | null;
   postCloseReceivable: { id: string } | null;
-}): RoadLiabilityCustomerChargeReview {
+}, canIncrease = false): RoadLiabilityCustomerChargeReview {
   return {
     state: "LOCKED",
     destination: charge.destinationType,
@@ -66,6 +66,7 @@ function lockedFromCharge(charge: {
     reconciliationLineId: charge.reconciliationLineId,
     postCloseReceivableId: charge.postCloseReceivable?.id ?? null,
     reasonCode: null,
+    canIncrease,
   };
 }
 
@@ -75,8 +76,41 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
   async function loadCharge(tx: Tx | typeof prisma, roadLiabilityId: string) {
     return tx.roadLiabilityCustomerCharge.findUnique({
       where: { roadLiabilityId },
-      include: { postCloseReceivable: { select: { id: true } } },
+      include: { postCloseReceivable: { select: { id: true, status: true } } },
     });
+  }
+
+  async function computeCanIncrease(
+    charge: {
+      contractPaymentId: string | null;
+      destinationType: "RECONCILIATION" | "POST_CLOSE_RECEIVABLE" | "DIRECT_COLLECTION";
+      postCloseReceivable: { id: string; status?: string } | null;
+    },
+    liability: { collectionStatus: string; attributedContractId: string | null },
+  ): Promise<boolean> {
+    if (liability.collectionStatus === "SETTLED") return false;
+    if (charge.contractPaymentId) return false;
+    if (charge.destinationType === "DIRECT_COLLECTION") return false;
+    if (!liability.attributedContractId) return false;
+    const contract = await prisma.contract.findUnique({
+      where: { id: liability.attributedContractId },
+      select: {
+        status: true,
+        reconciliation: { select: { finalizedAt: true, settledAt: true } },
+      },
+    });
+    if (!contract) return false;
+    if (charge.destinationType === "RECONCILIATION") {
+      if (contract.status !== "REVIEW") return false;
+      if (contract.reconciliation?.finalizedAt || contract.reconciliation?.settledAt) return false;
+    }
+    if (charge.destinationType === "POST_CLOSE_RECEIVABLE") {
+      if (charge.postCloseReceivable?.status && charge.postCloseReceivable.status !== "OPEN") {
+        return false;
+      }
+      if (!charge.postCloseReceivable) return false;
+    }
+    return true;
   }
 
   async function getReview(roadLiabilityId: string): Promise<RoadLiabilityCustomerChargeReview> {
@@ -87,7 +121,9 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
     if (!liability) throw roadLiabilityNotFoundError();
 
     const existing = await loadCharge(prisma, roadLiabilityId);
-    if (existing) return lockedFromCharge(existing);
+    if (existing) {
+      return lockedFromCharge(existing, await computeCanIncrease(existing, liability));
+    }
 
     const empty = {
       officialAmount: liability.amount ?? 0,
@@ -101,6 +137,7 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
       confirmedAt: null,
       reconciliationLineId: null,
       postCloseReceivableId: null,
+      canIncrease: false,
     };
 
     if (liability.confirmationStatus === "PENDING_CONFIRMATION") {
@@ -143,6 +180,7 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
       reconciliationLineId: null,
       postCloseReceivableId: null,
       reasonCode: null,
+      canIncrease: false,
     };
   }
 
@@ -427,7 +465,7 @@ export function createRoadLiabilityCustomerChargeService(fastify: FastifyInstanc
       run,
     );
     if (outcome.deduped) return getReview(roadLiabilityId);
-    return outcome.result!;
+    return getReview(roadLiabilityId);
   }
 
   async function confirmForContract(

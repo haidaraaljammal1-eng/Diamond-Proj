@@ -363,6 +363,13 @@ export const ROAD_LIABILITY_LIST_INCLUDE = {
     select: {
       destinationType: true,
       reconciliationLineId: true,
+      officialAmountSnapshot: true,
+      customerChargeAmount: true,
+      adjustmentAmount: true,
+      adjustmentReason: true,
+      id: true,
+      confirmedAt: true,
+      confirmedByUserId: true,
       postCloseReceivable: { select: { id: true } },
     },
   },
@@ -477,6 +484,7 @@ export function toListItem(row: RoadLiabilityRow): RoadLiabilityListItem {
     customerCharge: {
       confirmed: Boolean(row.customerCharge),
       destination: row.customerCharge?.destinationType ?? null,
+      customerChargeAmount: row.customerCharge?.customerChargeAmount ?? null,
     },
     staffEntered:
       isStaffManualRoadLiability(row) &&
@@ -492,7 +500,15 @@ export function toListItem(row: RoadLiabilityRow): RoadLiabilityListItem {
   };
 }
 
-export function toDetail(row: RoadLiabilityRow): RoadLiabilityDetail {
+export function toDetail(
+  row: RoadLiabilityRow,
+  extras: {
+    occurrencePrecision?: "TIMESTAMP" | "DATE_ONLY" | null;
+    officePaidFils?: number | null;
+    officeDueFils?: number | null;
+    adjustmentHistory?: RoadLiabilityDetail["adjustmentHistory"];
+  } = {},
+): RoadLiabilityDetail {
   return {
     ...toListItem(row),
     confirmedAt: row.confirmedAt,
@@ -509,6 +525,14 @@ export function toDetail(row: RoadLiabilityRow): RoadLiabilityDetail {
       externalReference: observation.externalReference,
       locationLabel: observation.locationLabel,
     })),
+    occurrencePrecision: extras.occurrencePrecision ?? null,
+    officePaidFils: extras.officePaidFils ?? null,
+    officeDueFils: extras.officeDueFils ?? null,
+    officialAmount: row.customerCharge?.officialAmountSnapshot ?? row.amount,
+    customerChargeAmount: row.customerCharge?.customerChargeAmount ?? row.amount,
+    adjustmentAmount: row.customerCharge?.adjustmentAmount ?? 0,
+    adjustmentReason: row.customerCharge?.adjustmentReason ?? null,
+    adjustmentHistory: extras.adjustmentHistory ?? [],
   };
 }
 

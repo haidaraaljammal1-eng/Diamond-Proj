@@ -6,6 +6,43 @@ import {
   ROAD_LIABILITY_CHARGEABLE_NOTIFICATION,
   ROAD_LIABILITY_OUTBOX_EVENT,
 } from "src/modules/road-liabilities/road-liability.constants";
+import { formatFilsAsAed } from "src/modules/money/fils";
+
+function notificationCopy(type: string, amount: number | null, vehicleLabel: string, contractNumber: string, automatic: boolean) {
+  const aed = amount != null ? formatFilsAsAed(amount).replace(/^AED /, "") : null;
+  const vehicleContract = `${vehicleLabel} — العقد رقم ${contractNumber}`;
+  const automaticNote = automatic ? " (تسجيل تلقائي)" : "";
+  if (type === "SALIK_TOLL") {
+    return {
+      title: "رسوم سالك جديدة",
+      body: aed
+        ? `تم تسجيل عبور سالك بقيمة ${aed} درهم${automaticNote}\n${vehicleContract}`
+        : `تم تسجيل عبور سالك${automaticNote}\n${vehicleContract}`,
+    };
+  }
+  if (type === "SALIK_PARKING") {
+    return {
+      title: "رسوم مواقف جديدة",
+      body: aed
+        ? `تم تسجيل رسوم مواقف بقيمة ${aed} درهم${automaticNote}\n${vehicleContract}`
+        : `تم تسجيل رسوم مواقف${automaticNote}\n${vehicleContract}`,
+    };
+  }
+  if (type === "SALIK_VIOLATION") {
+    return {
+      title: "مخالفة سالك جديدة",
+      body: aed
+        ? `تم تسجيل مخالفة سالك بقيمة ${aed} درهم${automaticNote}\n${vehicleContract}`
+        : `تم تسجيل مخالفة سالك${automaticNote}\n${vehicleContract}`,
+    };
+  }
+  return {
+    title: "مخالفة مرورية جديدة",
+    body: aed
+      ? `تم تسجيل مخالفة مرورية بقيمة ${aed} درهم${automaticNote}\n${vehicleContract}`
+      : `تم تسجيل مخالفة مرتبطة بالعقد ${contractNumber}.`,
+  };
+}
 
 const OUTBOX_TYPES = [ROAD_LIABILITY_OUTBOX_EVENT];
 
@@ -47,17 +84,15 @@ export function createRoadLiabilityOutboxConsumer(app: FastifyInstance) {
     const userIds = await permissionHolders(PERMISSIONS.VIOLATIONS_CHARGE);
     if (userIds.length === 0) return;
 
-    const amountLabel = amount != null ? `${amount} fils` : "";
     const sourceKey = String(payload.sourceKey ?? "");
-    const vehicleLabel = contract?.vehicle.plateNumber ?? contract?.vehicle.vehicleName ?? "";
+    const vehicleLabel = contract?.vehicle.vehicleName ?? contract?.vehicle.plateNumber ?? "";
     const contractNumber = String(payload.contractNumber ?? contract?.contractNumber ?? contractId);
+    const copy = notificationCopy(type, amount, vehicleLabel, contractNumber, payload.automatic === true);
     await app.notify.send({
       eventKey: ROAD_LIABILITY_CHARGEABLE_NOTIFICATION,
       userIds,
-      title: "مخالفة جديدة قابلة للتحصيل",
-      body: amountLabel
-        ? `تم تسجيل ${type} بقيمة ${amountLabel} للمركبة ${vehicleLabel} على العقد ${contractNumber}${sourceKey ? ` من ${sourceKey}` : ""}.`
-        : `تم تسجيل مخالفة مرتبطة بالعقد ${contractNumber}.`,
+      title: copy.title,
+      body: copy.body,
       data: {
         liabilityId,
         contractId,

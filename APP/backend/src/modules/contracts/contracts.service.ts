@@ -53,6 +53,7 @@ import {
   toDetail,
   toListItem,
 } from "src/modules/contracts/contracts.mapper";
+import { loadContractRoadLiabilityFinance } from "src/modules/contracts/contract-road-liability-finance";
 import {
   PUBLIC_RENTAL_INCLUDE,
   toPublicRentalContext,
@@ -257,7 +258,14 @@ export function createContractsService(fastify: FastifyInstance) {
       hasConflictingContract: Boolean(conflict),
     });
     const deferredReconciliationCharges = await listContractDeferredReconciliationCharges(db, row.id);
-    return toDetail(row, signals.get(row.id), canCarOut, deferredReconciliationCharges);
+    const roadLiabilityFinance = await loadContractRoadLiabilityFinance(db, row.id);
+    return toDetail(
+      row,
+      signals.get(row.id),
+      canCarOut,
+      deferredReconciliationCharges,
+      roadLiabilityFinance,
+    );
   }
 
   function assertLicenseProgress(

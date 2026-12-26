@@ -113,4 +113,11 @@ export const DashboardOverviewSchema = z.object({
   todayDeliveries: z.array(TodayDeliverySchema).nullable(),
   todayContracts: z.array(TodayContractSchema).nullable(),
   gpsOnline: z.number().int().nullable(),
+  roadLiabilities: z
+    .object({
+      outstandingAmount: z.number().int(),
+      outstandingCount: z.number().int(),
+      exceptionCount: z.number().int(),
+    })
+    .nullable(),
 });

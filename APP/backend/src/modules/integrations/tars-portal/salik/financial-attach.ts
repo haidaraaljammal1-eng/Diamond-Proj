@@ -57,7 +57,7 @@ export async function attachEligibleSalikEvents(
         ...(input.accountId ? { accountId: input.accountId } : {}),
         ...(input.companyId ? { companyId: input.companyId } : {}),
       },
-      orderBy: { occurredAt: "asc" },
+      orderBy: attachStatus === "BLOCKED" ? { updatedAt: "asc" } : { occurredAt: "asc" },
       take: limit - events.length,
       select: { id: true },
     });
@@ -77,8 +77,22 @@ export async function attachEligibleSalikEvents(
       app.log.warn({ err: error, eventId: event.id }, "salik financial attach failed");
       skipped += 1;
     }
+    if (events.length > 0) {
+      await app.prisma.salikCanonicalEvent.updateMany({
+        where: { id: event.id, attachStatus: "BLOCKED" },
+        data: { updatedAt: new Date() },
+      });
+    }
   }
   return { attached, skipped, blocked };
+}
+
+export async function retrySalikCanonicalAttach(
+  app: FastifyInstance,
+  eventId: string,
+): Promise<"attached" | "skipped" | "blocked" | "disabled"> {
+  if (!salikFinancialAttachEnabled()) return "disabled";
+  return attachOneSalikEvent(app, eventId);
 }
 
 async function attachOneSalikEvent(

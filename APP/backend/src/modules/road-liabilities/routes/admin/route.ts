@@ -14,7 +14,11 @@ import {
   RoadLiabilityDetailSchema,
   RoadLiabilityListItemSchema,
   RoadLiabilitySummarySchema,
+  SalikExceptionItemSchema,
+  SalikExceptionListQuerySchema,
+  SummaryRoadLiabilitiesQuerySchema,
 } from "src/modules/road-liabilities/road-liability.schema";
+import { createSalikExceptionService } from "src/modules/road-liabilities/salik-exception.service";
 import { ConfirmRoadLiabilityChargeSchema } from "src/modules/contracts/contracts.schema";
 import { createRoadLiabilityCustomerChargeService } from "src/modules/road-liabilities/road-liability-customer-charge.service";
 import { createRoadLiabilityCollectionService } from "src/modules/road-liabilities/road-liability-collection.service";
@@ -42,6 +46,7 @@ export default async function roadLiabilityRoutes(fastify: FastifyInstance) {
   const collection = createRoadLiabilityCollectionService(fastify);
   const staffCharges = createStaffManualChargeService(fastify);
   const inference = createSalikCrossingInferenceService(fastify);
+  const exceptions = createSalikExceptionService(fastify);
   const unregister = registerGpsAcceptedPositionObserver({
     onAcceptedPosition: (event) => inference.handleAcceptedPosition(event),
   });
@@ -57,13 +62,66 @@ export default async function roadLiabilityRoutes(fastify: FastifyInstance) {
         operationId: "getRoadLiabilitiesSummary",
         tags: T,
         permissions: [PERMISSIONS.VIOLATIONS_READ],
+        querystring: SummaryRoadLiabilitiesQuerySchema,
         response: {
           200: dataResponse(RoadLiabilitySummarySchema),
           ...commonErrorResponses,
         },
       },
     },
-    async () => ({ data: await service.summary() }),
+    async (request) => ({ data: await service.summary(request.query) }),
+  );
+
+  app.get(
+    "/exceptions",
+    {
+      schema: {
+        summary: "Salik financial exception queue",
+        operationId: "listSalikFinancialExceptions",
+        tags: T,
+        permissions: [PERMISSIONS.VIOLATIONS_READ],
+        querystring: SalikExceptionListQuerySchema,
+        response: {
+          200: listResponse(SalikExceptionItemSchema),
+          ...commonErrorResponses,
+        },
+      },
+    },
+    async (request) => exceptions.list(request.query),
+  );
+
+  app.post(
+    "/exceptions/:id/retry",
+    {
+      schema: {
+        summary: "Retry Salik financial attachment for one exception",
+        operationId: "retrySalikFinancialException",
+        tags: T,
+        permissions: [PERMISSIONS.VIOLATIONS_CHARGE],
+        params: UuidIdParam,
+        response: {
+          200: dataResponse(
+            z.object({
+              id: z.string(),
+              outcome: z.string(),
+              attachStatus: z.string(),
+              liabilityId: z.string().nullable(),
+            }),
+          ),
+          ...commonErrorResponses,
+        },
+      },
+    },
+    async (request) => {
+      const actor = requireAuth(request);
+      const data = await exceptions.retry(request.params.id, actor.id);
+      request.setAudit({
+        action: "road_liabilities.salik_attach_retry",
+        entityType: "salik_canonical_event",
+        entityId: request.params.id,
+      });
+      return { data };
+    },
   );
 
   app.get(

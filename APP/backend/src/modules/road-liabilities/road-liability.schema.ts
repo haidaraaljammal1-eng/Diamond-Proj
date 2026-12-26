@@ -129,6 +129,7 @@ export const RoadLiabilityListItemSchema = z.object({
   customerCharge: z.object({
     confirmed: z.boolean(),
     destination: z.enum(["RECONCILIATION", "POST_CLOSE_RECEIVABLE", "DIRECT_COLLECTION"]).nullable(),
+    customerChargeAmount: z.number().int().nullable(),
   }),
   staffEntered: z
     .object({
@@ -151,11 +152,28 @@ export const RoadLiabilityProvenanceSchema = z.object({
   locationLabel: z.string().nullable(),
 });
 
+export const RoadLiabilityAdjustmentHistorySchema = z.object({
+  at: z.date(),
+  actorName: z.string().nullable(),
+  previousCustomerChargeAmount: z.number().int().nullable(),
+  customerChargeAmount: z.number().int(),
+  officialAmount: z.number().int(),
+  adjustmentReason: z.string().nullable(),
+});
+
 export const RoadLiabilityDetailSchema = RoadLiabilityListItemSchema.extend({
   confirmedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
   provenance: z.array(RoadLiabilityProvenanceSchema),
+  occurrencePrecision: z.enum(["TIMESTAMP", "DATE_ONLY"]).nullable(),
+  officePaidFils: z.number().int().nullable(),
+  officeDueFils: z.number().int().nullable(),
+  officialAmount: z.number().int().nullable(),
+  customerChargeAmount: z.number().int().nullable(),
+  adjustmentAmount: z.number().int().nullable(),
+  adjustmentReason: z.string().nullable(),
+  adjustmentHistory: z.array(RoadLiabilityAdjustmentHistorySchema),
 });
 export type RoadLiabilityDetail = z.infer<typeof RoadLiabilityDetailSchema>;
 
@@ -169,6 +187,10 @@ export const RoadLiabilitySummarySchema = z.object({
   ambiguousCount: z.number().int(),
   settledCount: z.number().int(),
   needsAttentionCount: z.number().int(),
+  unresolvedExceptionCount: z.number().int(),
+  outstandingSalikTollAmount: z.number().int(),
+  outstandingParkingAmount: z.number().int(),
+  outstandingViolationAmount: z.number().int(),
   byType: z.object({
     rtaViolations: z.number().int(),
     salikTolls: z.number().int(),
@@ -186,6 +208,7 @@ export type RoadLiabilitySummary = z.infer<typeof RoadLiabilitySummarySchema>;
 export const ListRoadLiabilitiesQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().min(1).optional(),
   type: RoadLiabilityTypeDtoSchema.optional(),
+  kind: z.enum(["toll", "parking", "violation"]).optional(),
   sourceKey: z.string().trim().min(1).optional(),
   confirmationStatus: RoadLiabilityConfirmationDtoSchema.optional(),
   attributionStatus: RoadLiabilityAttributionDtoSchema.optional(),
@@ -203,6 +226,37 @@ export const ListRoadLiabilitiesQuerySchema = PaginationQuerySchema.extend({
   sort: z.string().optional(),
 });
 export type ListRoadLiabilitiesQuery = z.infer<typeof ListRoadLiabilitiesQuerySchema>;
+
+export const SummaryRoadLiabilitiesQuerySchema = ListRoadLiabilitiesQuerySchema.omit({
+  page: true,
+  pageSize: true,
+  sort: true,
+});
+export type SummaryRoadLiabilitiesQuery = z.infer<typeof SummaryRoadLiabilitiesQuerySchema>;
+
+export const SalikExceptionListQuerySchema = PaginationQuerySchema.extend({
+  companyId: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().min(1).optional(),
+});
+export type SalikExceptionListQuery = z.infer<typeof SalikExceptionListQuerySchema>;
+
+export const SalikExceptionItemSchema = z.object({
+  id: z.string(),
+  companyId: z.number().int(),
+  reason: z.string(),
+  officialRef: z.string().nullable(),
+  feed: z.string().nullable(),
+  createdAt: z.date(),
+  retryable: z.boolean(),
+  canonicalEventId: z.string().nullable(),
+  attachStatus: z.string().nullable(),
+  eligibility: z.string().nullable(),
+  liabilityId: z.string().nullable(),
+  vehicleId: z.number().int().nullable(),
+  plateNumber: z.string().nullable(),
+  amountFils: z.number().int().nullable(),
+  attributedContractId: z.string().nullable(),
+});
 
 export const RoadLiabilityCustomerChargeDestinationSchema = z.enum([
   "RECONCILIATION",
@@ -231,6 +285,7 @@ export const RoadLiabilityCustomerChargeReviewSchema = z.object({
   reconciliationLineId: z.string().uuid().nullable(),
   postCloseReceivableId: z.string().uuid().nullable(),
   reasonCode: z.string().nullable(),
+  canIncrease: z.boolean(),
 });
 export type RoadLiabilityCustomerChargeReview = z.infer<
   typeof RoadLiabilityCustomerChargeReviewSchema
