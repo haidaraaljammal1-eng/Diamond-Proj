@@ -83,4 +83,17 @@ Verified on disposable `127.0.0.1:5435/haidara_test`:
 - Attach recovery queries each `attachStatus` with `ORDER BY occurredAt LIMIT 50` and use `salik_canonical_events_attachStatus_occurredAt_idx`. Account-scoped ingest uses `accountId_attachStatus`.
 - Backend/frontend typecheck and sequential production builds succeeded.
 
-Phase 15E detailed UI is not started.
+## Phase 15E — staff Salik, parking, and road-liability UI
+
+Worktree `.worktrees/phase15-salik-financial`, branch `phase15/salik-financial-integration`, starting from Phase 15D `149ee2ab9ded62286ffa4c82eaf6ca294d39f99e`. Financial flags stay off on operational systems. No live portal, payment, or notification-provider calls.
+
+The Violations workspace now shows filter-scoped outstanding toll, parking, violation, and total customer amounts plus unresolved exceptions. Tabs cover all, tolls, parking, violations, needs attention, collected, and exceptions. Workspace tab changes apply queue and kind in one query, and stale list/summary responses cannot overwrite a newer filter. The liability drawer distinguishes official amount, customer amount, and office wallet payment. Authorized staff increase a locked customer amount before finalization with a mandatory reason. Contract details show a compact road-liability finance section. Reconciliation displays `salikToll` and `salikParking` and never adds those components to combined `salik`. The Salik monitor keeps cached reads and adds authorized financial linkage. Chargeable notifications use Arabic AED copy. TARS staff copy localizes REVIEW and UNKNOWN_OUTCOME.
+
+Verified on disposable `127.0.0.1:5435/haidara_test`:
+- Backend unit: 1274 tests, 1270 pass, 0 fail, 4 skipped.
+- Frontend unit: 1058/1058 pass.
+- 15E UI integration: 6/6 pass, including company-scoped outstanding totals, server-side kind/search, official vs customer vs office wallet amounts, contract finance without double-counting settled items, exception retry permission, and UNIQUE/ELITE isolation.
+- Playwright functional/visual, one worker: 41/41 pass across Arabic/English workspace, drawer, increase, exceptions, contract finance, reconciliation 23.00 AED, dashboard, Salik linkage, restricted employee, TARS close/return failure, and Salik monitor company switching.
+- Backend/frontend typecheck and sequential production builds succeeded.
+
+Phase 15F remains the next financial-operations slice after this UI integration.

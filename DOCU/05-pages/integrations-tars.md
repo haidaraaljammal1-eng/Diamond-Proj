@@ -27,6 +27,8 @@ Feed sections: unpaid trips, parking, trip history, violations. Each section sho
 
 **Refresh cached data** reloads the ERP snapshot. It does not start a Salik portal read. **Log in now** is a TARS session action and is not shown as a Salik sync trigger.
 
+When the viewer has `violations.read`, expanded Salik rows may show cached financial linkage: linked contract, customer liability, awaiting reconciliation, collected, needs attention, free crossing, outside the financial period, or integration disabled. Links open the authorized contract or liability. Missing `violations.read` returns empty links.
+
 ## TARS workspace
 
 Shows only backend session fields: credentials configured, enabled, dry-run, session status, last login, expiry, username, and last connection problem. `EGRESS_BLOCKED` is shown separately from other login failures. Worker-online and invented connection statistics are not displayed.

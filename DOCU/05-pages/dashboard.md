@@ -46,6 +46,7 @@ Frontend path:
 | Fleet | Active vehicles (`Vehicle.isActive = true`): rented / total |
 | Pending Links | `AWAITING` + `FORM` |
 | Deliveries Today | Contracts whose canonical `startAt` falls on today’s business day and whose Car-Out is not done (`AWAITING`, `FORM`, `SIGNED`, `PAID`). Ready count = `PAID`. |
+| Open road charges | Outstanding confirmed road-liability customer amount in AED, with the open count, shown only with `violations.read`. |
 
 Fake month-over-month / `▲` trend text is removed. The Active Rentals note is
 “currently with customers”.

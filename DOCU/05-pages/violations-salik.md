@@ -289,13 +289,15 @@ Route: `/[locale]/violations` (`/ar/violations`, `/en/violations`). Module: `APP
 
 Page → `useRoadLiabilities` → Zustand store → `road-liabilities.api.ts` → central API client. Components do not call HTTP. No TanStack Query / SWR.
 
-Visual hierarchy: three compact KPIs (collectible amount, awaiting confirmation, unique needs-attention count) → work-queue tabs → one toolbar (search, Company, RTA/Salik authority, date, Advanced Filters) → operational list. Settled is a queue, not a fourth equal KPI. Secondary unmatched/ambiguous/type breakdowns stay off the main surface.
+Visual hierarchy: five compact KPIs (outstanding Salik tolls, outstanding parking, outstanding violations, total outstanding customer amount, unresolved exceptions) → workspace tabs → toolbar (search, Company, authority, date, type, source, attribution, collection) → operational list or exception queue.
 
-The main row shows one derived `workState` (server-authoritative, not persisted). Confirmation, attribution, and collection remain in Advanced Filters and the Detail Drawer. GPS is detection provenance, not an authority: a GPS Salik prediction appears under the Salik channel and reads as “GPS Detected / Awaiting Salik Confirmation”, never as confirmed debt. Amount `null` renders “Awaiting Official Amount” / “بانتظار المبلغ الرسمي”, never `AED 0`. Collectible amount is backend `confirmedOpenAmount` only. `needsAttentionCount` counts unique liabilities in the needs-attention queue.
+The main row shows official amount, customer amount, and one derived `workState`. Occurrence times render in Dubai time. GPS is detection provenance, not an authority. Amount `null` renders “Awaiting Official Amount”, never `AED 0`. Outstanding KPIs use customer charge amounts when present and stay scoped by company and active filters. `GET /road-liabilities/summary` accepts the same filters as the list.
 
-Work queues map to `queue=collectible|needs_attention|settled` (omit for All). Authority maps to `channel=RTA|SALIK` (GPS predictions of type `SALIK_TOLL` belong to Salik). Existing `type`, `sourceKey`, and status filters remain for Advanced Filters. Pagination is server-side.
+Workspace tabs map to `kind=toll|parking|violation`, `queue=needs_attention|settled`, or the Salik exception queue. Pagination is server-side. Search covers vehicle, plate, contract, customer, and official reference.
 
-Row click fetches `GET /road-liabilities/:id` once and opens Shared Drawer (overview, event status dimensions, vehicle, contract/customer, provenance timeline). Matched contracts open existing `ContractDetailDrawer` with localized contract status. Vehicle GPS uses `/[locale]/gps?vehicleId=`. Search is explicit submit.
+Row click fetches `GET /road-liabilities/:id` once and opens Shared Drawer (vehicle, company, customer, contract, official reference, source, gate, Dubai occurrence and precision, official amount, customer adjustment, office wallet paid/due, destination, collection, adjustment history, provenance). Office wallet payment is distinct from customer collection. Matched contracts open existing `ContractDetailDrawer`. Vehicle GPS uses `/[locale]/gps?vehicleId=`. Search is explicit submit.
+
+`GET /road-liabilities/exceptions` lists blocked, deferred, and review events. Retry (`POST /road-liabilities/exceptions/:id/retry`, `violations.charge`) only reattempts attachment. Human exceptions such as ambiguous custody or reference collision are not auto-assigned across companies.
 
 Company renders through the shared `CompanyIdentity` under the vehicle plate in the
 row and card, and beside the overview chips in the Drawer — identity, never a
