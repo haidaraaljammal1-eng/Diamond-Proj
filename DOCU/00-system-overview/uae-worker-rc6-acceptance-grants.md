@@ -36,4 +36,4 @@ Grants require `origin === https://tars.rta.ae`. Enqueue and login resolve `port
 
 ## Package
 
-Prior `1.0.0-rc.6.1.1-acceptance` artifacts are preserved. Engine changes ship as `1.0.0-rc.6.1.2-acceptance-win-x64` (or later).
+Prior acceptance artifacts are preserved. The Phase 16 consolidated package is `1.0.0-rc.6.1.4-acceptance-win-x64`. The backend device registry still accepts installed `1.0.0-rc.6.1.2` during upgrade. Do not overwrite earlier acceptance folders.

@@ -10,6 +10,8 @@ first, and include **only** mirrored Pushover alerts (`eventKey =
 pushover.staff_alert`). Other IN_APP notifications (e.g. legacy
 `road_liability.chargeable`) are not listed in the bell.
 
+Salik attachment writes `road_liability.received` for Pushover and the mirrored inbox, plus IN_APP `road_liability.chargeable`. Received copy is Arabic and includes AED, vehicle, and contract number. One received notice is intended per newly chargeable liability. Retries, repeated snapshots, and pending-to-posted transitions reuse the same dedupe key.
+
 The list is polled about every 30 seconds while the tab is visible and
 refreshed when the popover opens — no full page reload required.
 

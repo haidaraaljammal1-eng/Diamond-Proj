@@ -24,7 +24,7 @@ There is deliberately **no `MaintenanceOrder.companyId`**. The operating company
 is derived from the order's Vehicle, because `Vehicle.companyId` is write-once —
 see [Operating company](#operating-company) below.
 
-On `POST /maintenance/:id/complete`, when `cost` is non-null (including `0`), Finance records one `MAINTENANCE_EXPENSE` ledger entry (`dedupeKey = maintenance:<id>`). Completion is blocked while `cost` is `null`. Maintenance cost is a company expense only — never a customer receivable. See [finance-backend.md](./finance-backend.md).
+On `POST /maintenance/:id/complete`, when `cost > 0`, Finance records one `MAINTENANCE_EXPENSE` ledger entry (`dedupeKey = maintenance:<id>`). A completed `cost = 0` order succeeds and writes no ledger row. Completion is blocked while `cost` is `null`. Maintenance cost is a company expense only — never a customer receivable. See [finance-backend.md](./finance-backend.md).
 
 `OVERDUE` is **not** persisted. API exposes `overdue: boolean` when:
 

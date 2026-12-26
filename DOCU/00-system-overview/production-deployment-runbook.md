@@ -149,6 +149,7 @@ Production browsers require `COOKIE_SECURE=true`, `CORS_ORIGINS` and `FRONTEND_U
 - Keep previous backend/frontend images tagged (`diamond-backend:previous`, `diamond-frontend:previous`).
 - Roll back containers first; **only** roll back database if migrations are backward-compatible (prefer forward-fix).
 - Disable external integrations immediately (`SALIK_READ_ENABLED`, `TARS_PORTAL_ENABLED`, Stripe webhook) before schema rollback attempts.
+- After `20261225120000_road_liability_fils_parking`, an older application image that still treats road amounts as whole AED must not run against converted data. Restore the pre-migration backup instead of image-only rollback. See [phase16-migration-rollback-checklist.md](phase16-migration-rollback-checklist.md).
 
 ## 11. Post-deploy verification
 

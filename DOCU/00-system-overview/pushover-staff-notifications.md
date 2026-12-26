@@ -33,6 +33,11 @@ Unchanged. Delivered by `business-notification-outbox.consumer` from
 Successful Pushover sends are also written to the staff Notification Center
 (`pushover.staff_alert`, 48h retention). See `DOCU/05-pages/notifications.md`.
 
+A newly attached Salik liability emits `road_liability.received`. The Pushover
+title is `تسجيل سالك جديد` and the body includes the AED amount, vehicle, and
+contract number. `road_liability.chargeable` stays IN_APP and is hidden from
+the header bell.
+
 ## Unified scheduled digest — Daily Operations & Receivables
 
 When `DAILY_OPERATIONS_DIGEST_ENABLED=true`, the worker sends **one** Pushover

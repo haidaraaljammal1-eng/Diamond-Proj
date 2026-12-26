@@ -116,4 +116,6 @@ Unchanged: `SALIK_READ_ENABLED=false`, `LIVE_READ_ONLY`, grants, office IP, encr
 
 When ingest and `SALIK_FINANCIAL_ATTACH_ENABLED=true`, eligible events promote to existing road liabilities after ingest, with background recovery. Attachment stays off unless both flags, `financialEffectiveAt`, positive official amount, matched custody, and no blocking exception are present. Date-only parking never uses Dubai midnight as custody evidence. Details: [TARS-PORTAL-CONTEXT.md](../TARS-PORTAL-CONTEXT.md).
 
+If `finish` persists a successful snapshot and the process stops before ingest completes, the next begin and the background runner re-ingest that stored snapshot. Recovery uses `lastSuccessAt` as `now` so a delayed retry is not treated as stale. Attach recovery takes `UNATTACHED` first, then reserves slots for `DEFERRED` and `BLOCKED` so older recovery cannot starve.
+
 Do not enable live Salik reads until portal owner authorizes the pilot and violations coverage is verified on office dry-run.

@@ -105,3 +105,13 @@ Independent review of the Phase 15E gallery. Financial flags stay off. No live p
 Confirmed production fixes: Salik staff status now requires snapshot balance and feed evidence before showing a full sync; official zero liabilities stay out of list/summary/outstanding queries; reconciliation no longer claims that no Salik is attached when road-charge lines exist; a failed TARS close is not presented as still in progress. Playwright fixtures now use one coherent contract dataset (`AED 20.50` outstanding and reconciliation) and wait for settled content.
 
 Staff UX: compact mobile header, two-column KPI/cards, prominent outstanding total, keyboard tabs, collapsible advanced filters, operational Arabic exception copy (`تعذّر تحديد العقد المرتبط`), structured TARS close confirmation, and gold financial links on the Salik monitor.
+
+## Phase 16 — consolidated release hardening
+
+Worktree `.worktrees/phase15-salik-financial`, branch `phase15/salik-financial-integration`, starting from Phase 15E.1 `2171ad47542c21b2b2adbf7ac8e462a37a887fc9`. Published baseline remains `f2e53d7c32d4c148d0cd931d420f37d7b25c98c1`. Financial flags stay off by default. No live TARS/Salik, payment, or notification-provider calls. Isolated databases only on `127.0.0.1:5435`.
+
+Confirmed fixes: Salik attach now writes `road_liability.received` so Pushover and the header inbox fire once per new liability; attach recovery reserves batch slots for `DEFERRED`/`BLOCKED`; unfinished snapshot ingest is recovered from the stored read; TARS fines missing amounts stay null instead of official zero; dashboard road outstanding excludes official zero; DIRECT_COLLECTION drawers show customer-charge confirmation; exceptions loading no longer flashes the empty state; completing maintenance with cost `0` no longer fails the fils ledger conversion. Migration `20261226120000_phase16_blocked_recovery_index` adds `(attachStatus, updatedAt)`.
+
+TARS live mutations remain blocked: `reviewedProfiles` is empty, `portalConfirmationReady()` is false, and `LIVE_READ_ONLY` stays limited to login, egress, and lookup. Worker acceptance version is `1.0.0-rc.6.1.4`. Backend still accepts installed `1.0.0-rc.6.1.2`.
+
+Supervised UAE steps: [uae-field-validation-playbook.md](00-system-overview/uae-field-validation-playbook.md). Migration order: [phase16-migration-rollback-checklist.md](00-system-overview/phase16-migration-rollback-checklist.md).

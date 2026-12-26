@@ -318,7 +318,8 @@ Customer Charge Review happens in the Liability Drawer, not the table row and no
 - Read: `GET /road-liabilities/:id/customer-charge` (`violations.read`). Confirm: `POST /road-liabilities/:id/customer-charge/confirm` (`violations.charge`) with `{ customerChargeAmount, adjustmentReason?, adjustmentNote? }` only.
 - Backend derives destination: Contract REVIEW → Reconciliation line; Contract CLOSED → Post-Close Receivable (`OPEN`). Other Contract statuses are `NOT_ELIGIBLE`.
 - One `RoadLiabilityCustomerCharge` per liability (`roadLiabilityId` UNIQUE) prevents the same liability becoming both a reconciliation charge and a post-close receivable.
-- After confirm the Drawer shows the locked snapshot (Added to Reconciliation vs Post-Close Receivable Created). Before finalization, authorized staff may increase the customer amount with a reason. Official amount stays immutable and the customer amount cannot fall below official.
+- After confirm the Drawer shows the locked snapshot: Customer charge confirmed for `DIRECT_COLLECTION`, Added to Reconciliation for `RECONCILIATION`, or Post-Close Receivable Created for `POST_CLOSE_RECEIVABLE`. Before finalization, authorized staff may increase the customer amount with a reason. Official amount stays immutable and the customer amount cannot fall below official.
+- The exceptions tab shows a loading state until the first exceptions response arrives. Human exceptions such as ambiguous custody stay staff-review only and do not offer retry.
 - GPS predictions never show Charge Review and never create debt.
 - CLOSED late-arrival stays COLLECTIBLE until charged. It does not reopen the Contract or rewrite the original reconciliation.
 - The old `POST /contracts/:id/reconciliation/road-liabilities/:roadLiabilityId/confirm-charge` remains a REVIEW-only wrapper around the same service.

@@ -76,7 +76,7 @@ Ledger rows are created inside the existing payment confirmation transaction (`r
 | Source | Rule | Amount |
 | --- | --- | --- |
 | `RENTAL` | `Contract.status = SIGNED` and no trusted Stripe rental payment | `agreedAmount` |
-| `RENEWAL` | `approvedAt` set, `appliedAt` null, `additionalAmount > 0` | `additionalAmount` |
+| `RENEWAL` | `approvedAt` set, `appliedAt` null, `additionalAmount > 0` | `additionalAmount` converted to fils |
 | `RECONCILIATION` | approved, `settledAt` null, `finalAmount > 0` | `finalAmount` |
 | `POST_CLOSE_RECEIVABLE` | `status = OPEN` | receivable `amount` |
 | `ROAD_LIABILITY` | Staff manual `OPEN`, not on reconciliation/post-close | liability `amount` |
@@ -89,7 +89,7 @@ V1 has no partial payments: `amountPaid` is `0` or equals `amountDue`.
 
 ## Maintenance expense
 
-`MaintenanceOrder` with `status = COMPLETED`, `cost IS NOT NULL`, and `completedAt` produces one `MAINTENANCE_EXPENSE` ledger row on completion. Maintenance cost is never a customer receivable.
+`MaintenanceOrder` with `status = COMPLETED`, `cost > 0`, and `completedAt` produces one `MAINTENANCE_EXPENSE` ledger row on completion. A completed zero-cost order stays operational history and writes no ledger row. Maintenance cost is never a customer receivable.
 
 ## Manual Expense
 
