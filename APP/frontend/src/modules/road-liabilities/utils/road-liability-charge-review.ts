@@ -54,14 +54,18 @@ export function deriveChargeReviewState(input: {
           currency: detail.currency ?? "AED",
           suggestedCustomerChargeAmount: detail.amount ?? 0,
           minimumCustomerChargeAmount: detail.amount ?? 0,
-          customerChargeAmount: detail.amount,
-          adjustmentAmount: 0,
-          adjustmentReason: null,
+          customerChargeAmount:
+            detail.customerChargeAmount ??
+            detail.customerCharge?.customerChargeAmount ??
+            detail.amount,
+          adjustmentAmount: detail.adjustmentAmount ?? 0,
+          adjustmentReason: detail.adjustmentReason ?? null,
           adjustmentNote: null,
           confirmedAt: detail.confirmedAt ?? null,
           reconciliationLineId: detail.reconciliationLineId ?? null,
           postCloseReceivableId: null,
           reasonCode: null,
+          canIncrease: false,
         } satisfies RoadLiabilityCustomerChargeReviewDto)
       : null;
 
@@ -85,6 +89,7 @@ export function validateCustomerCharge(input: {
   minimumCustomerChargeAmount: number;
   customerChargeAmount: number | null;
   adjustmentReason: string;
+  currentCustomerChargeAmount?: number | null;
 }): { customerChargeAmount?: number; field?: "amount" | "reason"; errorKey?: ChargeReviewErrorI18nKey } {
   if (input.customerChargeAmount == null) {
     return { field: "amount", errorKey: "charge.invalidAmount" };
@@ -92,8 +97,17 @@ export function validateCustomerCharge(input: {
   if (input.customerChargeAmount < input.minimumCustomerChargeAmount) {
     return { field: "amount", errorKey: "charge.belowOfficial" };
   }
+  if (
+    input.currentCustomerChargeAmount != null &&
+    input.customerChargeAmount <= input.currentCustomerChargeAmount
+  ) {
+    return { field: "amount", errorKey: "charge.increaseRequired" };
+  }
   const additional = additionalChargePreview(input.officialAmount, input.customerChargeAmount);
-  if (additional > 0 && input.adjustmentReason.trim().length === 0) {
+  const increasing =
+    input.currentCustomerChargeAmount != null &&
+    input.customerChargeAmount > input.currentCustomerChargeAmount;
+  if ((additional > 0 || increasing) && input.adjustmentReason.trim().length === 0) {
     return { field: "reason", errorKey: "charge.reasonRequired" };
   }
   if (input.adjustmentReason.trim().length > CHARGE_REVIEW_REASON_MAX) {
@@ -124,6 +138,7 @@ export type ChargeReviewErrorI18nKey =
   | "charge.belowOfficial"
   | "charge.reasonRequired"
   | "charge.invalidAmount"
+  | "charge.increaseRequired"
   | "charge.notEligible"
   | "charge.forbidden";
 

@@ -102,11 +102,13 @@ export function useRoadLiabilityChargeReview(
   const dialogOpen = Boolean(detail && detailOpen && dialogForId === detail.id);
 
   const openDialog = useCallback(() => {
-    if (!detail || ui.kind !== "available") return;
+    const canOpen =
+      ui.kind === "available" || (ui.kind === "locked" && ui.review?.canIncrease === true);
+    if (!detail || !canOpen) return;
     idempotencyKey.current = crypto.randomUUID();
     setSubmitError(null);
     setDialogForId(detail.id);
-  }, [detail, ui.kind]);
+  }, [detail, ui.kind, ui.review?.canIncrease]);
 
   const closeDialog = useCallback(() => {
     if (submitting) return;

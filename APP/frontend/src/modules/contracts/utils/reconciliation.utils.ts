@@ -110,16 +110,13 @@ export function roadLiabilityTypeKey(type: ReconciliationRoadLiabilityType): str
 export function totalsEntries(
   totals: ReconciliationTotalsDto,
 ): Array<{ key: keyof ReconciliationTotalsDto; amount: number }> {
-  const keys: Array<keyof ReconciliationTotalsDto> = [
-    "damages",
-    "fuel",
-    "late",
-    "other",
-    "salik",
-    "violations",
-  ];
+  const hasSplit =
+    typeof totals.salikToll === "number" || typeof totals.salikParking === "number";
+  const keys: Array<keyof ReconciliationTotalsDto> = hasSplit
+    ? ["damages", "fuel", "late", "other", "salikToll", "salikParking", "violations"]
+    : ["damages", "fuel", "late", "other", "salik", "violations"];
   return keys
-    .map((key) => ({ key, amount: totals[key] }))
+    .map((key) => ({ key, amount: totals[key] ?? 0 }))
     .filter((entry) => entry.amount > 0);
 }
 

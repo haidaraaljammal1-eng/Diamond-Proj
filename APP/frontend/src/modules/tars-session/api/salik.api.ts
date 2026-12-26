@@ -33,6 +33,26 @@ export type SalikSummary = {
     feeds: Partial<Record<FeedName, Feed>>;
     meta?: { diagnostics?: SalikFeedDiagnostic[]; tripsReconcileDay?: string };
   };
+  financialIntegration?: {
+    ingestEnabled: boolean;
+    attachEnabled: boolean;
+    links: Array<{
+      feed: "trips" | "pending" | "parking";
+      officialRef: string;
+      status:
+        | "linked_contract"
+        | "customer_liability"
+        | "awaiting_reconciliation"
+        | "collected"
+        | "needs_attention"
+        | "free_crossing"
+        | "outside_period"
+        | "integration_disabled";
+      contractId: string | null;
+      contractNumber: string | null;
+      liabilityId: string | null;
+    }>;
+  };
 };
 
 export async function fetchSalik() {

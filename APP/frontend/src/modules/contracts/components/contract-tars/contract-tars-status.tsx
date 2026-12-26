@@ -8,6 +8,7 @@ import { CompanyIdentity } from "@/shared/components/company-identity";
 import { IntegrationStatusRow } from "@/shared/components/integration-status-row";
 import { usePermissions } from "@/modules/auth/hooks/use-permissions";
 import { useContractTars } from "../../hooks/use-contract-tars";
+import { useContract } from "../../hooks/use-contract";
 import { Dialog } from "@/shared/components/ui/dialog";
 import {
   TARS_STAFF_VISIBLE_OPERATIONS,
@@ -30,6 +31,8 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
   const canOperate = hasPermission("tars.operate");
   const canManage = hasPermission("tars.manage");
   const { tars, status, resume, closeTarsAgreement } = useContractTars(contractId);
+  const { detail: contractDetail } = useContract();
+  const tStatus = useTranslations("Contracts.status");
   const view = getTarsSectionView(status, tars);
   const [retryBusy, setRetryBusy] = useState<string | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -121,7 +124,18 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
           {tars?.diamondContractStatus ? (
             <div className={styles.kv}>
               <span>{t("diamondStatus")}</span>
-              <b>{tars.diamondContractStatus}</b>
+              <b>
+                {tars.diamondContractStatus === "AWAITING" ||
+                tars.diamondContractStatus === "FORM" ||
+                tars.diamondContractStatus === "SIGNED" ||
+                tars.diamondContractStatus === "PAID" ||
+                tars.diamondContractStatus === "ACTIVE" ||
+                tars.diamondContractStatus === "RETOUT" ||
+                tars.diamondContractStatus === "REVIEW" ||
+                tars.diamondContractStatus === "CLOSED"
+                  ? tStatus(tars.diamondContractStatus)
+                  : tars.diamondContractStatus}
+              </b>
             </div>
           ) : null}
 
@@ -169,7 +183,11 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
                 : null;
               const meta = [
                 detail && detail.attempt > 0 ? t("attempt", { count: detail.attempt }) : null,
-                detail?.lastErrorCode ? t("lastError", { code: detail.lastErrorCode }) : null,
+                detail?.lastErrorCode
+                  ? detail.lastErrorCode === "UNKNOWN_OUTCOME"
+                    ? t("unknownOutcome")
+                    : t("lastErrorGeneric")
+                  : null,
                 hint,
               ]
                 .filter(Boolean)
@@ -246,7 +264,17 @@ export function ContractTarsStatus({ contractId }: ContractTarsStatusProps) {
         open={closeOpen}
         onClose={() => !closeBusy && setCloseOpen(false)}
         title={t("closeTarsConfirmTitle")}
-        description={t("closeTarsConfirmBody")}
+        description={t("closeTarsConfirmBody", {
+          contractNumber: contractDetail?.contractNumber ?? "—",
+          mileage: contractDetail?.carIn?.mileageIn ?? contractDetail?.carInHandover.mileageIn ?? "—",
+          fuel: contractDetail?.carIn?.fuelIn ?? contractDetail?.carInHandover.fuelIn ?? "—",
+          returnTime: contractDetail?.carIn?.occurredAt
+            ? format.dateTime(new Date(contractDetail.carIn.occurredAt), {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })
+            : "—",
+        })}
         closeLabel={t("cancel")}
       >
         <div data-testid="tars-close-confirm">

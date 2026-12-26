@@ -22,6 +22,7 @@ export interface RoadLiabilityCustomerChargeReviewDto {
   reconciliationLineId: string | null;
   postCloseReceivableId: string | null;
   reasonCode: string | null;
+  canIncrease?: boolean;
 }
 
 export interface ReconciliationRoadLiabilityAvailableDto {

@@ -33,29 +33,42 @@ export function RoadLiabilitiesSummaryStrip({
     );
   }
 
-  const amount = summary ? formatConfirmedOpenAmount(summary.confirmedOpenAmount) : "—";
   const pending = loading && !summary;
+  const money = (value: number | undefined) =>
+    pending ? "—" : formatConfirmedOpenAmount(value ?? 0);
 
   return (
     <div className={styles.wrap} data-testid="road-liabilities-summary">
       <div className={styles.kpis}>
         <StatCard
           compact
-          icon={<Icon name="mdi:cash-multiple" size={15} />}
-          label={t("kpi.collectibleAmount")}
-          value={pending ? "—" : amount}
+          icon={<Icon name="mdi:boom-gate" size={15} />}
+          label={t("kpi.outstandingTolls")}
+          value={money(summary?.outstandingSalikTollAmount)}
         />
         <StatCard
           compact
-          icon={<Icon name="mdi:radar" size={15} />}
-          label={t("kpi.awaiting")}
-          value={pending ? "—" : (summary?.pendingConfirmationCount ?? 0)}
+          icon={<Icon name="mdi:parking" size={15} />}
+          label={t("kpi.outstandingParking")}
+          value={money(summary?.outstandingParkingAmount)}
+        />
+        <StatCard
+          compact
+          icon={<Icon name="mdi:car-emergency" size={15} />}
+          label={t("kpi.outstandingViolations")}
+          value={money(summary?.outstandingViolationAmount)}
+        />
+        <StatCard
+          compact
+          icon={<Icon name="mdi:cash-multiple" size={15} />}
+          label={t("kpi.outstandingTotal")}
+          value={money(summary?.confirmedOpenAmount)}
         />
         <StatCard
           compact
           icon={<Icon name="mdi:alert-circle-outline" size={15} />}
-          label={t("kpi.needsAttention")}
-          value={pending ? "—" : (summary?.needsAttentionCount ?? 0)}
+          label={t("kpi.unresolvedExceptions")}
+          value={pending ? "—" : (summary?.unresolvedExceptionCount ?? 0)}
         />
       </div>
     </div>

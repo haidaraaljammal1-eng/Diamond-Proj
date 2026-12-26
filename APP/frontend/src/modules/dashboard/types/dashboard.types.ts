@@ -99,6 +99,11 @@ export interface DashboardOverviewDto {
   todayDeliveries: TodayDeliveryDto[] | null;
   todayContracts: TodayContractDto[] | null;
   gpsOnline: number | null;
+  roadLiabilities: {
+    outstandingAmount: number;
+    outstandingCount: number;
+    exceptionCount: number;
+  } | null;
 }
 
 export interface DashboardQuickAccessItem {

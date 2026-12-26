@@ -130,6 +130,28 @@ describe("reconciliation.utils", () => {
     assert.deepEqual(totalsEntries(base.totals).map((entry) => entry.key), ["damages"]);
   });
 
+  it("shows split Salik totals without adding the combined salik amount", () => {
+    const entries = totalsEntries({
+      damages: 0,
+      fuel: 0,
+      late: 0,
+      other: 0,
+      salik: 2300,
+      salikToll: 1050,
+      salikParking: 1250,
+      violations: 0,
+      finalAmount: 2300,
+    });
+    assert.deepEqual(
+      entries.map((entry) => entry.key),
+      ["salikToll", "salikParking"],
+    );
+    assert.equal(
+      entries.reduce((sum, entry) => sum + entry.amount, 0),
+      2300,
+    );
+  });
+
   it("treats zero unsettled draft as editable and not collectable", () => {
     const zeroDraft = {
       ...base,

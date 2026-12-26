@@ -685,6 +685,8 @@ function summaryLineKey(key: string): string {
   if (key === "damages") return "DAMAGE";
   if (key === "violations") return "VIOLATION";
   if (key === "salik") return "SALIK";
+  if (key === "salikToll") return "SALIK_TOLL";
+  if (key === "salikParking") return "SALIK_PARKING";
   return key.toUpperCase();
 }
 

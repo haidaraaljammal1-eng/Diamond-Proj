@@ -208,6 +208,7 @@ export function buildDashboardSimulationFixture(
       },
     ],
     gpsOnline: 12,
+    roadLiabilities: null,
   };
 }
 

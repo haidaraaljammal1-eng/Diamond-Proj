@@ -351,6 +351,25 @@ export interface ContractDetailDto {
   roadLiabilitySignals: ContractRoadLiabilitySignalsDto;
   postCloseReceivables: ContractPostCloseReceivablesSummaryDto;
   deferredReconciliationCharges: ContractDeferredReconciliationChargeDto[];
+  roadLiabilityFinance?: ContractRoadLiabilityFinanceDto;
+}
+
+export interface ContractRoadLiabilityFinanceDto {
+  outstandingTollAmount: number;
+  outstandingParkingAmount: number;
+  outstandingViolationAmount: number;
+  outstandingTotal: number;
+  items: Array<{
+    id: string;
+    type: "RTA_VIOLATION" | "SALIK_TOLL" | "SALIK_VIOLATION" | "SALIK_PARKING";
+    occurredAt: string;
+    officialAmount: number | null;
+    customerChargeAmount: number | null;
+    collectionStatus: string;
+    destination: "RECONCILIATION" | "POST_CLOSE_RECEIVABLE" | "DIRECT_COLLECTION" | null;
+    postClose: boolean;
+    settled: boolean;
+  }>;
 }
 
 export type RentalCollectionMode = "ELECTRONIC" | "CASH";

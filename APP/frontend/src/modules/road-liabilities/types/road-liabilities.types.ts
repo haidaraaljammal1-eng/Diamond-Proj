@@ -45,6 +45,15 @@ export type RoadLiabilityConfirmationFilter = "all" | RoadLiabilityConfirmationS
 export type RoadLiabilityAttributionFilter = "all" | RoadLiabilityAttributionStatus;
 export type RoadLiabilityCollectionFilter = "all" | RoadLiabilityCollectionStatus;
 export type RoadLiabilityQueueFilter = "all" | "collectible" | "needs_attention" | "settled";
+export type RoadLiabilityKindFilter = "all" | "toll" | "parking" | "violation";
+export type RoadLiabilityWorkspaceTab =
+  | "all"
+  | "toll"
+  | "parking"
+  | "violation"
+  | "needs_attention"
+  | "collected"
+  | "exceptions";
 export type RoadLiabilityChannelFilter = "all" | "RTA" | "SALIK";
 export type RoadLiabilityAuthority = "RTA" | "SALIK";
 
@@ -167,6 +176,7 @@ export interface RoadLiabilityListItemDto {
   customerCharge?: {
     confirmed: boolean;
     destination: CustomerChargeDestination | null;
+    customerChargeAmount?: number | null;
   };
   staffEntered?: {
     referenceNumber: string;
@@ -186,11 +196,28 @@ export interface RoadLiabilityProvenanceDto {
   locationLabel: string | null;
 }
 
+export interface RoadLiabilityAdjustmentHistoryDto {
+  at: string;
+  actorName: string | null;
+  previousCustomerChargeAmount: number | null;
+  customerChargeAmount: number;
+  officialAmount: number;
+  adjustmentReason: string | null;
+}
+
 export interface RoadLiabilityDetailDto extends RoadLiabilityListItemDto {
   confirmedAt: string | null;
   createdAt: string;
   updatedAt: string;
   provenance: RoadLiabilityProvenanceDto[];
+  occurrencePrecision?: "TIMESTAMP" | "DATE_ONLY" | null;
+  officePaidFils?: number | null;
+  officeDueFils?: number | null;
+  officialAmount?: number | null;
+  customerChargeAmount?: number | null;
+  adjustmentAmount?: number | null;
+  adjustmentReason?: string | null;
+  adjustmentHistory?: RoadLiabilityAdjustmentHistoryDto[];
 }
 
 export interface RoadLiabilitySummaryDto {
@@ -203,6 +230,10 @@ export interface RoadLiabilitySummaryDto {
   ambiguousCount: number;
   settledCount: number;
   needsAttentionCount: number;
+  unresolvedExceptionCount?: number;
+  outstandingSalikTollAmount?: number;
+  outstandingParkingAmount?: number;
+  outstandingViolationAmount?: number;
   byType: {
     rtaViolations: number;
     salikTolls: number;
@@ -228,6 +259,7 @@ export interface RoadLiabilitiesListQuery {
   /** Authoritative company id, or null for All Companies (unmatched rows included). */
   companyId: number | null;
   queue: RoadLiabilityQueueFilter;
+  kind: RoadLiabilityKindFilter;
   channel: RoadLiabilityChannelFilter;
   type: RoadLiabilityTypeFilter;
   sourceKey: RoadLiabilitySourceFilter;

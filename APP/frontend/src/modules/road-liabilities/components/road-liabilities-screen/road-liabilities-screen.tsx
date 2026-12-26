@@ -22,6 +22,8 @@ import { useRecordFocus } from "@/shared/hooks/use-record-focus";
 import rowStyles from "../road-liability-row/road-liability-row.module.css";
 import { isSimulatedRoadLiabilityId } from "../../utils/road-liability-status";
 import { ReturnedContractsPanel } from "../returned-contracts/returned-contracts-panel";
+import { SalikExceptionsPanel } from "../salik-exceptions/salik-exceptions-panel";
+import type { RoadLiabilityWorkspaceTab } from "../../types/road-liabilities.types";
 import { TarsFinesStatusChip } from "@/modules/tars-session/components/tars-fines-status-chip";
 import styles from "./road-liabilities-screen.module.css";
 
@@ -41,6 +43,27 @@ export function RoadLiabilitiesScreen() {
   const registerNotificationTargets = useNotificationRecordTargets();
   const [contractId, setContractId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ViolationsTab>("liabilities");
+  const [exceptionsOpen, setExceptionsOpen] = useState(false);
+
+  const applyWorkspaceTab = (tab: RoadLiabilityWorkspaceTab) => {
+    if (tab === "exceptions") {
+      setExceptionsOpen(true);
+      return;
+    }
+    setExceptionsOpen(false);
+    if (tab === "needs_attention") {
+      page.setWorkspaceFilters({ queue: "needs_attention", kind: "all" });
+      return;
+    }
+    if (tab === "collected") {
+      page.setWorkspaceFilters({ queue: "settled", kind: "all" });
+      return;
+    }
+    page.setWorkspaceFilters({
+      queue: "all",
+      kind: tab === "all" ? "all" : tab,
+    });
+  };
 
   useEffect(() => {
     registerNotificationTargets(
@@ -137,8 +160,18 @@ export function RoadLiabilitiesScreen() {
         error={resolveRoadLiabilitiesErrorMessage(t, page.summaryError)}
         onRetry={() => void page.refresh()}
       />
-      <RoadLiabilitiesQueues value={page.query.queue} onChange={page.setQueue} />
+      <RoadLiabilitiesQueues
+        queue={page.query.queue}
+        kind={page.query.kind}
+        exceptionsOpen={exceptionsOpen}
+        onChange={applyWorkspaceTab}
+      />
 
+      {exceptionsOpen ? (
+        <div className={styles.surface}>
+          <SalikExceptionsPanel companyId={page.query.companyId} search={page.query.search} />
+        </div>
+      ) : (
       <div className={styles.surface}>
         <RoadLiabilitiesList
           items={page.items}
@@ -177,11 +210,17 @@ export function RoadLiabilitiesScreen() {
             onClearSearch: page.clearSearch,
             onCompanyFilter: page.setCompanyFilter,
             onChannelFilter: page.setChannelFilter,
+            onTypeFilter: page.setTypeFilter,
+            onSourceFilter: page.setSourceFilter,
+            onAttributionFilter: page.setAttributionFilter,
+            onCollectionFilter: page.setCollectionFilter,
+            onClearAdvanced: page.clearFilters,
             onDateRangeApply: page.setDateRange,
             onDateRangeClear: () => page.setDateRange("", ""),
           }}
         />
       </div>
+      )}
         </>
       ) : (
         <div className={styles.surfaceCompact}>

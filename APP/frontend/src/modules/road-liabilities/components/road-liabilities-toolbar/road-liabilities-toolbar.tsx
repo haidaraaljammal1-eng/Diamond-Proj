@@ -8,9 +8,20 @@ import type { SelectOption } from "@/shared/components/ui/select";
 import type { OperatingCompanyIdentity } from "@/modules/operating-companies";
 import type {
   RoadLiabilitiesListQuery,
+  RoadLiabilityAttributionFilter,
   RoadLiabilityChannelFilter,
+  RoadLiabilityCollectionFilter,
+  RoadLiabilitySourceFilter,
+  RoadLiabilityTypeFilter,
 } from "../../types/road-liabilities.types";
-import { ROAD_LIABILITY_CHANNELS } from "../../types/road-liabilities.types";
+import {
+  ROAD_LIABILITY_ATTRIBUTIONS,
+  ROAD_LIABILITY_CHANNELS,
+  ROAD_LIABILITY_COLLECTIONS,
+  ROAD_LIABILITY_SOURCES,
+  ROAD_LIABILITY_TYPES,
+} from "../../types/road-liabilities.types";
+import { countRoadLiabilityAdvancedFilters } from "../../utils/road-liability-filters";
 import styles from "./road-liabilities-toolbar.module.css";
 
 /** Sentinel for "All Companies" — a Select value is a string, a company id is not. */
@@ -26,6 +37,11 @@ export interface RoadLiabilitiesToolbarProps {
   onClearSearch: () => void;
   onCompanyFilter: (companyId: number | null) => void;
   onChannelFilter: (value: RoadLiabilityChannelFilter) => void;
+  onTypeFilter: (value: RoadLiabilityTypeFilter) => void;
+  onSourceFilter: (value: RoadLiabilitySourceFilter) => void;
+  onAttributionFilter: (value: RoadLiabilityAttributionFilter) => void;
+  onCollectionFilter: (value: RoadLiabilityCollectionFilter) => void;
+  onClearAdvanced: () => void;
   onDateRangeApply: (from: string, to: string) => void;
   onDateRangeClear: () => void;
 }
@@ -40,6 +56,11 @@ export function RoadLiabilitiesToolbar({
   onClearSearch,
   onCompanyFilter,
   onChannelFilter,
+  onTypeFilter,
+  onSourceFilter,
+  onAttributionFilter,
+  onCollectionFilter,
+  onClearAdvanced,
   onDateRangeApply,
   onDateRangeClear,
 }: RoadLiabilitiesToolbarProps) {
@@ -60,6 +81,29 @@ export function RoadLiabilitiesToolbar({
       label: t(`channel.${value}`),
     })),
   ];
+  const typeOptions: SelectOption<RoadLiabilityTypeFilter>[] = [
+    { value: "all", label: t("filters.all") },
+    ...ROAD_LIABILITY_TYPES.map((value) => ({ value, label: t(`type.${value}`) })),
+  ];
+  const sourceOptions: SelectOption<RoadLiabilitySourceFilter>[] = [
+    { value: "all", label: t("filters.all") },
+    ...ROAD_LIABILITY_SOURCES.map((value) => ({ value, label: t(`source.${value}`) })),
+  ];
+  const attributionOptions: SelectOption<RoadLiabilityAttributionFilter>[] = [
+    { value: "all", label: t("filters.all") },
+    ...ROAD_LIABILITY_ATTRIBUTIONS.map((value) => ({
+      value,
+      label: t(`attribution.${value}`),
+    })),
+  ];
+  const collectionOptions: SelectOption<RoadLiabilityCollectionFilter>[] = [
+    { value: "all", label: t("filters.all") },
+    ...ROAD_LIABILITY_COLLECTIONS.filter((value) => value !== "void").map((value) => ({
+      value,
+      label: t(`collection.${value}`),
+    })),
+  ];
+  const advancedCount = countRoadLiabilityAdvancedFilters(query);
 
   return (
     <div className={styles.toolbar} data-testid="road-liabilities-toolbar">
@@ -128,6 +172,57 @@ export function RoadLiabilitiesToolbar({
           }}
         />
         <p className={styles.count}>{resultsLabel}</p>
+      </div>
+      <div className={styles.row} data-testid="road-liabilities-advanced">
+        <div className={styles.filter}>
+          <p className={styles.filterLabel}>{t("filters.type")}</p>
+          <Select
+            size="sm"
+            variant="ghost"
+            value={query.type}
+            options={typeOptions}
+            onChange={onTypeFilter}
+            aria-label={t("filters.type")}
+          />
+        </div>
+        <div className={styles.filter}>
+          <p className={styles.filterLabel}>{t("filters.source")}</p>
+          <Select
+            size="sm"
+            variant="ghost"
+            value={query.sourceKey}
+            options={sourceOptions}
+            onChange={onSourceFilter}
+            aria-label={t("filters.source")}
+          />
+        </div>
+        <div className={styles.filter}>
+          <p className={styles.filterLabel}>{t("filters.attribution")}</p>
+          <Select
+            size="sm"
+            variant="ghost"
+            value={query.attributionStatus}
+            options={attributionOptions}
+            onChange={onAttributionFilter}
+            aria-label={t("filters.attribution")}
+          />
+        </div>
+        <div className={styles.filter}>
+          <p className={styles.filterLabel}>{t("filters.collection")}</p>
+          <Select
+            size="sm"
+            variant="ghost"
+            value={query.collectionStatus}
+            options={collectionOptions}
+            onChange={onCollectionFilter}
+            aria-label={t("filters.collection")}
+          />
+        </div>
+        {advancedCount > 0 ? (
+          <button type="button" className={styles.clearAdvanced} onClick={onClearAdvanced}>
+            {t("filters.clearAdvanced")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

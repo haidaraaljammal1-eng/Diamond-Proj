@@ -10,7 +10,13 @@ import { VehicleStatus } from "@/modules/vehicles/components/vehicle-status/vehi
 import { ContractStatusChip } from "@/modules/contracts/components/contract-status/contract-status";
 import type { RoadLiabilityDetailDto } from "../../types/road-liabilities.types";
 import { staffChargeReferenceLabelKey } from "../staff-contract-charge/staff-contract-charge-dialog.logic";
-import { formatLiabilityAmount, toValidOccurredDate } from "../../utils/road-liability-format";
+import {
+  formatDubaiDateTime,
+  formatLiabilityAmount,
+  toValidOccurredDate,
+} from "../../utils/road-liability-format";
+import { useLocale } from "next-intl";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import {
   attributionChipTone,
   attributionTranslationKey,
@@ -79,6 +85,7 @@ export function RoadLiabilityDetailDrawer({
   const t = useTranslations("RoadLiabilities");
   const tCompany = useTranslations("OperatingCompanies");
   const format = useFormatter();
+  const locale = useLocale();
   const charge = useRoadLiabilityChargeReview(detail, open, () => {
     onChargeConfirmed?.();
   });
@@ -150,6 +157,50 @@ export function RoadLiabilityDetailDrawer({
                   {amount.formatted}
                 </p>
               ) : null}
+              <Kv
+                label={t("detail.officialAmount")}
+                value={
+                  detail.officialAmount != null
+                    ? formatFilsAsAed(detail.officialAmount)
+                    : detail.amount != null
+                      ? formatFilsAsAed(detail.amount)
+                      : null
+                }
+                ltr
+              />
+              <Kv
+                label={t("detail.customerAmount")}
+                value={
+                  detail.customerChargeAmount != null
+                    ? formatFilsAsAed(detail.customerChargeAmount)
+                    : null
+                }
+                ltr
+              />
+              {detail.officePaidFils != null ? (
+                <Kv
+                  label={t("detail.officeWalletPaid")}
+                  value={formatFilsAsAed(detail.officePaidFils)}
+                  ltr
+                />
+              ) : null}
+              {detail.officeDueFils != null ? (
+                <Kv
+                  label={t("detail.officeWalletDue")}
+                  value={formatFilsAsAed(detail.officeDueFils)}
+                  ltr
+                />
+              ) : null}
+              <Kv
+                label={t("detail.occurrencePrecision")}
+                value={
+                  detail.occurrencePrecision === "DATE_ONLY"
+                    ? t("detail.dateOnly")
+                    : detail.occurrencePrecision === "TIMESTAMP"
+                      ? t("detail.timestamp")
+                      : null
+                }
+              />
             </div>
             <Kv label={t("detail.type")} value={t(typeTranslationKey(detail.type))} />
             <Kv
@@ -160,11 +211,26 @@ export function RoadLiabilityDetailDrawer({
               label={t("detail.occurred")}
               value={
                 occurred
-                  ? format.dateTime(occurred, { dateStyle: "medium", timeStyle: "short" })
+                  ? formatDubaiDateTime(occurred, locale, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })
                   : null
               }
             />
             <Kv label={t("detail.location")} value={gateLabel} />
+            <Kv
+              label={t("detail.destination")}
+              value={
+                detail.customerCharge?.destination === "POST_CLOSE_RECEIVABLE"
+                  ? t("charge.destinationPostClose")
+                  : detail.customerCharge?.destination === "RECONCILIATION"
+                    ? t("charge.destinationReconciliation")
+                    : detail.customerCharge?.destination === "DIRECT_COLLECTION"
+                      ? t("detail.customerCollection")
+                      : null
+              }
+            />
             {detail.staffEntered?.referenceNumber ? (
               <>
                 <Kv
@@ -269,6 +335,30 @@ export function RoadLiabilityDetailDrawer({
             ) : null}
           </section>
 
+          {detail.adjustmentHistory && detail.adjustmentHistory.length > 0 ? (
+            <section data-testid="road-liability-adjustment-history">
+              <p className={styles.section}>{t("detail.adjustmentHistory")}</p>
+              {detail.adjustmentHistory.map((entry) => (
+                <div key={`${entry.at}:${entry.customerChargeAmount}`} className={styles.kv}>
+                  <span>
+                    {entry.actorName ?? t("detail.unknownEmployee")} ·{" "}
+                    {format.dateTime(new Date(entry.at), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                  <b dir="ltr">
+                    {formatFilsAsAed(entry.previousCustomerChargeAmount ?? 0)} →{" "}
+                    {formatFilsAsAed(entry.customerChargeAmount)}
+                  </b>
+                  {entry.adjustmentReason ? (
+                    <p className={styles.note}>{entry.adjustmentReason}</p>
+                  ) : null}
+                </div>
+              ))}
+            </section>
+          ) : null}
+
           <section>
             <p className={styles.section}>{t("detail.provenance")}</p>
             <RoadLiabilityProvenanceTimeline entries={detail.provenance} />
@@ -301,7 +391,10 @@ export function RoadLiabilityDetailDrawer({
         </div>
       ) : null}
 
-      {detail && charge.ui.kind === "available" && charge.ui.review ? (
+      {detail &&
+      (charge.ui.kind === "available" ||
+        (charge.ui.kind === "locked" && charge.ui.review?.canIncrease)) &&
+      charge.ui.review ? (
         <RoadLiabilityChargeReviewDialog
           open={charge.dialogOpen}
           detail={detail}

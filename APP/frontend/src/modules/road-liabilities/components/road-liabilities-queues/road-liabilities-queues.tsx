@@ -1,23 +1,52 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { RoadLiabilityQueueFilter } from "../../types/road-liabilities.types";
+import type {
+  RoadLiabilityKindFilter,
+  RoadLiabilityQueueFilter,
+  RoadLiabilityWorkspaceTab,
+} from "../../types/road-liabilities.types";
 import styles from "./road-liabilities-queues.module.css";
 
-const QUEUES: RoadLiabilityQueueFilter[] = [
+const TABS: RoadLiabilityWorkspaceTab[] = [
   "all",
-  "collectible",
+  "toll",
+  "parking",
+  "violation",
   "needs_attention",
-  "settled",
+  "collected",
+  "exceptions",
 ];
 
 export interface RoadLiabilitiesQueuesProps {
-  value: RoadLiabilityQueueFilter;
-  onChange: (queue: RoadLiabilityQueueFilter) => void;
+  queue: RoadLiabilityQueueFilter;
+  kind: RoadLiabilityKindFilter;
+  exceptionsOpen: boolean;
+  onChange: (tab: RoadLiabilityWorkspaceTab) => void;
 }
 
-export function RoadLiabilitiesQueues({ value, onChange }: RoadLiabilitiesQueuesProps) {
+export function workspaceTabFromQuery(
+  queue: RoadLiabilityQueueFilter,
+  kind: RoadLiabilityKindFilter,
+  exceptionsOpen: boolean,
+): RoadLiabilityWorkspaceTab {
+  if (exceptionsOpen) return "exceptions";
+  if (queue === "needs_attention") return "needs_attention";
+  if (queue === "settled") return "collected";
+  if (kind === "toll") return "toll";
+  if (kind === "parking") return "parking";
+  if (kind === "violation") return "violation";
+  return "all";
+}
+
+export function RoadLiabilitiesQueues({
+  queue,
+  kind,
+  exceptionsOpen,
+  onChange,
+}: RoadLiabilitiesQueuesProps) {
   const t = useTranslations("RoadLiabilities");
+  const value = workspaceTabFromQuery(queue, kind, exceptionsOpen);
 
   return (
     <div
@@ -26,20 +55,20 @@ export function RoadLiabilitiesQueues({ value, onChange }: RoadLiabilitiesQueues
       aria-label={t("queues.label")}
       data-testid="road-liabilities-queues"
     >
-      {QUEUES.map((queue) => {
-        const active = value === queue;
+      {TABS.map((tab) => {
+        const active = value === tab;
         return (
           <button
-            key={queue}
+            key={tab}
             type="button"
             role="tab"
             aria-selected={active}
             className={styles.tab}
             data-active={active ? "true" : "false"}
-            data-testid={`road-liabilities-queue-${queue}`}
-            onClick={() => onChange(queue)}
+            data-testid={`road-liabilities-queue-${tab}`}
+            onClick={() => onChange(tab)}
           >
-            {t(`queues.${queue}`)}
+            {t(`queues.${tab}`)}
           </button>
         );
       })}

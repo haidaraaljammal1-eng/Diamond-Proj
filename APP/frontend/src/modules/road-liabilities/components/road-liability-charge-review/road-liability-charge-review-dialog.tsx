@@ -85,15 +85,26 @@ function ChargeReviewForm({
   const amountErrorId = useId();
   const reasonErrorId = useId();
   const officialId = useId();
-  const [amountRaw, setAmountRaw] = useState(filsToAedInput(review.suggestedCustomerChargeAmount));
+  const increasing = review.state === "LOCKED";
+  const [amountRaw, setAmountRaw] = useState(
+    filsToAedInput(
+      increasing
+        ? (review.customerChargeAmount ?? review.suggestedCustomerChargeAmount)
+        : review.suggestedCustomerChargeAmount,
+    ),
+  );
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
 
   const parsed = parseAedInputToFils(amountRaw);
+  const currentCustomer = review.customerChargeAmount ?? review.officialAmount;
   const additional =
     parsed != null ? additionalChargePreview(review.officialAmount, parsed) : 0;
+  const difference =
+    parsed != null ? parsed - (increasing ? currentCustomer : review.officialAmount) : 0;
+  const showReason = increasing || additional > 0;
 
   const submitErrorMessage = useMemo(() => {
     if (!submitError) return null;
@@ -112,6 +123,7 @@ function ChargeReviewForm({
           minimumCustomerChargeAmount: review.minimumCustomerChargeAmount,
           customerChargeAmount,
           adjustmentReason: reason,
+          currentCustomerChargeAmount: increasing ? review.customerChargeAmount : null,
         });
         setAmountError(validated.field === "amount" ? t(validated.errorKey!) : null);
         setReasonError(validated.field === "reason" ? t(validated.errorKey!) : null);
@@ -148,7 +160,17 @@ function ChargeReviewForm({
       </p>
 
       <div className={styles.field}>
-        <label htmlFor={amountId}>{t("charge.customerCharge")}</label>
+        {increasing ? (
+          <div className={styles.row}>
+            <span>{t("charge.currentCustomer")}</span>
+            <b dir="ltr" data-testid="road-liability-charge-current">
+              {formatFilsAsAed(currentCustomer)}
+            </b>
+          </div>
+        ) : null}
+        <label htmlFor={amountId}>
+          {increasing ? t("charge.newCustomer") : t("charge.customerCharge")}
+        </label>
         <Input
           id={amountId}
           name="customerChargeAmount"
@@ -174,11 +196,11 @@ function ChargeReviewForm({
       </div>
 
       <div className={styles.preview} data-testid="road-liability-charge-additional">
-        <span>{t("charge.additional")}</span>
-        <b dir="ltr">{formatFilsAsAed(Math.max(0, additional))}</b>
+        <span>{increasing ? t("charge.difference") : t("charge.additional")}</span>
+        <b dir="ltr">{formatFilsAsAed(Math.max(0, increasing ? difference : additional))}</b>
       </div>
 
-      {additional > 0 ? (
+      {showReason ? (
         <div className={styles.field}>
           <label htmlFor={reasonId}>{t("charge.reason")}</label>
           <div className={styles.chips} role="group" aria-label={t("charge.reason")}>

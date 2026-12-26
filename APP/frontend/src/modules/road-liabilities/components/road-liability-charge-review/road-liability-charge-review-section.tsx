@@ -80,7 +80,18 @@ export function RoadLiabilityChargeReviewSection({
             {t("charge.reason")}: {review.adjustmentReason}
           </p>
         ) : null}
-        <p className={styles.lockBanner}>{t("charge.lockedAmount")}</p>
+        {review?.canIncrease && canCharge ? (
+          <Button
+            type="button"
+            size="md"
+            data-testid="road-liability-charge-increase"
+            onClick={onReview}
+          >
+            {t("charge.increase")}
+          </Button>
+        ) : (
+          <p className={styles.lockBanner}>{t("charge.lockedAmount")}</p>
+        )}
       </section>
     );
   }

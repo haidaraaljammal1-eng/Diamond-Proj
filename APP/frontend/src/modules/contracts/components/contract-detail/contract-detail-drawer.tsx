@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { usePermissions } from "@/modules/auth";
+import { VIOLATIONS_READ_PERMISSION } from "@/modules/road-liabilities/road-liabilities.permissions";
 import type { DateTimeFormatOptions } from "use-intl";
 import { Button } from "@/shared/components/ui/button";
 import { Dialog } from "@/shared/components/ui/dialog";
@@ -39,6 +42,7 @@ import {
 import { reconciliationSettlementSummary } from "../../utils/reconciliation.utils";
 import { ReconciliationImagePairsSection } from "../../forms/reconcile/reconciliation-images";
 import { DeferredRoadChargeDialog } from "../deferred-road-charge/deferred-road-charge-dialog";
+import { ContractRoadLiabilityFinanceSection } from "../contract-road-liability-finance/contract-road-liability-finance";
 import styles from "./contract-detail-drawer.module.css";
 
 const CONTRACT_SUMMARY_DATETIME: DateTimeFormatOptions = {
@@ -98,6 +102,9 @@ export function ContractDetailDrawer({
   const td = useTranslations("Contracts.duration");
   const tPay = useTranslations("Payments");
   const format = useFormatter();
+  const locale = useLocale();
+  const router = useRouter();
+  const { hasPermission } = usePermissions();
   const checkout = useStripeCheckout();
   const [providerAvailable, setProviderAvailable] = useState(true);
   const [postCloseCheckoutReceivableId, setPostCloseCheckoutReceivableId] = useState<
@@ -286,6 +293,18 @@ export function ContractDetailDrawer({
               />
             </section>
           ) : null}
+
+          <ContractRoadLiabilityFinanceSection
+            finance={detail.roadLiabilityFinance}
+            onOpenLiability={
+              hasPermission(VIOLATIONS_READ_PERMISSION)
+                ? (id) => {
+                    onClose();
+                    router.push(`/${locale}/violations?focus=${id}`);
+                  }
+                : undefined
+            }
+          />
 
           {detail.roadLiabilitySignals?.hasSalikGpsSignal ? (
             <section className={styles.gpsFlag} data-testid="contract-gps-salik-flag">

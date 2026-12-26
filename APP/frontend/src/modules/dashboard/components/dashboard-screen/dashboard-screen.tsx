@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
 import { PageHeader } from "@/shared/components/ui/page-header";
 import { StatCard } from "@/shared/components/ui/stat-card";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import { ContractDetailDrawer } from "@/modules/contracts/components/contract-detail/contract-detail-drawer";
 import { GENERATE_RENTAL_LINK_HREF } from "../../utils/dashboard.routes";
 import { hasAnyDashboardSection } from "../../utils/dashboard.selectors";
@@ -164,6 +165,21 @@ export function DashboardScreen() {
           {kpis.rentedToday != null ? (
             <StatCard label={t("kpi.rentedToday")} value={kpis.rentedToday} />
           ) : null}
+          {overview.roadLiabilities ? (
+            <StatCard
+              label={t("kpi.roadOutstanding")}
+              value={formatFilsAsAed(overview.roadLiabilities.outstandingAmount)}
+              note={String(overview.roadLiabilities.outstandingCount)}
+            />
+          ) : null}
+        </div>
+      ) : overview.roadLiabilities ? (
+        <div className={styles.kpis}>
+          <StatCard
+            label={t("kpi.roadOutstanding")}
+            value={formatFilsAsAed(overview.roadLiabilities.outstandingAmount)}
+            note={String(overview.roadLiabilities.outstandingCount)}
+          />
         </div>
       ) : null}
 

@@ -119,19 +119,19 @@ describe("summary rendering and confirmed amount", () => {
       ),
       "utf8",
     );
-    assert.ok(summary.includes("kpi.collectibleAmount"));
-    assert.ok(summary.includes("pendingConfirmationCount"));
-    assert.ok(summary.includes("needsAttentionCount"));
+    assert.ok(summary.includes("kpi.outstandingTolls"));
+    assert.ok(summary.includes("outstandingSalikTollAmount"));
+    assert.ok(summary.includes("unresolvedExceptionCount"));
     assert.equal(summary.includes("unmatchedCount"), false);
     assert.equal(summary.includes("byType"), false);
     const kpi = en.RoadLiabilities.kpi as Record<string, string>;
     const kpiAr = ar.RoadLiabilities.kpi as Record<string, string>;
-    assert.equal(kpi.collectibleAmount, "Collectible Amount");
-    assert.equal(kpi.awaiting, "Awaiting Confirmation");
-    assert.equal(kpi.needsAttention, "Needs Attention");
-    assert.equal(kpiAr.collectibleAmount, "المبلغ المستحق للتحصيل");
-    assert.equal(kpiAr.awaiting, "بانتظار التأكيد");
-    assert.equal(kpiAr.needsAttention, "تحتاج مراجعة");
+    assert.equal(kpi.outstandingTolls, "Outstanding Salik tolls");
+    assert.equal(kpi.outstandingTotal, "Total outstanding");
+    assert.equal(kpi.unresolvedExceptions, "Unresolved exceptions");
+    assert.equal(kpiAr.outstandingTolls, "رسوم سالك المستحقة");
+    assert.equal(kpiAr.outstandingTotal, "إجمالي المستحق على العملاء");
+    assert.equal(kpiAr.unresolvedExceptions, "استثناءات غير محلولة");
   });
 
   it("does not fold GPS predictions into the confirmed amount helper", () => {
@@ -518,11 +518,11 @@ describe("work queues, workState, and simplified surfaces", () => {
       "utf8",
     );
     assert.ok(toolbar.includes("ROAD_LIABILITY_CHANNELS"));
-    assert.equal(toolbar.includes("ROAD_LIABILITY_SOURCES"), false);
+    assert.ok(toolbar.includes("ROAD_LIABILITY_SOURCES"));
     assert.equal(toolbar.includes("channel.GPS"), false);
     assert.equal(toolbar.includes("TARS"), false);
-    assert.equal(toolbar.includes("road-liabilities-advanced"), false);
-    assert.equal(toolbar.includes("filters.advanced"), false);
+    assert.ok(toolbar.includes("road-liabilities-advanced"));
+    assert.ok(toolbar.includes("filters.collection"));
     const row = readFileSync(
       path.join(
         import.meta.dirname,
@@ -542,7 +542,8 @@ describe("work queues, workState, and simplified surfaces", () => {
       "utf8",
     );
     assert.ok(queues.includes("needs_attention"));
-    assert.ok(queues.includes("collectible"));
+    assert.ok(queues.includes("collected"));
+    assert.ok(queues.includes("exceptions"));
   });
 
   it("keeps detailed statuses in the drawer and localizes contract status", () => {

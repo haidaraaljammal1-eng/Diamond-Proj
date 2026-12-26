@@ -66,6 +66,7 @@ const realOverview = (partial: Partial<DashboardOverviewDto> = {}): DashboardOve
   todayDeliveries: [],
   todayContracts: [],
   gpsOnline: 0,
+  roadLiabilities: null,
   ...partial,
 });
 

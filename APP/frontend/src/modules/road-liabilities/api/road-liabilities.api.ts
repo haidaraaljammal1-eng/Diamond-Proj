@@ -35,9 +35,19 @@ export function parseRoadLiabilityPageMeta(meta: unknown): RoadLiabilityPageMeta
 }
 
 /** `GET /road-liabilities/summary` (Backend permission: `violations.read`). */
-export async function getRoadLiabilitiesSummary(): Promise<RoadLiabilitySummaryDto> {
+export async function getRoadLiabilitiesSummary(
+  params?: RoadLiabilitiesListQuery,
+): Promise<RoadLiabilitySummaryDto> {
+  const search = new URLSearchParams();
+  if (params) {
+    const built = new URLSearchParams(buildRoadLiabilitiesQuery(params));
+    built.delete("page");
+    built.delete("pageSize");
+    built.forEach((value, key) => search.set(key, value));
+  }
+  const query = search.toString();
   const response = await apiRequest<RoadLiabilitySummaryDto>(
-    `${ROAD_LIABILITIES_PATH}/summary`,
+    query ? `${ROAD_LIABILITIES_PATH}/summary?${query}` : `${ROAD_LIABILITIES_PATH}/summary`,
   );
   return response.data;
 }

@@ -13,6 +13,7 @@ export const DEFAULT_ROAD_LIABILITIES_QUERY: RoadLiabilitiesListQuery = {
   search: "",
   companyId: null,
   queue: "all",
+  kind: "all",
   channel: "all",
   type: "all",
   sourceKey: "all",
@@ -51,6 +52,9 @@ export function buildRoadLiabilitiesQuery(params: RoadLiabilitiesListQuery): str
   }
   if (params.queue && params.queue !== "all") {
     search.set("queue", params.queue);
+  }
+  if (params.kind && params.kind !== "all") {
+    search.set("kind", params.kind);
   }
   if (params.channel && params.channel !== "all") {
     search.set("channel", params.channel);
@@ -140,6 +144,15 @@ export function filterSimulatedLiabilities(
     // rather than inventing one for the overlay.
     if (query.companyId != null && item.company?.id !== query.companyId) return false;
     if (!itemMatchesQueue(item, query.queue)) return false;
+    if (query.kind === "toll" && item.type !== "salik_toll") return false;
+    if (query.kind === "parking" && item.type !== "salik_parking") return false;
+    if (
+      query.kind === "violation" &&
+      item.type !== "rta_violation" &&
+      item.type !== "salik_violation"
+    ) {
+      return false;
+    }
     if (query.channel !== "all" && authorityFromType(item.type) !== query.channel) {
       return false;
     }

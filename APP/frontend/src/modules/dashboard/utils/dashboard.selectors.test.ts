@@ -49,6 +49,7 @@ const emptyOverview = (partial: Partial<DashboardOverviewDto> = {}): DashboardOv
   todayDeliveries: null,
   todayContracts: null,
   gpsOnline: null,
+  roadLiabilities: null,
   ...partial,
 });
 

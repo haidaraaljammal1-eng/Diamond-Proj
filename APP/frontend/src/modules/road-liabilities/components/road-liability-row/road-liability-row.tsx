@@ -5,7 +5,14 @@ import { Button } from "@/shared/components/ui/button";
 import { Chip } from "@/shared/components/ui/chip";
 import { CompanyIdentity } from "@/shared/components/company-identity";
 import type { RoadLiabilityListItemDto } from "../../types/road-liabilities.types";
-import { formatLiabilityAmount, toValidOccurredDate } from "../../utils/road-liability-format";
+import {
+  customerAmountFils,
+  formatDubaiDateTime,
+  formatLiabilityAmount,
+  officialAmountFils,
+  toValidOccurredDate,
+} from "../../utils/road-liability-format";
+import { formatFilsAsAed } from "@/shared/utils/fils-money";
 import {
   authorityFromType,
   isGpsPredictionOnly,
@@ -126,11 +133,13 @@ export function RoadLiabilityRow({
   const gpsOnly = isGpsPredictionOnly(item);
   const plate = item.vehicle?.plateNumber?.trim() || t("noPlate");
   const dateLabel = occurred
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(occurred)
+    ? formatDubaiDateTime(occurred, locale, { dateStyle: "medium" })
     : "—";
   const timeLabel = occurred
-    ? new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(occurred)
+    ? formatDubaiDateTime(occurred, locale, { timeStyle: "short" })
     : "";
+  const official = officialAmountFils(item);
+  const customer = customerAmountFils(item);
 
   return (
     <tr
@@ -188,9 +197,16 @@ export function RoadLiabilityRow({
         {amount.kind === "awaiting" ? (
           <span className={styles.awaiting}>{t("amount.awaiting")}</span>
         ) : (
-          <span className={styles.amount} dir="ltr">
-            {amount.formatted}
-          </span>
+          <div className={styles.amountStack}>
+            <span className={styles.amountHint}>{t("columns.official")}</span>
+            <bdi className={styles.amount} dir="ltr">
+              {official != null ? formatFilsAsAed(official) : amount.formatted}
+            </bdi>
+            <span className={styles.amountHint}>{t("columns.customer")}</span>
+            <bdi className={styles.amount} dir="ltr">
+              {customer != null ? formatFilsAsAed(customer) : amount.formatted}
+            </bdi>
+          </div>
         )}
       </td>
       <td className={styles.cell}>
@@ -252,6 +268,8 @@ export function RoadLiabilityCard({
   const amount = formatLiabilityAmount(item);
   const gpsOnly = isGpsPredictionOnly(item);
   const plate = item.vehicle?.plateNumber?.trim() || t("noPlate");
+  const official = officialAmountFils(item);
+  const customer = customerAmountFils(item);
 
   const cardClassName = [
     styles.card,
@@ -291,9 +309,16 @@ export function RoadLiabilityCard({
           {amount.kind === "awaiting" ? (
             <span className={styles.awaiting}>{t("amount.awaiting")}</span>
           ) : (
-            <span className={styles.amount} dir="ltr">
-              {amount.formatted}
-            </span>
+            <div className={styles.amountStack}>
+              <bdi className={styles.amount} dir="ltr">
+                {customer != null ? formatFilsAsAed(customer) : amount.formatted}
+              </bdi>
+              {official != null && customer != null && official !== customer ? (
+                <bdi className={styles.amountHint} dir="ltr">
+                  {t("columns.official")} {formatFilsAsAed(official)}
+                </bdi>
+              ) : null}
+            </div>
           )}
         </div>
         <div className={styles.vehicleStack}>

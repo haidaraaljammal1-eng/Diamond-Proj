@@ -820,6 +820,9 @@ export function SalikPanel({
                             now={now}
                             t={t}
                             source={source}
+                            link={current?.financialIntegration?.links.find(
+                              (item) => item.officialRef === row.ref && item.feed === source,
+                            )}
                           />
                         ))}
                       </tbody>
@@ -884,6 +887,36 @@ export function SalikPanel({
                                 <bdi dir="ltr">{row.ref}</bdi>
                               </dd>
                             </div>
+                            {(() => {
+                              const link = current?.financialIntegration?.links.find(
+                                (item) => item.officialRef === row.ref && item.feed === source,
+                              );
+                              if (!link) return null;
+                              return (
+                                <div data-testid="salik-financial-link">
+                                  <dt>{t("financialLink")}</dt>
+                                  <dd>
+                                    {t(`financialStatus.${link.status}`)}
+                                    {link.contractId ? (
+                                      <>
+                                        {" · "}
+                                        <a href={`../contracts?focus=${link.contractId}`}>
+                                          {t("openContract")}
+                                        </a>
+                                      </>
+                                    ) : null}
+                                    {link.liabilityId ? (
+                                      <>
+                                        {" · "}
+                                        <a href={`../violations?focus=${link.liabilityId}`}>
+                                          {t("openLiability")}
+                                        </a>
+                                      </>
+                                    ) : null}
+                                  </dd>
+                                </div>
+                              );
+                            })()}
                             {source === "parking" ? (
                               <>
                                 <div>
@@ -986,6 +1019,7 @@ function FragmentRow({
   now,
   t,
   source,
+  link,
 }: {
   row: SalikRecord;
   columns: ColumnKey[];
@@ -996,6 +1030,12 @@ function FragmentRow({
   now: number;
   t: ReturnType<typeof useTranslations>;
   source: FeedName;
+  link?: {
+    status: string;
+    contractId: string | null;
+    contractNumber: string | null;
+    liabilityId: string | null;
+  };
 }) {
   return (
     <>
@@ -1019,6 +1059,32 @@ function FragmentRow({
                   <bdi dir="ltr">{row.ref}</bdi>
                 </dd>
               </div>
+              {link ? (
+                <div data-testid="salik-financial-link">
+                  <dt>{t("financialLink")}</dt>
+                  <dd>
+                    {t(`financialStatus.${link.status}`)}
+                    {link.contractNumber ? (
+                      <>
+                        {" · "}
+                        <bdi dir="ltr">{link.contractNumber}</bdi>
+                      </>
+                    ) : null}
+                    {link.contractId ? (
+                      <>
+                        {" · "}
+                        <a href={`../contracts?focus=${link.contractId}`}>{t("openContract")}</a>
+                      </>
+                    ) : null}
+                    {link.liabilityId ? (
+                      <>
+                        {" · "}
+                        <a href={`../violations?focus=${link.liabilityId}`}>{t("openLiability")}</a>
+                      </>
+                    ) : null}
+                  </dd>
+                </div>
+              ) : null}
               {source === "parking" ? (
                 <>
                   <div>

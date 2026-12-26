@@ -509,6 +509,20 @@ export function buildRoadLiabilitiesSimulationOverlay(
     ambiguousCount: 1,
     settledCount: 1,
     needsAttentionCount: 3,
+    unresolvedExceptionCount: 0,
+    outstandingSalikTollAmount: items
+      .filter((item) => item.type === "salik_toll" && item.collectionStatus === "open")
+      .reduce((sum, item) => sum + (item.customerCharge?.customerChargeAmount ?? item.amount ?? 0), 0),
+    outstandingParkingAmount: items
+      .filter((item) => item.type === "salik_parking" && item.collectionStatus === "open")
+      .reduce((sum, item) => sum + (item.customerCharge?.customerChargeAmount ?? item.amount ?? 0), 0),
+    outstandingViolationAmount: items
+      .filter(
+        (item) =>
+          (item.type === "rta_violation" || item.type === "salik_violation") &&
+          item.collectionStatus === "open",
+      )
+      .reduce((sum, item) => sum + (item.customerCharge?.customerChargeAmount ?? item.amount ?? 0), 0),
     byType: {
       rtaViolations: 3,
       salikTolls: 5,
@@ -626,6 +640,7 @@ export function simulatedCustomerChargeReview(
         ? attached.reconciliationLineId
         : null,
       reasonCode: null,
+      canIncrease: true,
     };
   }
   if (isGpsPredictionOnly(detail)) {
@@ -695,7 +710,23 @@ export function applySimulatedChargeReview(
   const row = overlay.items.find((item) => item.id === roadLiabilityId);
   if (!row || row.amount == null) return overlay;
   if (isGpsPredictionOnly(row)) return overlay;
-  if (overlay.attachedCharges[roadLiabilityId]) return overlay;
+  const existing = overlay.attachedCharges[roadLiabilityId];
+  if (existing) {
+    if (payload.customerChargeAmount <= existing.customerChargeAmount) return overlay;
+    if (payload.customerChargeAmount < existing.officialAmount) return overlay;
+    if (!payload.adjustmentReason?.trim()) return overlay;
+    const increased: ReconciliationRoadLiabilityAttachedDto = {
+      ...existing,
+      customerChargeAmount: payload.customerChargeAmount,
+      adjustmentAmount: additionalChargePreview(existing.officialAmount, payload.customerChargeAmount),
+      adjustmentReason: payload.adjustmentReason.trim(),
+      adjustmentNote: payload.adjustmentNote ?? existing.adjustmentNote,
+    };
+    return {
+      ...overlay,
+      attachedCharges: { ...overlay.attachedCharges, [roadLiabilityId]: increased },
+    };
+  }
   if (payload.customerChargeAmount < row.amount) return overlay;
   const destination =
     row.contract?.status === "CLOSED" ? "POST_CLOSE_RECEIVABLE" : "RECONCILIATION";

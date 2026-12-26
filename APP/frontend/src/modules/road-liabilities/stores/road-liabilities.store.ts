@@ -64,12 +64,15 @@ let listInFlight: Promise<void> | null = null;
 let summaryInFlight: Promise<void> | null = null;
 let detailInFlight: Promise<void> | null = null;
 let detailRequestId = 0;
+let listRequestId = 0;
+let summaryRequestId = 0;
 
 function queryFromState(state: RoadLiabilitiesState): RoadLiabilitiesListQuery {
   return {
     search: state.appliedSearch,
     companyId: state.companyFilter,
     queue: state.queueFilter,
+    kind: state.query.kind ?? "all",
     channel: state.channelFilter,
     type: state.typeFilter,
     sourceKey: state.sourceFilter,
@@ -83,7 +86,11 @@ function queryFromState(state: RoadLiabilitiesState): RoadLiabilitiesListQuery {
   };
 }
 
-async function loadSummary(set: (partial: Partial<RoadLiabilitiesState>) => void) {
+async function loadSummary(
+  get: () => RoadLiabilitiesState,
+  set: (partial: Partial<RoadLiabilitiesState>) => void,
+) {
+  const requestId = ++summaryRequestId;
   const run = (async () => {
     set({
       summaryStatus: "loading",
@@ -91,7 +98,8 @@ async function loadSummary(set: (partial: Partial<RoadLiabilitiesState>) => void
       summaryError: null,
     });
     try {
-      const summary = await getRoadLiabilitiesSummary();
+      const summary = await getRoadLiabilitiesSummary(queryFromState(get()));
+      if (requestId !== summaryRequestId) return;
       set({
         summary,
         summaryStatus: "ready",
@@ -99,6 +107,7 @@ async function loadSummary(set: (partial: Partial<RoadLiabilitiesState>) => void
         summaryError: null,
       });
     } catch (error) {
+      if (requestId !== summaryRequestId) return;
       set({
         summaryStatus: "error",
         summaryLoading: false,
@@ -115,10 +124,12 @@ async function loadList(
   get: () => RoadLiabilitiesState,
   set: (partial: Partial<RoadLiabilitiesState>) => void,
 ) {
+  const requestId = ++listRequestId;
   const run = (async () => {
     set({ listStatus: "loading", listLoading: true, listError: null });
     try {
       const result = await getRoadLiabilities(queryFromState(get()));
+      if (requestId !== listRequestId) return;
       set({
         items: result.data,
         pagination: result.meta,
@@ -127,6 +138,7 @@ async function loadList(
         listError: null,
       });
     } catch (error) {
+      if (requestId !== listRequestId) return;
       set({
         listStatus: "error",
         listLoading: false,
@@ -139,8 +151,11 @@ async function loadList(
   if (listInFlight === run) listInFlight = null;
 }
 
-function runSummary(set: (partial: Partial<RoadLiabilitiesState>) => void) {
-  return summaryInFlight ?? loadSummary(set);
+function runSummary(
+  get: () => RoadLiabilitiesState,
+  set: (partial: Partial<RoadLiabilitiesState>) => void,
+) {
+  return summaryInFlight ?? loadSummary(get, set);
 }
 
 function runList(
@@ -150,8 +165,11 @@ function runList(
   return listInFlight ?? loadList(get, set);
 }
 
-function refreshSummary(set: (partial: Partial<RoadLiabilitiesState>) => void) {
-  return refreshAfterPending(() => summaryInFlight, () => runSummary(set));
+function refreshSummary(
+  get: () => RoadLiabilitiesState,
+  set: (partial: Partial<RoadLiabilitiesState>) => void,
+) {
+  return refreshAfterPending(() => summaryInFlight, () => runSummary(get, set));
 }
 
 function refreshList(
@@ -223,13 +241,13 @@ export const useRoadLiabilitiesStore = create<RoadLiabilitiesState>((set, get) =
   detailStatus: "idle",
 
   async load() {
-    await Promise.allSettled([runSummary(set), runList(get, set)]);
+    await Promise.allSettled([runSummary(get, set), runList(get, set)]);
   },
 
   async refresh() {
     const selectedId = get().selectedLiabilityId;
     const detailOpen = get().detailOpen;
-    await Promise.allSettled([refreshSummary(set), refreshList(get, set)]);
+    await Promise.allSettled([refreshSummary(get, set), refreshList(get, set)]);
     if (selectedId && detailOpen && !isSimulatedRoadLiabilityId(selectedId)) {
       await loadDetail(selectedId, set);
     }
@@ -256,6 +274,7 @@ export const useRoadLiabilitiesStore = create<RoadLiabilitiesState>((set, get) =
       dateRange: { from: nextQuery.from, to: nextQuery.to },
     });
     void refreshList(get, set);
+    void refreshSummary(get, set);
   },
 
   setSearchDraft(value) {

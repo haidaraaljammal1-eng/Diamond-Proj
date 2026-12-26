@@ -13,6 +13,7 @@ import type {
   RoadLiabilityCollectionFilter,
   RoadLiabilityConfirmationFilter,
   RoadLiabilityQueueFilter,
+  RoadLiabilityKindFilter,
   RoadLiabilityDetailDto,
   RoadLiabilityListItemDto,
   RoadLiabilityPageMeta,
@@ -53,6 +54,11 @@ export interface UseRoadLiabilitiesResult {
   clearSearch: () => void;
   setCompanyFilter: (companyId: number | null) => void;
   setQueue: (queue: RoadLiabilityQueueFilter) => void;
+  setKindFilter: (kind: RoadLiabilityKindFilter) => void;
+  setWorkspaceFilters: (input: {
+    queue: RoadLiabilityQueueFilter;
+    kind: RoadLiabilityKindFilter;
+  }) => void;
   setChannelFilter: (channel: RoadLiabilityChannelFilter) => void;
   setTypeFilter: (type: RoadLiabilityTypeFilter) => void;
   setSourceFilter: (sourceKey: RoadLiabilitySourceFilter) => void;
@@ -188,6 +194,12 @@ export function useRoadLiabilities(): UseRoadLiabilitiesResult {
       },
       setQueue: (queue: RoadLiabilityQueueFilter) => {
         void setQuery({ queue, page: 1 });
+      },
+      setKindFilter: (kind: RoadLiabilityKindFilter) => {
+        void setQuery({ kind, page: 1 });
+      },
+      setWorkspaceFilters: ({ queue, kind }) => {
+        void setQuery({ queue, kind, page: 1 });
       },
       setChannelFilter: (channel: RoadLiabilityChannelFilter) => {
         void setQuery({ channel, page: 1 });

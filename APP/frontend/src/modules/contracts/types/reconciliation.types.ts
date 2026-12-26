@@ -6,6 +6,8 @@ export interface ReconciliationTotalsDto {
   late: number;
   other: number;
   salik: number;
+  salikToll?: number;
+  salikParking?: number;
   violations: number;
   finalAmount: number;
 }
