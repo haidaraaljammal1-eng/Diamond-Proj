@@ -53,6 +53,14 @@ enum SalikIngestRunStatus {
   REJECTED
 }
 
+enum SalikAttachStatus {
+  UNATTACHED
+  ATTACHED
+  SKIPPED
+  BLOCKED
+  DEFERRED
+}
+
 /// Per-company gate for future automatic charging. Null means 15C stores
 /// events but marks them ineligible.
 model SalikFinancialPolicy {
@@ -87,6 +95,10 @@ model SalikCanonicalEvent {
   postedSeen            Boolean                @default(false)
   lastFeed              SalikFinancialFeed
   observationId         String?                @unique
+  /// TIMESTAMP when the portal supplied a clock time. DATE_ONLY is never custody evidence by itself.
+  occurrencePrecision   String                 @default("TIMESTAMP")
+  liabilityId           String?                @unique
+  attachStatus          SalikAttachStatus      @default(UNATTACHED)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   appearances           SalikFeedAppearance[]
@@ -97,6 +109,9 @@ model SalikCanonicalEvent {
   @@index([accountId, officialRef])
   @@index([vehicleId, occurredAt])
   @@index([eligibility])
+  @@index([eligibility, attachStatus])
+  @@index([accountId, attachStatus])
+  @@index([attachStatus, occurredAt])
   @@map("salik_canonical_events")
 }
 
