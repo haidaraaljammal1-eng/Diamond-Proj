@@ -72,6 +72,8 @@ export interface RoadLiabilityReceivedMessageInput {
   contractNumber: string | null;
   vehicleName: string | null;
   staffActor?: BusinessActor | null;
+  /** Integer fils. Null means the official amount is still missing. */
+  amountFils?: number | null;
 }
 
 function isSalikLiabilityType(
@@ -247,9 +249,40 @@ export function buildCarInMessage(input: CarInMessageInput) {
   };
 }
 
+function formatFilsAed(amountFils: number): string {
+  const whole = Math.trunc(amountFils / 100);
+  const frac = Math.abs(amountFils % 100);
+  return `${whole}.${frac.toString().padStart(2, "0")}`;
+}
+
 export function buildRoadLiabilityReceivedMessage(input: RoadLiabilityReceivedMessageInput) {
   const salik = isSalikLiabilityType(input.liabilityType);
-  const lines: string[] = [salik ? "New Salik recorded." : "New road liability recorded."];
+  if (salik) {
+    const amount =
+      input.amountFils != null && Number.isInteger(input.amountFils)
+        ? formatFilsAed(input.amountFils)
+        : null;
+    const kind =
+      input.liabilityType === "SALIK_PARKING"
+        ? "رسوم مواقف"
+        : input.liabilityType === "SALIK_VIOLATION"
+          ? "مخالفة سالك"
+          : "عبور سالك";
+    const lines: string[] = [
+      amount ? `تم تسجيل ${kind} بقيمة ${amount} درهم` : `تم تسجيل ${kind}`,
+    ];
+    if (input.vehicleName != null && input.vehicleName.trim() !== "") {
+      lines.push(`المركبة: ${input.vehicleName}`);
+    }
+    if (input.contractNumber != null && input.contractNumber.trim() !== "") {
+      lines.push(`العقد رقم ${input.contractNumber}`);
+    }
+    return {
+      title: "تسجيل سالك جديد",
+      message: blockLines(lines),
+    };
+  }
+  const lines: string[] = ["New road liability recorded."];
   if (input.contractNumber != null && input.contractNumber.trim() !== "") {
     lines.push(`Contract: ${input.contractNumber}`);
   }
@@ -260,9 +293,7 @@ export function buildRoadLiabilityReceivedMessage(input: RoadLiabilityReceivedMe
     lines.push(...byLine(input.staffActor));
   }
   return {
-    // Traffic keeps the shared brand title + existing body headline unchanged.
-    // Salik only: event-specific title + body headline.
-    title: salik ? "New Salik Recorded" : pushoverTitle(),
+    title: pushoverTitle(),
     message: blockLines(lines),
   };
 }

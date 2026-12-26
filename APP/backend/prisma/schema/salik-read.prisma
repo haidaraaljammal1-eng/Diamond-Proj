@@ -112,6 +112,7 @@ model SalikCanonicalEvent {
   @@index([eligibility, attachStatus])
   @@index([accountId, attachStatus])
   @@index([attachStatus, occurredAt])
+  @@index([attachStatus, updatedAt])
   @@map("salik_canonical_events")
 }
 

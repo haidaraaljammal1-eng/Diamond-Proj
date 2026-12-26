@@ -15,6 +15,7 @@ import {
   AUTHORITATIVE_PREDICTION_MATCH_MS,
   ROAD_LIABILITY_OUTBOX_AGGREGATE,
   ROAD_LIABILITY_OUTBOX_EVENT,
+  ROAD_LIABILITY_RECEIVED_OUTBOX_EVENT,
 } from "src/modules/road-liabilities/road-liability.constants";
 import { registerProviderAuthoritativeReference } from "src/modules/road-liabilities/road-charge-reference.service";
 import { roadLiabilityTypeToChargeCategory } from "src/modules/road-liabilities/road-charge-reference.normalize";
@@ -48,20 +49,41 @@ export async function attachEligibleSalikEvents(
   }
 
   const limit = input.limit ?? ATTACH_BATCH;
+  const recoveryReserve = Math.min(10, Math.max(0, limit - 1));
   const events: Array<{ id: string }> = [];
-  for (const attachStatus of ["UNATTACHED", "DEFERRED", "BLOCKED"] as const) {
+  const scope = {
+    ...(input.accountId ? { accountId: input.accountId } : {}),
+    ...(input.companyId ? { companyId: input.companyId } : {}),
+  };
+  const unattached = await app.prisma.salikCanonicalEvent.findMany({
+    where: { attachStatus: "UNATTACHED", ...scope },
+    orderBy: { occurredAt: "asc" },
+    take: Math.max(1, limit - recoveryReserve),
+    select: { id: true },
+  });
+  events.push(...unattached);
+  for (const attachStatus of ["DEFERRED", "BLOCKED"] as const) {
     if (events.length >= limit) break;
     const batch = await app.prisma.salikCanonicalEvent.findMany({
-      where: {
-        attachStatus,
-        ...(input.accountId ? { accountId: input.accountId } : {}),
-        ...(input.companyId ? { companyId: input.companyId } : {}),
-      },
+      where: { attachStatus, ...scope },
       orderBy: attachStatus === "BLOCKED" ? { updatedAt: "asc" } : { occurredAt: "asc" },
       take: limit - events.length,
       select: { id: true },
     });
     events.push(...batch);
+  }
+  if (events.length < limit) {
+    const seen = new Set(events.map((row) => row.id));
+    const extra = await app.prisma.salikCanonicalEvent.findMany({
+      where: { attachStatus: "UNATTACHED", ...scope },
+      orderBy: { occurredAt: "asc" },
+      take: limit,
+      select: { id: true },
+    });
+    for (const row of extra) {
+      if (events.length >= limit) break;
+      if (!seen.has(row.id)) events.push(row);
+    }
   }
 
   let attached = 0;
@@ -545,6 +567,22 @@ async function writeChargeableNotification(
   vehicleId: number,
 ): Promise<void> {
   if (!liability.attributedContractId || liability.amount == null || liability.amount <= 0) return;
+  await writeOutboxEvent(tx, {
+    eventType: ROAD_LIABILITY_RECEIVED_OUTBOX_EVENT,
+    aggregateType: ROAD_LIABILITY_OUTBOX_AGGREGATE,
+    aggregateId: liability.id,
+    dedupeKey: `${ROAD_LIABILITY_RECEIVED_OUTBOX_EVENT}:${liability.id}`,
+    payload: {
+      liabilityId: liability.id,
+      contractId: liability.attributedContractId,
+      vehicleId,
+      type: liability.type,
+      sourceKey: liability.authoritativeSourceKey ?? "SALIK_MONITOR",
+      amount: liability.amount,
+      currency: "AED",
+      occurredAt: liability.occurredAt.toISOString(),
+    },
+  });
   await writeOutboxEvent(tx, {
     eventType: ROAD_LIABILITY_OUTBOX_EVENT,
     aggregateType: ROAD_LIABILITY_OUTBOX_AGGREGATE,

@@ -14,6 +14,7 @@ import { runPushoverInAppNotificationCleanup } from "src/modules/notification-de
 import { createTarsLifecycleCycle } from "src/modules/integrations/tars/tars-lifecycle.cycle";
 import { createTarsFinesCycle } from "src/modules/integrations/tars-portal/fines/tars-fines.cycle";
 import { attachEligibleSalikEvents } from "src/modules/integrations/tars-portal/salik/financial-attach";
+import { recoverUnfinishedSalikIngest } from "src/modules/integrations/tars-portal/salik/financial-ingest";
 
 /**
  * The background cycles of the system, driven either by the in-process
@@ -78,6 +79,14 @@ export function createBackgroundRunner(app: FastifyInstance) {
       }
     } catch (err) {
       app.log.error({ err }, "road-liability-outbox: cycle failed");
+    }
+    try {
+      const salikIngest = await recoverUnfinishedSalikIngest(app);
+      if (salikIngest.recovered) {
+        app.log.info(salikIngest, "salik-financial-ingest: recovery");
+      }
+    } catch (err) {
+      app.log.error({ err }, "salik-financial-ingest: recovery failed");
     }
     try {
       const salikAttach = await attachEligibleSalikEvents(app);

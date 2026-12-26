@@ -8,6 +8,17 @@ import { utcToDubaiPortalParam } from "src/modules/integrations/tars-portal/fine
 import { ingestObservations, loadPortalAccountView } from "src/tars-worker/portal-flow-runtime";
 import { loadTarsSelectors, requireSelector } from "src/tars-worker/selectors/load";
 
+/** Whole AED from the fake/office fines row. Missing stays missing; never coerce to 0. */
+export function parseTarsFineAmountAed(raw: string | null | undefined): number | null {
+  if (raw == null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const amount = Number(trimmed);
+  if (!Number.isInteger(amount) || amount < 0) return null;
+  return amount;
+}
+
 export async function runTarsFinesFlow(
   job: TarsPortalJob,
   ctx: PortalFlowContext,
@@ -38,20 +49,26 @@ export async function runTarsFinesFlow(
       nodes.map((node) => ({
         ticketNumber: node.getAttribute("data-ticket") ?? "",
         plate: node.getAttribute("data-plate") ?? "",
-        amountAed: Number(node.getAttribute("data-amount") ?? "0"),
+        amountAed: node.getAttribute("data-amount"),
         occurredAt: node.getAttribute("data-occurred-at") ?? "",
         externalReference: node.getAttribute("data-reference") ?? "",
       })),
     );
     const parsed: ParsedTarsFineRow[] = rawRows
       .filter((r) => r.ticketNumber && r.occurredAt)
-      .map((r) => ({
-        ticketNumber: r.ticketNumber,
-        plate: r.plate || payload.plateNumber!,
-        amountAed: r.amountAed,
-        occurredAt: new Date(r.occurredAt),
-        externalReference: r.externalReference || r.ticketNumber,
-      }))
+      .flatMap((r) => {
+        const amountAed = parseTarsFineAmountAed(r.amountAed);
+        if (amountAed == null) return [];
+        return [
+          {
+            ticketNumber: r.ticketNumber,
+            plate: r.plate || payload.plateNumber!,
+            amountAed,
+            occurredAt: new Date(r.occurredAt),
+            externalReference: r.externalReference || r.ticketNumber,
+          },
+        ];
+      })
       .filter((r) => Number.isInteger(r.amountAed) && r.amountAed > 0 && !Number.isNaN(r.occurredAt.getTime()));
 
     const observations = parsed

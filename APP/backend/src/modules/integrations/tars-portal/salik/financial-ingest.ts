@@ -730,3 +730,55 @@ async function flagUnresolvedCrossFeedIdentity(
     }
   }
 }
+
+/**
+ * Re-ingest a persisted successful snapshot when finish stored the read and
+ * then crashed before canonical ingest completed. Uses the original success
+ * time so delayed recovery is not rejected as STALE.
+ */
+export async function recoverUnfinishedSalikIngest(
+  app: FastifyInstance,
+): Promise<{ recovered: number }> {
+  if (!salikFinancialIngestEnabled()) return { recovered: 0 };
+
+  const reads = await app.prisma.salikAccountRead.findMany({
+    where: {
+      dryRun: false,
+      status: { in: ["OK", "PARTIAL"] },
+    },
+    include: { account: { select: { companyId: true, portal: true, loginUsername: true } } },
+  });
+
+  let recovered = 0;
+  for (const read of reads) {
+    if (read.account.portal !== "SALIK") continue;
+    const existing = await app.prisma.salikIngestRun.findUnique({
+      where: { runId: read.runId },
+      select: { status: true },
+    });
+    if (existing?.status === "COMPLETED" || existing?.status === "REJECTED") continue;
+
+    const snapshot = (read.snapshot ?? { feeds: {} }) as Snapshot;
+    const successAt = snapshot.meta?.lastSuccessAt
+      ? new Date(snapshot.meta.lastSuccessAt)
+      : read.updatedAt;
+    const accountKey = read.account.loginUsername?.trim() || read.accountId;
+    try {
+      const outcome = await ingestVerifiedSalikSnapshot(app, {
+        accountId: read.accountId,
+        companyId: read.account.companyId,
+        grantAccount: accountKey,
+        bodyAccount: accountKey,
+        runId: read.runId,
+        dryRun: false,
+        failed: false,
+        fresh: snapshot,
+        now: Number.isFinite(successAt.getTime()) ? successAt : read.updatedAt,
+      });
+      if (!outcome.skipped) recovered += 1;
+    } catch (error) {
+      app.log.warn({ err: error, runId: read.runId }, "salik financial ingest recovery failed");
+    }
+  }
+  return { recovered };
+}

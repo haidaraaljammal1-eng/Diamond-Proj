@@ -239,9 +239,14 @@ export function createDashboardService(fastify: FastifyInstance) {
                 }
               : {};
           const openWhere = {
-            confirmationStatus: "CONFIRMED" as const,
-            collectionStatus: "OPEN" as const,
-            ...companyWhere,
+            AND: [
+              {
+                confirmationStatus: "CONFIRMED" as const,
+                collectionStatus: "OPEN" as const,
+                OR: [{ amount: null }, { amount: { gt: 0 } }],
+              },
+              companyWhere,
+            ],
           };
           const [charged, uncharged, outstandingCount, exceptionCount] = await Promise.all([
             prisma.roadLiabilityCustomerCharge.aggregate({

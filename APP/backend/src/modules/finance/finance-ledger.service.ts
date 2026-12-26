@@ -138,6 +138,8 @@ export async function recordMaintenanceExpenseLedger(tx: Tx, maintenanceOrderId:
     include: { vehicle: { select: { companyId: true } } },
   });
   if (!order || order.status !== "COMPLETED" || order.cost == null || !order.completedAt) return;
+  // Zero-cost warranty work is a completed order, not a recognized expense.
+  if (order.cost === 0) return;
 
   await insertLedgerEntry(tx, {
     kind: "MAINTENANCE_EXPENSE",

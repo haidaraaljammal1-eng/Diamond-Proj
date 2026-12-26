@@ -31,7 +31,7 @@ import {
 } from "./read-model";
 import { mapSalikErrorCode, salikFeedDiagnostic, sanitizeDiagnostics } from "./diagnostics";
 import { feedAvailabilityFrom, lastSuccessAtFromSnapshot } from "./staff-projection";
-import { ingestVerifiedSalikSnapshot } from "./financial-ingest";
+import { ingestVerifiedSalikSnapshot, recoverUnfinishedSalikIngest } from "./financial-ingest";
 import { attachSalikFinancialLinks } from "./financial-links";
 
 const short=z.string().trim().min(1).max(180);
@@ -120,6 +120,7 @@ function bound(req:FastifyRequest,workerId:string) {
 
 export async function begin(app:FastifyInstance, req:FastifyRequest, worker:string) {
   const g=bound(req,worker);
+  await recoverUnfinishedSalikIngest(app);
   return withTransaction(app.prisma,async tx=>{
     await acquireAdvisoryLock(tx,"salik.read","office");
     const now=new Date();

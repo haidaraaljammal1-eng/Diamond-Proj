@@ -213,6 +213,7 @@ export function createBusinessNotificationService(
           contractNumber: ctx.contractNumber,
           vehicleName: ctx.vehicleName,
           staffActor: ctx.staffActor ?? undefined,
+          amountFils: ctx.officialAmount,
         }));
         return;
       }
