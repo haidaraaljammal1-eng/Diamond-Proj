@@ -16,6 +16,7 @@ if (!RUN) {
 } else {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
   process.env.SALIK_FINANCIAL_INGEST_ENABLED = "true";
+  process.env.SALIK_FINANCIAL_ATTACH_ENABLED = "false";
 
   describe("salik financial ingest", { concurrency: false }, () => {
     let app: FastifyInstance;

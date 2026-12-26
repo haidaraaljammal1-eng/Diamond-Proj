@@ -76,15 +76,18 @@ describe("contracts-reconciliation", () => {
       { type: "DAMAGE", amount: 50 },
       { type: "FUEL", amount: 20 },
       { type: "SALIK", amount: 4 },
+      { type: "SALIK_PARKING", amount: 1250 },
       { type: "VIOLATION", amount: 120 },
       { type: "LATE", amount: 10 },
       { type: "OTHER", amount: 5 },
     ]);
     assert.equal(totals.damages, 150);
     assert.equal(totals.fuel, 20);
-    assert.equal(totals.salik, 4);
+    assert.equal(totals.salik, 1254);
+    assert.equal(totals.salikToll, 4);
+    assert.equal(totals.salikParking, 1250);
     assert.equal(totals.violations, 120);
-    assert.equal(totals.finalAmount, 309);
+    assert.equal(totals.finalAmount, 1559);
   });
 
   test("treats finalizedAt or legacy approvedAt as finalized", () => {

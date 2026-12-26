@@ -312,7 +312,7 @@ if (!RUN) {
       assert.equal(noReason.json().error.context.reason, "ADJUSTMENT_REASON_REQUIRED");
     });
 
-    test("same liability cannot create two lines; replay is idempotent; changed amount conflicts", async () => {
+    test("same liability cannot create two lines; replay is idempotent; increase before finalize is allowed", async () => {
       const contract = await seedReviewContract();
       const liability = await seedLiability({ contractId: contract.id });
       const headers = { ...auth(adminToken), "idempotency-key": `rlc-${run}-${liability.id}` };
@@ -338,8 +338,9 @@ if (!RUN) {
         headers: { ...auth(adminToken), "idempotency-key": `rlc-${run}-${liability.id}-b` },
         payload: { customerChargeAmount: 120, adjustmentReason: "Administration fee" },
       });
-      assert.equal(changed.statusCode, 409, changed.body);
-      assert.equal(changed.json().error.context.reason, "ROAD_LIABILITY_ALREADY_CHARGED");
+      assert.equal(changed.statusCode, 200, changed.body);
+      assert.equal(changed.json().data.reconciliation.lines.length, 1);
+      assert.equal(changed.json().data.reconciliation.finalAmount, 120);
 
       await assert.rejects(async () => {
         await prisma.contractReconciliationLine.create({
@@ -577,13 +578,21 @@ if (!RUN) {
         payload: { customerChargeAmount: 100 },
       });
       assert.equal(replay.statusCode, 200, replay.body);
-      const conflict = await app.inject({
+      const increased = await app.inject({
         method: "POST",
         url: `/road-liabilities/${open.id}/customer-charge/confirm`,
         headers: auth(adminToken),
         payload: { customerChargeAmount: 130, adjustmentReason: "Administration fee" },
       });
-      assert.equal(conflict.statusCode, 409);
+      assert.equal(increased.statusCode, 200, increased.body);
+      assert.equal(increased.json().data.customerChargeAmount, 130);
+      const reduced = await app.inject({
+        method: "POST",
+        url: `/road-liabilities/${open.id}/customer-charge/confirm`,
+        headers: auth(adminToken),
+        payload: { customerChargeAmount: 100, adjustmentReason: "Reduce" },
+      });
+      assert.equal(reduced.statusCode, 409);
 
       seq += 1;
       const closed = await prisma.contract.create({
