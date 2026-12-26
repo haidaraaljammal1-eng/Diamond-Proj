@@ -267,6 +267,7 @@ test.describe("Violations & Salik Operations Center", () => {
     await expect(page.getByTestId("road-liabilities-queue-toll")).toBeVisible();
     await expect(page.getByTestId("road-liabilities-queue-exceptions")).toBeVisible();
     await expect(page.getByTestId("road-liabilities-company")).toBeVisible();
+    await page.getByTestId("road-liabilities-advanced-toggle").click();
     await expect(page.getByTestId("road-liabilities-advanced")).toBeVisible();
     await expect(page.getByTestId("road-liabilities-summary")).toContainText("رسوم سالك المستحقة");
     await expect(page.getByTestId("road-liabilities-summary")).toContainText("رسوم المواقف المستحقة");

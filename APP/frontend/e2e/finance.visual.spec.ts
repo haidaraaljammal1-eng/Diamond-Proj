@@ -433,7 +433,7 @@ test.describe("Finance V1", () => {
     await expect(voidedRow).toBeVisible({ timeout: 30_000 });
     await expect(voidedRow).toHaveAttribute("data-movement", "VOIDED");
     await expect(voidedRow.getByTestId("finance-ledger-source")).toHaveText("مصروف يدوي");
-    await expect(voidedRow.getByTestId("finance-ledger-amount")).toHaveText("AED 100");
+    await expect(voidedRow.getByTestId("finance-ledger-amount")).toHaveText("AED 100.00");
     await expect(voidedRow.getByTestId("finance-ledger-amount")).not.toContainText("+ AED");
     await expect(
       ledger.locator('[data-testid="finance-ledger-row"][data-movement="EXPENSE_REVERSAL"]').filter({

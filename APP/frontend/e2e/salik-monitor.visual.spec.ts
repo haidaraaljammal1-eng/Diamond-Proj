@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -173,7 +172,6 @@ async function openSalikFeed(
 
 test.beforeAll(async ({ browser }) => {
   await mkdir(path.dirname(storageStatePath), { recursive: true });
-  if (existsSync(storageStatePath)) return;
   const context = await browser.newContext({ baseURL, storageState: undefined });
   const page = await context.newPage();
   await login(page, "en");

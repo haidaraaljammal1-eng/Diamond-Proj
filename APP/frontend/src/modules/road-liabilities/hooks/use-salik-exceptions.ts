@@ -11,7 +11,7 @@ export function useSalikExceptions(companyId: number | null, search: string, ena
   const [items, setItems] = useState<SalikExceptionItemDto[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 

@@ -43,8 +43,8 @@ async function login(page: Page, landingPath: string) {
   await mockEventStreams(page);
   const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
     user?: { email?: string };
-  };
-  if (!session.user?.email) {
+  } | null;
+  if (!session?.user?.email) {
     await page.goto(landingPath);
     if (page.url().includes("/login")) {
       await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });

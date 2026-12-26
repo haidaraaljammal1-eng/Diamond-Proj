@@ -99,6 +99,7 @@ test.describe("Returned contracts tab (mocked API)", () => {
       .getByRole("button", { name: /تحصيل|Collect/i })
       .click();
     await expect(page.getByTestId("shared-dialog")).toBeVisible();
+    await page.getByTestId("staff-charge-reference").fill("RTA-RC-001");
     await page.getByTestId("staff-charge-amount").fill("350");
     await page.getByRole("button", { name: /متابعة|Continue/i }).click();
     await expect(page.getByText(/مخالفة مرورية|Traffic Violation/i)).toBeVisible();
@@ -130,8 +131,9 @@ test.describe("Returned contracts tab (mocked API)", () => {
       "true",
     );
     const uniqueRow = page.getByTestId(`returned-contract-${uniqueId}`);
-    await expect(uniqueRow).toContainText("Unavailable");
-    await expect(uniqueRow.getByRole("button", { name: /Collect Charge/i })).toBeDisabled();
+    const collect = uniqueRow.getByRole("button", { name: /Collect Charge/i });
+    await expect(collect).toBeDisabled();
+    await expect(collect).toHaveAttribute("title", "Unavailable");
     await page.screenshot({
       path: "e2e/__screens__/violations/en-returned-contracts-desktop.png",
       fullPage: true,

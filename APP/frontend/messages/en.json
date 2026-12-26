@@ -3268,6 +3268,7 @@
       "lockedAmount": "The customer charge is locked.",
       "added": "Added to Reconciliation",
       "addedShort": "Added to Reconciliation",
+      "directConfirmed": "Customer charge confirmed",
       "belongsToReconciliation": "This amount now belongs to the contract reconciliation.",
       "loading": "Checking reconciliation status…",
       "minimumHint": "Minimum customer charge: {amount}",

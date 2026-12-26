@@ -86,6 +86,20 @@ async function login(
   await waitForBrowserAccessToken(page);
 }
 
+async function staffBearer(page: Page): Promise<string> {
+  const existing = process.env.PLAYWRIGHT_BEARER_TOKEN?.trim();
+  if (existing) return existing;
+  const api = process.env.PLAYWRIGHT_API_URL?.trim() || "http://localhost:3000";
+  const login = await page.request.post(`${api}/auth/login`, {
+    data: {
+      email: process.env.PLAYWRIGHT_LOGIN_EMAIL ?? "admin@diamond.test",
+      password: process.env.PLAYWRIGHT_LOGIN_PASSWORD ?? "Diamond123!",
+    },
+  });
+  expect(login.ok()).toBeTruthy();
+  return ((await login.json()) as { data: { accessToken: string } }).data.accessToken;
+}
+
 const CONTRACT_ID = "11111111-1111-4111-8111-111111111111";
 
 async function mockContracts(page: Page) {
@@ -411,8 +425,8 @@ test.describe("Phase 14 TARS staff controls", () => {
   test("open agreement warning during new rental", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, "en");
-    const token = process.env.PLAYWRIGHT_BEARER_TOKEN ?? "";
-    const api = process.env.PLAYWRIGHT_API_URL ?? "";
+    const token = await staffBearer(page);
+    const api = process.env.PLAYWRIGHT_API_URL?.trim() || "http://localhost:3000";
     const plate = `PW${Date.now().toString(36).slice(-4)}`;
     const created = await page.request.post(`${api}/vehicles`, {
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -461,8 +475,8 @@ test.describe("Phase 14 TARS staff controls", () => {
   test("Arabic warning and mobile close confirmation", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await login(page, "ar");
-    const token = process.env.PLAYWRIGHT_BEARER_TOKEN ?? "";
-    const api = process.env.PLAYWRIGHT_API_URL ?? "";
+    const token = await staffBearer(page);
+    const api = process.env.PLAYWRIGHT_API_URL?.trim() || "http://localhost:3000";
     const plate = `PA${Date.now().toString(36).slice(-4)}`;
     const created = await page.request.post(`${api}/vehicles`, {
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

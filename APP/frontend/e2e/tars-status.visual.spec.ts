@@ -53,8 +53,8 @@ async function login(page: Page, locale: "ar" | "en") {
   await mockEventStreams(page);
   const session = (await page.request.get("/api/auth/session").then((r) => r.json())) as {
     user?: { email?: string };
-  };
-  if (session.user?.email) {
+  } | null;
+  if (session?.user?.email) {
     if (page.url() === "about:blank") {
       await page.goto(`/${locale}/dashboard`, { waitUntil: "domcontentloaded" });
     }

@@ -42,15 +42,20 @@ export function RoadLiabilityChargeReviewSection({
   if (ui.kind === "locked") {
     const review = ui.review;
     const postClose = ui.destination === "POST_CLOSE_RECEIVABLE";
+    const direct = ui.destination === "DIRECT_COLLECTION";
     return (
       <section
         className={styles.card}
         data-testid="road-liability-charge-section"
-        data-state={postClose ? "post-close" : "attached"}
+        data-state={postClose ? "post-close" : direct ? "direct" : "attached"}
       >
         <p className={styles.section}>{t("charge.section")}</p>
         <p className={styles.lockBanner}>
-          {postClose ? t("charge.postCloseCreated") : t("charge.added")}
+          {postClose
+            ? t("charge.postCloseCreated")
+            : direct
+              ? t("charge.directConfirmed")
+              : t("charge.added")}
         </p>
         {postClose ? (
           <p className={styles.note} data-testid="road-liability-post-close-badge">
