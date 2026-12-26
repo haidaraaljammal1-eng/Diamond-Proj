@@ -2,7 +2,10 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { salikPanelFixture } from "../src/modules/tars-session/salik-panel.fixture";
+import {
+  salikEliteWithUnverifiedViolations,
+  salikPanelFixture,
+} from "../src/modules/tars-session/salik-panel.fixture";
 
 const email = process.env.PLAYWRIGHT_LOGIN_EMAIL ?? "admin@diamond.test";
 const password = process.env.PLAYWRIGHT_LOGIN_PASSWORD ?? "Diamond123!";
@@ -15,6 +18,11 @@ const reviewWidths = [360, 390, 768, 1024, 1366, 1440, 1920] as const;
 async function login(page: Page, locale: "ar" | "en") {
   await page.goto(`/${locale}/login`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   if (!page.url().includes("/login")) return;
+  await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const form = document.querySelector("form");
+    return Boolean(form && Object.keys(form).some((key) => key.startsWith("__react")));
+  }, undefined, { timeout: 30_000 });
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /login|sign in|دخول/i }).click();
@@ -35,82 +43,91 @@ async function mockSalik(page: Page, payload: unknown, fail = false) {
       body,
     });
   });
-  await page.route(/integrations\/tars\/sessions\/?(\?.*)?$/, async (route) => {
+  const sessionRows = [
+    {
+      companyId: 1,
+      companyCode: "ELITE",
+      companyName: "Elite Fleet",
+      portal: "TARS",
+      sessionStatus: "ACTIVE",
+      sessionExpiresAt: null,
+      lastLoginAt: "2026-12-19T08:00:00.000Z",
+      lastFailureCode: null,
+      enabled: true,
+      dryRun: true,
+      credentialsConfigured: true,
+      loginUsername: "office-user",
+      passwordHint: null,
+      loginOtpExpiresAt: null,
+      activeLoginJobId: null,
+    },
+    {
+      companyId: 1,
+      companyCode: "ELITE",
+      companyName: "Elite Fleet",
+      portal: "SALIK",
+      sessionStatus: "LOGGED_OUT",
+      sessionExpiresAt: null,
+      lastLoginAt: null,
+      lastFailureCode: null,
+      enabled: true,
+      dryRun: true,
+      credentialsConfigured: true,
+      loginUsername: "office-user",
+      passwordHint: null,
+      loginOtpExpiresAt: null,
+      activeLoginJobId: null,
+    },
+    {
+      companyId: 2,
+      companyCode: "UNIQUE",
+      companyName: "Unique Fleet",
+      portal: "TARS",
+      sessionStatus: "LOGGED_OUT",
+      sessionExpiresAt: null,
+      lastLoginAt: null,
+      lastFailureCode: null,
+      enabled: true,
+      dryRun: true,
+      credentialsConfigured: true,
+      loginUsername: "office-user",
+      passwordHint: null,
+      loginOtpExpiresAt: null,
+      activeLoginJobId: null,
+    },
+    {
+      companyId: 2,
+      companyCode: "UNIQUE",
+      companyName: "Unique Fleet",
+      portal: "SALIK",
+      sessionStatus: "LOGGED_OUT",
+      sessionExpiresAt: null,
+      lastLoginAt: null,
+      lastFailureCode: null,
+      enabled: true,
+      dryRun: true,
+      credentialsConfigured: true,
+      loginUsername: "office-user",
+      passwordHint: null,
+      loginOtpExpiresAt: null,
+      activeLoginJobId: null,
+    },
+  ];
+  await page.route("**/integrations/tars/sessions", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        data: [
-          {
-            companyId: 1,
-            companyCode: "ELITE",
-            companyName: "Elite Fleet",
-            portal: "TARS",
-            sessionStatus: "ACTIVE",
-            sessionExpiresAt: null,
-            lastLoginAt: "2026-12-19T08:00:00.000Z",
-            lastFailureCode: null,
-            enabled: true,
-            dryRun: true,
-            credentialsConfigured: true,
-            loginUsername: "office-user",
-            passwordHint: null,
-            loginOtpExpiresAt: null,
-            activeLoginJobId: null,
-          },
-          {
-            companyId: 1,
-            companyCode: "ELITE",
-            companyName: "Elite Fleet",
-            portal: "SALIK",
-            sessionStatus: "LOGGED_OUT",
-            sessionExpiresAt: null,
-            lastLoginAt: null,
-            lastFailureCode: null,
-            enabled: true,
-            dryRun: true,
-            credentialsConfigured: true,
-            loginUsername: "office-user",
-            passwordHint: null,
-            loginOtpExpiresAt: null,
-            activeLoginJobId: null,
-          },
-          {
-            companyId: 2,
-            companyCode: "UNIQUE",
-            companyName: "Unique Fleet",
-            portal: "TARS",
-            sessionStatus: "LOGGED_OUT",
-            sessionExpiresAt: null,
-            lastLoginAt: null,
-            lastFailureCode: null,
-            enabled: true,
-            dryRun: true,
-            credentialsConfigured: true,
-            loginUsername: "office-user",
-            passwordHint: null,
-            loginOtpExpiresAt: null,
-            activeLoginJobId: null,
-          },
-          {
-            companyId: 2,
-            companyCode: "UNIQUE",
-            companyName: "Unique Fleet",
-            portal: "SALIK",
-            sessionStatus: "LOGGED_OUT",
-            sessionExpiresAt: null,
-            lastLoginAt: null,
-            lastFailureCode: null,
-            enabled: true,
-            dryRun: true,
-            credentialsConfigured: true,
-            loginUsername: "office-user",
-            passwordHint: null,
-            loginOtpExpiresAt: null,
-            activeLoginJobId: null,
-          },
-        ],
-      }),
+      body: JSON.stringify({ data: sessionRows }),
+    });
+  });
+  await page.route("**/integrations/tars/sessions/stream", async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+      },
+      body: ": ping\n\n",
     });
   });
 }
@@ -124,6 +141,9 @@ async function openSalikFeed(
   await mockSalik(page, salikPanelFixture);
   await page.goto(`/${locale}/integrations/tars`);
   await expect(page.getByTestId("salik-panel")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("salik-panel")).toContainText(/Dry run|الوضع التجريبي/, {
+    timeout: 15_000,
+  });
   await page.getByTestId(`salik-company-${company}`).click();
   await expect(page.getByTestId(`salik-company-${company}`)).toHaveAttribute("aria-selected", "true", {
     timeout: 15_000,
@@ -132,7 +152,11 @@ async function openSalikFeed(
   await expect(page.getByTestId("salik-loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByTestId(`salik-feed-${feed}`)).toHaveAttribute("aria-selected", "true");
   if (feed === "violations") {
-    await expect(page.getByTestId("salik-unverified")).toBeVisible({ timeout: 15_000 });
+    if (company === "UNIQUE") {
+      await expect(page.getByTestId("salik-unverified")).toBeVisible({ timeout: 15_000 });
+    } else {
+      await expect(page.getByTestId("salik-empty")).toBeVisible({ timeout: 15_000 });
+    }
     await expect(page.getByTestId("salik-txn-card")).toHaveCount(0);
     return;
   }
@@ -205,7 +229,10 @@ test.describe("Salik monitor visual", () => {
   });
 
   test("violations UNVERIFIED not shown as empty or zero", async ({ page }) => {
-    await openSalikFeed(page, "en", "ELITE", "violations");
+    await mockSalik(page, [salikEliteWithUnverifiedViolations(), salikPanelFixture[1]]);
+    await page.goto("/en/integrations/tars");
+    await expect(page.getByTestId("salik-panel")).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("salik-feed-violations").click();
     await expect(page.getByTestId("salik-unverified")).toBeVisible();
     await expect(page.getByTestId("salik-empty")).toHaveCount(0);
     await expect(page.getByTestId("salik-feed-count-violations")).toHaveText("—");

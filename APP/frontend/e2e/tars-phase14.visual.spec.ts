@@ -73,6 +73,10 @@ async function login(
     const email = creds?.email ?? process.env.PLAYWRIGHT_LOGIN_EMAIL ?? "admin@diamond.test";
     const password = creds?.password ?? process.env.PLAYWRIGHT_LOGIN_PASSWORD ?? "Diamond123!";
     await page.locator("#email").waitFor({ state: "visible", timeout: 30_000 });
+    await page.waitForFunction(() => {
+      const form = document.querySelector("form");
+      return Boolean(form && Object.keys(form).some((key) => key.startsWith("__react")));
+    }, undefined, { timeout: 30_000 });
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: /دخول|login|sign in/i }).click();
@@ -81,7 +85,129 @@ async function login(
   await waitForBrowserAccessToken(page);
 }
 
+const CONTRACT_ID = "11111111-1111-4111-8111-111111111111";
+
+async function mockContracts(page: Page) {
+  const listItem = {
+    id: CONTRACT_ID,
+    contractNumber: "P14-1105",
+    status: "REVIEW",
+    vehicleId: 11,
+    vehicleName: "Nissan Sunny",
+    plateNumber: "A 1105",
+    customerId: 1,
+    customerName: "Omar Ali",
+    priceType: "DAILY",
+    rentalDays: 2,
+    durationValue: 2,
+    durationUnit: "DAY",
+    agreedAmount: 80000,
+    currency: "AED",
+    startAt: "2026-12-19T08:00:00.000Z",
+    endAt: "2026-12-21T08:00:00.000Z",
+    createdAt: "2026-12-19T07:00:00.000Z",
+    hasSalikGpsSignal: false,
+    actions: { canCarOut: false, canCarIn: false, canReconcile: true },
+    carOutStatus: "COMPLETED",
+    company: UNIQUE_COMPANY,
+  };
+  await page.route(/\/contracts\/?(\?.*)?$/, (route) => {
+    if (route.request().resourceType() === "document") {
+      return route.continue();
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [listItem], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } }),
+    });
+  });
+  await page.route(new RegExp(`/contracts/${CONTRACT_ID}(?:\\?.*)?$`), (route) => {
+    if (route.request().resourceType() === "document") {
+      return route.continue();
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: {
+          ...listItem,
+          createdByUserId: 1,
+          assignedEmployeeUserId: null,
+          collectionMode: "ELECTRONIC",
+          termsVersion: "v1",
+          snapshot: null,
+          activatedAt: "2026-12-19T08:00:00.000Z",
+          closedAt: null,
+          renterDataEditedAt: null,
+          updatedAt: "2026-12-21T10:00:00.000Z",
+          vehicle: { id: 11, displayName: "Nissan Sunny", plateNumber: "A 1105", operationalStatus: "available" },
+          customer: { id: 1, name: "Omar Ali", mobile: null },
+          payment: null,
+          carOutHandover: {
+            status: "COMPLETED",
+            mileageOut: 12000,
+            fuelOut: "F",
+            damageOut: [],
+            notes: null,
+            photoEvidence: { required: 0, completed: 0, missing: [], complete: true, ready: true, photos: [] },
+            actualHandoverAt: "2026-12-19T08:00:00.000Z",
+          },
+          carInHandover: {
+            status: "COMPLETED",
+            mileageIn: 12340,
+            fuelIn: "3/4",
+            damageIn: [],
+            notes: null,
+            photoEvidence: { required: 0, completed: 0, missing: [], complete: true, ready: true, photos: [] },
+            signature: { present: true, attachmentId: null, url: null },
+            actualReturnAt: "2026-12-21T09:30:00.000Z",
+            actions: {
+              canEdit: false,
+              canUploadPhotos: false,
+              canDeletePhotos: false,
+              canSign: false,
+              canSaveDraft: false,
+              canComplete: false,
+            },
+          },
+          carOut: null,
+          carIn: {
+            id: "car-in-1",
+            occurredAt: "2026-12-21T09:30:00.000Z",
+            mileageIn: 12340,
+            fuelIn: "3/4",
+            notes: null,
+            photos: [],
+          },
+          reconciliation: null,
+          renewals: [],
+          actions: {
+            canGenerateRentalLink: false,
+            canConfirmPayment: false,
+            canCarOut: false,
+            canGenerateReturnLink: false,
+            canCarIn: false,
+            canReconcile: true,
+            canClose: false,
+            canRenew: false,
+            canRegisterDeferredRoadCharge: false,
+          },
+          roadLiabilitySignals: {
+            hasSalikGpsSignal: false,
+            salikGpsSignalCount: 0,
+            unconfirmedSalikGpsSignalCount: 0,
+            latestSalikGpsSignalAt: null,
+          },
+          postCloseReceivables: { count: 0, openAmount: 0, items: [] },
+          deferredReconciliationCharges: [],
+        },
+      }),
+    });
+  });
+}
+
 async function openFirstContract(page: Page, locale: "ar" | "en") {
+  await mockContracts(page);
   await page.goto(`/${locale}/contracts`, { waitUntil: "domcontentloaded" });
   const table = page.getByTestId("contracts-table");
   await expect(table).toBeVisible({ timeout: 90_000 });
@@ -193,22 +319,23 @@ test.describe("Phase 14 TARS staff controls", () => {
 
     await page.unroute("**/contracts/*/tars");
     await mockTars(page, {
-      closeAction: { eligible: false, ineligibleReasons: ["CREATE_NOT_SUCCEEDED"] },
-      operations: { ...OFFICIAL("SUCCEEDED"), createRental: "FAILED", returnRental: "NOT_STARTED" },
+      closeAction: { eligible: false, ineligibleReasons: ["CLOSE_IN_PROGRESS"] },
+      operations: { ...OFFICIAL("SUCCEEDED"), returnRental: "FAILED" },
       operationDetails: {
-        createRental: {
+        returnRental: {
           status: "FAILED",
           attempt: 1,
           waitingFor: null,
           lastErrorCode: "PORTAL_SUBMIT_FAILED",
           evidenceKey: null,
-          portalJobId: "job-failed",
+          portalJobId: "job-return-failed",
         },
       },
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     await openFirstContract(page, "en");
-    await shot(page, "en-desktop-close-failed");
+    await expect(page.getByText(/Return|RETURN|إرجاع/i).first()).toBeVisible();
+    await shot(page, "en-desktop-return-failed");
 
     await page.unroute("**/contracts/*/tars");
     await mockTars(page, {
