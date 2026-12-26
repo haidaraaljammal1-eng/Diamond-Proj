@@ -2,7 +2,7 @@
 
 The monitor is a read-only pilot in the existing Dubai Windows worker. It is disabled by default.
 It does not settle charges, write a RoadLiability or start TARS contract operations.
-Phase 15C financial ingest is a separate flag, `SALIK_FINANCIAL_INGEST_ENABLED=false`. When enabled, verified fresh feeds write canonical Salik events and `SALIK_MONITOR` observations only.
+Phase 15C financial ingest is a separate flag, `SALIK_FINANCIAL_INGEST_ENABLED=false`. When enabled, verified fresh feeds write canonical Salik events and `SALIK_MONITOR` observations. Phase 15D attachment is a second flag, `SALIK_FINANCIAL_ATTACH_ENABLED=false`.
 There is no Android component. Keep real exports, credentials, device IDs and screenshots out of Git.
 
 ## Confirmed website DOM (Dec 2026)
@@ -111,5 +111,9 @@ Unchanged: `SALIK_READ_ENABLED=false`, `LIVE_READ_ONLY`, grants, office IP, encr
 ## Phase 15C ingest gate
 
 `finish` still stores the monitor snapshot. After a non-dry, non-failed persist it may call financial ingest. Ingest reads the fresh payload only. Independently verified feeds inside `PARTIAL` may enter. `COUNT_MISMATCH`, stale (>3h), missing, warned, dry-run, failed, and violations do not. Account/company mismatch rejects the whole batch. Details: [TARS-PORTAL-CONTEXT.md](../TARS-PORTAL-CONTEXT.md).
+
+## Phase 15D financial attachment
+
+When ingest and `SALIK_FINANCIAL_ATTACH_ENABLED=true`, eligible events promote to existing road liabilities after ingest, with background recovery. Attachment stays off unless both flags, `financialEffectiveAt`, positive official amount, matched custody, and no blocking exception are present. Date-only parking never uses Dubai midnight as custody evidence. Details: [TARS-PORTAL-CONTEXT.md](../TARS-PORTAL-CONTEXT.md).
 
 Do not enable live Salik reads until portal owner authorizes the pilot and violations coverage is verified on office dry-run.

@@ -25,7 +25,7 @@ A GPS gate crossing is an observation, not a charge.
 | --- | --- | --- | --- |
 | `GPS_INFERENCE` | always `false` | `PENDING_CONFIRMATION` | `NOT_READY` — never confirmed debt |
 | `SALIK` / `RTA` | `true` | `CONFIRMED` | `OPEN` when matched + valid amount |
-| `SALIK_MONITOR` | `true` | observation only in 15C | no liability, no collection |
+| `SALIK_MONITOR` | `true` | observation in 15C; liability only after 15D attach | `OPEN` when attached and matched; no automatic collection |
 
 `sourceKey` is provenance, not financial authority. Authority is the explicit `authoritative` flag.
 
@@ -315,7 +315,7 @@ Customer Charge Review happens in the Liability Drawer, not the table row and no
 - Read: `GET /road-liabilities/:id/customer-charge` (`violations.read`). Confirm: `POST /road-liabilities/:id/customer-charge/confirm` (`violations.charge`) with `{ customerChargeAmount, adjustmentReason?, adjustmentNote? }` only.
 - Backend derives destination: Contract REVIEW → Reconciliation line; Contract CLOSED → Post-Close Receivable (`OPEN`). Other Contract statuses are `NOT_ELIGIBLE`.
 - One `RoadLiabilityCustomerCharge` per liability (`roadLiabilityId` UNIQUE) prevents the same liability becoming both a reconciliation charge and a post-close receivable.
-- After confirm the Drawer shows the locked snapshot (Added to Reconciliation vs Post-Close Receivable Created). No ordinary edit.
+- After confirm the Drawer shows the locked snapshot (Added to Reconciliation vs Post-Close Receivable Created). Before finalization, authorized staff may increase the customer amount with a reason. Official amount stays immutable and the customer amount cannot fall below official.
 - GPS predictions never show Charge Review and never create debt.
 - CLOSED late-arrival stays COLLECTIBLE until charged. It does not reopen the Contract or rewrite the original reconciliation.
 - The old `POST /contracts/:id/reconciliation/road-liabilities/:roadLiabilityId/confirm-charge` remains a REVIEW-only wrapper around the same service.

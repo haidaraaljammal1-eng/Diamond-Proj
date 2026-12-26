@@ -69,4 +69,18 @@ Verified on disposable `127.0.0.1:5435/haidara_test`:
 - Targeted integration: 10 files, 68/68 pass, including 15C ingest 9/9, Salik read pipeline, fils financial, road liabilities, TARS fines ingest/cycle, cross-source ingest, charge review, finance, and fils migration.
 - Backend/frontend typecheck and sequential production builds succeeded.
 
-Phase 15D automatic charging is not started.
+## Phase 15D — automatic Salik and parking financial integration
+
+Worktree `.worktrees/phase15-salik-financial`, branch `phase15/salik-financial-integration`, starting from Phase 15C `f1d07b2607a849633b15752a6efece913190b587`. `SALIK_FINANCIAL_ATTACH_ENABLED=false` by default and requires ingest. Attachment also requires per-company `financialEffectiveAt`, verified account/company scope, a positive official amount, deterministic identity and custody, and no blocking exception. Historical events before `financialEffectiveAt` are never charged merely because the flag was enabled.
+
+Eligible canonical events promote through existing `RoadLiability` records. The Phase 15C `SALIK_MONITOR` observation is linked, not duplicated. `SalikCanonicalEvent.liabilityId` is unique. Date-only parking uses the Dubai calendar day as a possible occurrence period and auto-attributes only when one custody window covers that whole day. Unresolved pending/posted pairs with different official refs stay review exceptions and cannot create a second liability. ACTIVE and RETOUT keep the official liability OPEN with no collection. REVIEW attaches the official amount once to editable reconciliation. CLOSED creates one post-close receivable and does not reopen the contract. Finalized reconciliation, in-flight payment, or committed totals defer attachment. Official amount is immutable. Authorized staff may increase the customer amount before finalization with a reason; reductions below official are rejected. Reconciliation totals keep combined `salik` and also expose `salikToll` and `salikParking`. Office wallet payment never settles a customer liability. One `road_liability.chargeable` outbox event is written per newly registered positive liability.
+
+Verified on disposable `127.0.0.1:5435/haidara_test`:
+- Backend unit: 1274 tests, 1270 pass, 0 fail, 4 skipped.
+- Frontend unit: 1057/1057 pass.
+- Targeted integration: 12 files, 79/79 pass, including 15D attach 8/8 (scenarios A–H), 15C ingest 9/9, Salik read pipeline, fils financial, road liabilities, TARS fines ingest/cycle, cross-source ingest, charge review, finance, fils migration, and business notifications.
+- Exact money: 630 + 420 + 1250 = 2300 fils; zero remains informational; staff increase 600 → 800 fils keeps official 600.
+- Attach recovery queries each `attachStatus` with `ORDER BY occurredAt LIMIT 50` and use `salik_canonical_events_attachStatus_occurredAt_idx`. Account-scoped ingest uses `accountId_attachStatus`.
+- Backend/frontend typecheck and sequential production builds succeeded.
+
+Phase 15E detailed UI is not started.
