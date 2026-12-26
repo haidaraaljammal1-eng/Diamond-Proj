@@ -98,12 +98,12 @@ test("road_liability.received Salik uses Salik title and body; traffic keeps exi
     contractNumber: "DE-2026-000900",
     vehicleName: "Chevrolet Tahoe",
     staffActor: { staffUsername: "Haidara Admin" },
+    amountFils: 630,
   });
-  assert.equal(salikToll.title, "New Salik Recorded");
-  assert.match(salikToll.message, /^New Salik recorded\./);
-  assert.match(salikToll.message, /Contract: DE-2026-000900/);
-  assert.match(salikToll.message, /Vehicle: Chevrolet Tahoe/);
-  assert.match(salikToll.message, /By: Haidara Admin/);
+  assert.equal(salikToll.title, "تسجيل سالك جديد");
+  assert.match(salikToll.message, /تم تسجيل عبور سالك بقيمة 6\.30 درهم/);
+  assert.match(salikToll.message, /العقد رقم DE-2026-000900/);
+  assert.match(salikToll.message, /المركبة: Chevrolet Tahoe/);
   assert.doesNotMatch(salikToll.message, /New road liability recorded/);
 
   const salikViolation = buildRoadLiabilityReceivedMessage({
@@ -111,9 +111,10 @@ test("road_liability.received Salik uses Salik title and body; traffic keeps exi
     contractNumber: "DE-2026-000901",
     vehicleName: null,
     staffActor: null,
+    amountFils: 420,
   });
-  assert.equal(salikViolation.title, "New Salik Recorded");
-  assert.match(salikViolation.message, /^New Salik recorded\./);
+  assert.equal(salikViolation.title, "تسجيل سالك جديد");
+  assert.match(salikViolation.message, /مخالفة سالك بقيمة 4\.20 درهم/);
 
   const traffic = buildRoadLiabilityReceivedMessage({
     liabilityType: "RTA_VIOLATION",

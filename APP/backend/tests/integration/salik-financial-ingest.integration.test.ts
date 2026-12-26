@@ -4,7 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@prisma/client";
 import { companyId as testCompanyId } from "tests/helpers/operating-company";
-import { ingestVerifiedSalikSnapshot } from "src/modules/integrations/tars-portal/salik/financial-ingest";
+import {
+  ingestVerifiedSalikSnapshot,
+  recoverUnfinishedSalikIngest,
+} from "src/modules/integrations/tars-portal/salik/financial-ingest";
 import { createTarsFinesIngestService } from "src/modules/integrations/tars-portal/fines/fines.ingest";
 import { sumFils } from "src/modules/money/fils";
 
@@ -774,6 +777,68 @@ if (!RUN) {
         attachPendingRoadLiabilitiesForReconciliationInTx(tx, contractB.id, userId),
       );
       assert.deepEqual(await financialCounts(), before);
+    });
+
+    test("recovers a persisted snapshot whose ingest never completed", async () => {
+      const runId = randomUUID();
+      const ref = `RECOVER-${run}`;
+      const checkedAt = new Date().toISOString();
+      await prisma.salikAccountRead.upsert({
+        where: { accountId: eliteAccountId },
+        update: {
+          grantKey: "recover",
+          dryRun: false,
+          slot: 1,
+          runId,
+          worker: "recover-worker",
+          expiresAt: new Date(Date.now() + 60_000),
+          status: "OK",
+          snapshot: {
+            feeds: {
+              trips: {
+                rows: [{ ref, plate, at: "2026-12-16T19:00:00+04:00", place: "G", amount: 630 }],
+                checked: checkedAt,
+              },
+            },
+            meta: { lastSuccessAt: checkedAt },
+          },
+        },
+        create: {
+          accountId: eliteAccountId,
+          grantKey: "recover",
+          dryRun: false,
+          slot: 1,
+          runId,
+          worker: "recover-worker",
+          expiresAt: new Date(Date.now() + 60_000),
+          status: "OK",
+          snapshot: {
+            feeds: {
+              trips: {
+                rows: [{ ref, plate, at: "2026-12-16T19:00:00+04:00", place: "G", amount: 630 }],
+                checked: checkedAt,
+              },
+            },
+            meta: { lastSuccessAt: checkedAt },
+          },
+        },
+      });
+      const recovered = await recoverUnfinishedSalikIngest(app);
+      assert.ok(recovered.recovered >= 1);
+      assert.equal(
+        await prisma.salikCanonicalEvent.count({
+          where: { accountId: eliteAccountId, officialRef: ref },
+        }),
+        1,
+      );
+      const again = await recoverUnfinishedSalikIngest(app);
+      assert.equal(
+        await prisma.salikCanonicalEvent.count({
+          where: { accountId: eliteAccountId, officialRef: ref },
+        }),
+        1,
+      );
+      assert.equal(again.recovered, 0);
     });
   });
 }

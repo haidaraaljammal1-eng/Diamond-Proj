@@ -25,6 +25,9 @@ if (!RUN) {
   let max = 5;
 
   before(async () => {
+    // Integration bootstrap raises the auth limiter so other suites can log in.
+    // This regression needs a small budget so the 429 path is reachable.
+    process.env.RATE_LIMIT_AUTH_MAX = "5";
     const { buildApp } = await import("src/app");
     const { env } = await import("src/config/env");
     max = env.RATE_LIMIT_AUTH_MAX; // this app instance's own limiter budget

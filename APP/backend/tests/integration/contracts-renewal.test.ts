@@ -695,7 +695,7 @@ if (!RUN) {
         where: { contractId, contractPaymentId: payments[0]!.id },
       });
       assert.equal(renewalLedger.length, 1);
-      assert.equal(renewalLedger[0]?.amount, 800);
+      assert.equal(renewalLedger[0]?.amount, 80000);
       assert.equal(
         await prisma.financialLedgerEntry.count({ where: { contractId } }),
         ledgerBefore + 1,

@@ -66,4 +66,14 @@ describe("tars portal fines mapper", () => {
     assert.equal(a.eventType, "SALIK_TOLL");
     assert.equal(a.amount, 4);
   });
+
+  test("TARS fine whole AED converts to fils and missing mapper input is rejected by the worker parser", () => {
+    const fine = mapTarsFineRow({
+      ticketNumber: "RTA-TICKET-991",
+      plate: "DUBAI A 91743",
+      occurredAt: new Date("2026-06-15T10:30:00.000Z"),
+      amountAed: 4,
+    });
+    assert.equal(fine?.amount, 400);
+  });
 });

@@ -293,7 +293,7 @@ if (!RUN) {
         await prisma.domainOutboxEvent.count({
           where: { eventType: "road_liability.received", aggregateId: { in: liabilities.map((row) => row.id) } },
         }),
-        0,
+        3,
       );
       const consumer = createRoadLiabilityOutboxConsumer(app);
       await consumer.runRoadLiabilityOutboxCycle();

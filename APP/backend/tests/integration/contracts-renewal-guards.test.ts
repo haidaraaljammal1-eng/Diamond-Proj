@@ -109,7 +109,7 @@ if (!RUN) {
         (row: { sourceId: string; outstandingAmount: number }) => row.sourceId === awaiting.id,
       );
       assert.ok(awaitingRow, "awaiting electronic renewal appears in Finance RENEWAL receivables");
-      assert.equal(awaitingRow.outstandingAmount, 250);
+      assert.equal(awaitingRow.outstandingAmount, 25000);
 
       const office = await officeRenew(active.contractId, 1, 120);
       assert.equal(office.statusCode, 200, office.body);
@@ -130,7 +130,7 @@ if (!RUN) {
         (r: { sourceId: string }) => r.sourceId === officeRenewal?.id,
       );
       assert.ok(row);
-      assert.equal(row.outstandingAmount, 120);
+      assert.equal(row.outstandingAmount, 12000);
     });
 
     test("OFFICE_UNPAID appears on Final Reconciliation read model", async () => {
@@ -152,7 +152,7 @@ if (!RUN) {
       const outstanding = rec.json().data.outstandingRenewals as Array<{ amount: number }>;
       assert.equal(outstanding.length, 1);
       assert.equal(outstanding[0]?.amount, 360);
-      assert.equal(rec.json().data.outstandingRenewalAmount, 360);
+      assert.equal(rec.json().data.outstandingRenewalAmount, 36000);
     });
 
     test("finalize zero-balance reconciliation freezes charges while unpaid renewals remain in settlement", async () => {
@@ -173,7 +173,7 @@ if (!RUN) {
         url: `/contracts/${active.contractId}/reconciliation`,
         headers: auth(),
       });
-      assert.equal(rec.json().data.settlementAmountDue, 200);
+      assert.equal(rec.json().data.settlementAmountDue, 20000);
       assert.ok(rec.json().data.reconciliation.finalizedAt);
     });
 
@@ -196,7 +196,7 @@ if (!RUN) {
         url: `/contracts/${active.contractId}/reconciliation`,
         headers: auth(),
       });
-      assert.equal(recBefore.json().data.settlementAmountDue, 330);
+      assert.equal(recBefore.json().data.settlementAmountDue, 33000);
 
       const cash = await app.inject({
         method: "POST",
@@ -255,7 +255,7 @@ if (!RUN) {
       const payment = await prisma.contractPayment.findFirstOrThrow({
         where: { contractId: active.contractId, purpose: "RECONCILIATION", status: "CONFIRMED" },
       });
-      assert.equal(payment.amount, 220);
+      assert.equal(payment.amount, 22000);
       const renewal = await prisma.contractRenewal.findUniqueOrThrow({ where: { id: renewalId } });
       assert.equal(renewal.settledPaymentId, payment.id);
       assert.equal(
